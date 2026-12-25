@@ -1,5 +1,5 @@
 import type { Address } from "@solana/addresses"
-import { Cache, Clock, Context, Duration, Effect, Exit, Layer } from "effect"
+import { Cache, Clock, Context, Duration, Effect, Exit, Layer, Option } from "effect"
 import { assessPool, compareAssessments, type PoolAssessment } from "../domain/Assessment.ts"
 import { SourceError, UserInputError } from "../domain/Errors.ts"
 import type { MintFacts } from "../domain/Mint.ts"
@@ -7,7 +7,7 @@ import type { BinLiquidity, PoolState, Section, Verification } from "../domain/O
 import { isCommonQuote, type Pool, type TokenInfo } from "../domain/Pool.ts"
 import type { ScreenFilter, ScreenResult, TokenReport } from "../domain/Report.ts"
 import { compareHits, detectSignals, type RadarResult } from "../domain/Radar.ts"
-import { mintRisks, verifyPool } from "../domain/Risk.ts"
+import { isDevHeavy, mintRisks, verifyPool } from "../domain/Risk.ts"
 import type { HolderReport } from "../domain/Wallet.ts"
 import { Meteora } from "../meteora/Meteora.ts"
 import {
@@ -20,7 +20,7 @@ import {
 import { decodeMint } from "../solana/Mints.ts"
 import { DLMM_PROGRAM } from "../solana/programs.ts"
 import { SolanaRpc } from "../solana/Rpc.ts"
-import { readHolders, readLabelHoldings } from "../wallets/holders.ts"
+import { canScanAllHolders, readHolders, readLabelHoldings, readLargestWalletPct } from "../wallets/holders.ts"
 import { Labels } from "../wallets/Labels.ts"
 import { readLiquidityProviders } from "../wallets/liquidityProviders.ts"
 import { type Words, words } from "../domain/Words.ts"
@@ -33,6 +33,8 @@ const RADAR_FILTER: ScreenFilter = { minTvl: 1_000, minVolume: 3_000 }
 const SCREEN_TTL = Duration.seconds(45)
 const REPORT_TTL = Duration.seconds(60)
 const TOKEN_TTL = Duration.seconds(20)
+/** Daftar tidak boleh lama tertahan oleh satu token yang lambat dipindai. */
+const DEV_CHECK_TIMEOUT = Duration.seconds(10)
 const REPORT_POOLS = 10
 const MIN_REPORT_TVL = 100
 /** Array bin di kiri dan kanan harga aktif: total 210 bin. */
@@ -101,19 +103,53 @@ const readAssessor = Effect.fn("readAssessor")(function*(pools: ReadonlyArray<Po
       })
 })
 
-const assessPools = Effect.fn("assessPools")(function*(pools: ReadonlyArray<Pool>) {
-  const assess = yield* readAssessor(pools)
-  return pools.map(assess).toSorted(compareAssessments)
-})
-
 /**
  * Porsi dev dari Meteora kadang basi. Satu wallet tidak mungkin memegang lebih
  * dari wallet terbesar yang benar-benar ada di chain.
  */
+const capDevBalance = (pool: Pool, largestPct: number): Pool => ({
+  ...pool,
+  base: { ...pool.base, devBalancePct: Math.min(pool.base.devBalancePct, largestPct) }
+})
+
+/** Null bila tidak bisa dipastikan; angka Meteora lalu tetap dipakai supaya token berisiko tidak lolos. */
+type LargestWallet = (mint: Address) => Effect.Effect<number | null>
+
+const checkLargestWallet = Effect.fn("checkLargestWallet")(
+  function*(mint: Address) {
+    const facts = (yield* readMints([mint])).get(mint)
+    return facts === undefined ? null : yield* readLargestWalletPct(facts)
+  },
+  Effect.timeoutOption(DEV_CHECK_TIMEOUT),
+  Effect.map(Option.getOrNull),
+  Effect.orElseSucceed(() => null)
+)
+
+/** Memindai holder semua pool terlalu berat, jadi hanya token yang akan ditolak karena porsi dev yang dicek. */
+const readDevCorrection = Effect.fn("readDevCorrection")(function*(pools: ReadonlyArray<Pool>, largestWallet: LargestWallet) {
+  const suspects = pools.filter((pool) => isDevHeavy(pool) && canScanAllHolders(pool.base.holders))
+  const checked = new Map(yield* Effect.forEach(
+    new Set(suspects.map(({ base }) => base.address)),
+    (mint) => Effect.map(largestWallet(mint), (largestPct) => [mint, largestPct] as const),
+    { concurrency: 4 }
+  ))
+  return (pool: Pool): Pool => {
+    const largestPct = checked.get(pool.base.address) ?? null
+    return largestPct === null ? pool : capDevBalance(pool, largestPct)
+  }
+})
+
+const assessPools = Effect.fn("assessPools")(function*(pools: ReadonlyArray<Pool>, largestWallet: LargestWallet) {
+  const [assess, correctDev] = yield* Effect.all(
+    [readAssessor(pools), readDevCorrection(pools, largestWallet)],
+    { concurrency: 2 }
+  )
+  return pools.map((pool) => assess(correctDev(pool))).toSorted(compareAssessments)
+})
+
 const withHolderEvidence = (pool: Pool, mint: Address, holders: Section<HolderReport>): Pool => {
   if (pool.base.address !== mint || holders.status === "unavailable" || holders.data.method !== "full-scan") return pool
-  const largestPct = holders.data.wallets[0]?.supplyPct ?? 0
-  return { ...pool, base: { ...pool.base, devBalancePct: Math.min(pool.base.devBalancePct, largestPct) } }
+  return capDevBalance(pool, holders.data.wallets[0]?.supplyPct ?? 0)
 }
 
 const readBins = Effect.fn("readBins")(function*(pool: Pool) {
@@ -246,7 +282,7 @@ const buildReport = Effect.fn("buildReport")(function*(address: Address, cache: 
   } satisfies TokenReport
 })
 
-const runScreen = Effect.fn("runScreen")(function*(filter: ScreenFilter) {
+const runScreen = Effect.fn("runScreen")(function*(filter: ScreenFilter, largestWallet: LargestWallet) {
   const meteora = yield* Meteora
   const { matched, pools } = yield* meteora.screen(filter)
   return {
@@ -254,7 +290,7 @@ const runScreen = Effect.fn("runScreen")(function*(filter: ScreenFilter) {
     filter,
     matched,
     scanned: pools.length,
-    pools: yield* assessPools(pools)
+    pools: yield* assessPools(pools, largestWallet)
   } satisfies ScreenResult
 })
 
@@ -288,10 +324,15 @@ export class Binar extends Context.Service<Binar, {
       const onlySuccess = (ttl: Duration.Duration) => (exit: Exit.Exit<unknown, unknown>) =>
         Exit.isSuccess(exit) ? ttl : Duration.zero
 
+      const largestWallets = yield* Cache.make({
+        lookup: (mint: Address) => checkLargestWallet(mint).pipe(Effect.provideContext(sources)),
+        capacity: 64,
+        timeToLive: REPORT_TTL
+      })
       const screens = yield* Cache.makeWith(
         (key: string) => {
           const [minTvl = 0, minVolume = 0] = key.split(":").map(Number)
-          return runScreen({ minTvl, minVolume }).pipe(Effect.provideContext(sources))
+          return runScreen({ minTvl, minVolume }, (mint) => Cache.get(largestWallets, mint)).pipe(Effect.provideContext(sources))
         },
         { capacity: 16, timeToLive: onlySuccess(SCREEN_TTL) }
       )
