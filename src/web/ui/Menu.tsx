@@ -12,7 +12,8 @@ interface MenuProps<K extends string> {
   /** Nama tombol untuk pembaca layar. */
   readonly label: string
   readonly options: ReadonlyArray<{ readonly key: K; readonly content: ReactNode }>
-  readonly selected: K
+  /** Daftar berarti boleh memilih lebih dari satu, dan menunya tetap terbuka setelah memilih. */
+  readonly selected: K | ReadonlyArray<K>
   readonly onChoose: (key: K) => void
   /** Isi tombol, yaitu pilihan yang sedang aktif. */
   readonly children: ReactNode
@@ -24,6 +25,8 @@ export const Menu = <K extends string>({ children, className, label, onChoose, o
   const box = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  const isMultiple = Array.isArray(selected)
+  const isSelected = (key: K) => (isMultiple ? selected.includes(key) : key === selected)
   const hasChoice = options.length > 1
 
   useEffect(() => {
@@ -65,7 +68,7 @@ export const Menu = <K extends string>({ children, className, label, onChoose, o
         ? (
           <div ref={list} className="menu-list">
             {options.map(({ content, key }) => (
-              <button key={key} type="button" aria-pressed={key === selected} onClick={() => { onChoose(key); close() }}>{content}</button>
+              <button key={key} type="button" aria-pressed={isSelected(key)} onClick={() => { onChoose(key); if (!isMultiple) close() }}>{content}</button>
             ))}
           </div>
         )
