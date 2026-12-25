@@ -1,0 +1,420 @@
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react"
+import type { PoolAssessment, Verdict } from "../../domain/Assessment.ts"
+import type { Section } from "../../domain/OnChain.ts"
+import type { Risk } from "../../domain/Risk.ts"
+import type { TokenReport } from "../../domain/Report.ts"
+import type { TokenInfo } from "../../domain/Pool.ts"
+import type { OnChainIdentity, WalletLabel } from "../../domain/Wallet.ts"
+import { age, compact, percent, price, signedPercent, timeframeLabel, usd, withUnit } from "../../report/format.ts"
+import { accountUrl, METEORA_ICON, poolUrl, SOLSCAN_ICON, tokenLinks, xUrl } from "../../report/links.ts"
+import {
+  binsInRange,
+  describeVerification,
+  explainVerdict,
+  groupLabel,
+  netResult,
+  reasons,
+  resultLabel,
+  tokenVerdict,
+  totalFeePct,
+  verdictLabel,
+  VERDICTS
+} from "../../report/summary.ts"
+import { LiquidityChart, LiquiditySkeleton, Sparkline } from "./charts.tsx"
+import type { Remote } from "./data.ts"
+import { PullToRefresh } from "./PullToRefresh.tsx"
+import { Bone, Card, CopyAddress, Facts, Icon, Live, Notice, TokenIcon, toneOf } from "./parts.tsx"
+import { words } from "../../domain/Words.ts"
+import { say, tell } from "../../report/language.ts"
+
+const WhenOk = <A,>({ children, section }: { section: Section<A>; children: (data: A) => ReactNode }) =>
+  section.status === "ok" ? <>{children(section.data)}</> : <p className="unavailable">{say("Data tidak tersedia.", "Data unavailable.")} {tell(section.reason)}</p>
+
+const External = ({ children, href }: { children: ReactNode; href: string }) => (
+  <a href={href} target="_blank" rel="noreferrer noopener">{children}</a>
+)
+
+/** Tempatnya tetap ada bila ikon gagal dimuat, jadi tulisannya tidak bergeser. */
+const SiteIcon = ({ src }: { src: string }) => {
+  const [hasFailed, setHasFailed] = useState(false)
+  return hasFailed
+    ? <span className="site-icon"><Icon name="external" /></span>
+    : <img className="site-icon" src={src} alt="" referrerPolicy="no-referrer" onError={() => setHasFailed(true)} />
+}
+
+const WalletName = ({ identity, label }: { label: WalletLabel | null; identity?: OnChainIdentity }) => {
+  const twitter = label === null ? identity?.twitter : label.twitter
+  if (twitter) return <External href={xUrl(twitter)}>@{twitter}</External>
+  const name = label?.name ?? identity?.domain
+  return name ? <span>{name}</span> : <span className="muted">{say("Tanpa nama", "Unnamed")}</span>
+}
+
+const Insiders = ({ report: { holders, labels, lps } }: { report: TokenReport }) => {
+  const kols = labels.status === "ok" ? labels.data.holdings.filter(({ label }) => label.kind === "kol") : null
+  const tiles: ReadonlyArray<readonly [string, string, string]> = [
+    [say("KOL memegang", "KOLs holding"), kols === null ? "n/a" : String(kols.length), kols === null ? say("tidak tersedia", "unavailable") : `${percent(kols.reduce((sum, { supplyPct }) => sum + supplyPct, 0))} ${say("suplai", "of supply")}`],
+    ["Smart LP", lps.status === "ok" ? String(lps.data.smartCount) : "n/a", lps.status === "ok" ? say(`dari ${lps.data.checkedCount} LP terbesar`, `of ${lps.data.checkedCount} largest LPs`) : say("tidak tersedia", "unavailable")],
+    [say("Whale", "Whales"), holders.status === "ok" ? String(holders.data.whaleCount) : "n/a", holders.status === "ok" ? say("wallet besar", "large wallets") : say("tidak tersedia", "unavailable")],
+    [say("10 holder teratas", "Top 10 holders"), holders.status === "ok" ? percent(holders.data.top10Pct) : "n/a", holders.status === "ok" ? say("dari suplai", "of supply") : say("tidak tersedia", "unavailable")]
+  ]
+  return (
+    <ul className="tiles">
+      {tiles.map(([label, value, note]) => <li key={label}><span>{label}</span><b><Live>{value}</Live></b><small>{note}</small></li>)}
+    </ul>
+  )
+}
+
+const InsidersSkeleton = () => (
+  <ul className="tiles" aria-hidden="true">
+    {[say("KOL memegang", "KOLs holding"), "Smart LP", say("Whale", "Whales"), say("10 holder teratas", "Top 10 holders")].map((label) => (
+      <li key={label}><span>{label}</span><b><Bone>24</Bone></b><small><Bone>{say("membaca Solana", "reading Solana")}</Bone></small></li>
+    ))}
+  </ul>
+)
+
+const WalletsSkeleton = ({ title }: { title: string }) => (
+  <Card title={title}>
+    <ul className="wallets" aria-hidden="true">
+      {Array.from({ length: 8 }, (_, i) => (
+        <li key={i}>
+          <span className="stack"><b><Bone>@namawallet</Bone></b><small><Bone>{say("KOL, menurut Jupiter", "KOL, per Jupiter")}</Bone></small></span>
+          <span className="stack num"><b><Bone>1.32%</Bone></b><small><Bone>$2.49K</Bone></small></span>
+          <span className="copy bone">AoGe...cMFe 00</span>
+        </li>
+      ))}
+    </ul>
+  </Card>
+)
+
+const ReasonsSkeleton = () => (
+  <Card title={say("Alasan", "Reasons")}>
+    <ul className="reasons" aria-hidden="true">
+      {["Hasil bersih LP 24 jam 8.58%", "Fee / TVL 6.67%", "Trader unik 5.48K", "TVL aktif $23K"].map((reason) => <li key={reason}><Bone>{reason}</Bone></li>)}
+    </ul>
+  </Card>
+)
+
+const Reasons = ({ assessment }: { assessment: PoolAssessment }) => {
+  const { strengths, weaknesses } = reasons(assessment.criteria)
+  const tone = { block: "bad", hold: "warn", warn: "warn" } as const
+  return (
+    <ul className="reasons">
+      {assessment.risks.map(({ message, severity }) => <li key={message.id} className={tone[severity]}>{tell(message)}</li>)}
+      {strengths.map((reason) => <li key={reason} className="good">{reason}</li>)}
+      {weaknesses.map((reason) => <li key={reason} className="muted-dot">{reason}</li>)}
+    </ul>
+  )
+}
+
+interface PoolOverviewProps {
+  readonly assessment: PoolAssessment
+  readonly now: number
+  /** Null untuk selain pool terbaik, karena bin pool lain tidak dibaca. */
+  readonly bins: TokenReport["bins"] | "loading" | null
+}
+
+const PoolOverview = ({ assessment, bins: liquidity, now }: PoolOverviewProps) => {
+  const { estimate, pool } = assessment
+  const { day } = pool
+  const bins = binsInRange(assessment)
+  const verification = describeVerification(assessment.verification)
+  return (
+    <>
+      <Card title={say("Alasan", "Reasons")}><Reasons assessment={assessment} /></Card>
+      {liquidity === null ? null : (
+        <Card title={say("Likuiditas per bin", "Liquidity per bin")}>
+          {liquidity === "loading" ? <LiquiditySkeleton /> : <WhenOk section={liquidity}>{(data) => <LiquidityChart liquidity={data} pool={pool} />}</WhenOk>}
+        </Card>
+      )}
+      <Card title={resultLabel(assessment, now)}>
+        <p className={`headline ${toneOf(estimate?.netPct ?? 0)}`}>{netResult(assessment)}</p>
+        {estimate === null ? null : (
+          <Facts
+            items={[
+              [say("Dari fee", "From fees"), signedPercent(estimate.feePct), toneOf(estimate.feePct)],
+              [say("Dari perubahan nilai posisi", "From position value change"), signedPercent(estimate.valueChangePct), toneOf(estimate.valueChangePct)],
+              [say("Dibanding hold", "Versus holding"), signedPercent(estimate.divergencePct), toneOf(estimate.divergencePct)],
+              [say("Rentang harga", "Price range"), `${price(estimate.rangeLow)} ${say("sampai", "to")} ${price(estimate.rangeHigh)}`],
+              [say("Bin untuk menutupnya", "Bins to cover it"), bins === null ? say("tidak tersedia", "unavailable") : String(bins)]
+            ]}
+          />
+        )}
+      </Card>
+      <Card title={say("Fee per jendela waktu", "Fees per time window")}>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>{say("Jendela", "Window")}</th><th className="num">Fee/TVL</th><th className="num">{say("Per jam", "Per hour")}</th><th className="num">Fee</th><th className="num">Volume</th></tr></thead>
+            <tbody>
+              {pool.pace.map(({ fee, feeTvlPct, hours, timeframe, volume }) => (
+                <tr key={timeframe}><td>{timeframeLabel(timeframe)}</td><td className="num">{percent(feeTvlPct)}</td><td className="num">{percent(feeTvlPct / hours)}</td><td className="num">{usd(fee)}</td><td className="num">{usd(volume)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      <Card title="Pool">
+        <Facts
+          items={[
+            [say("Alamat pool", "Pool address"), <CopyAddress address={pool.address} label={say("alamat pool", "pool address")} />],
+            [say("Harga", "Price"), `${price(pool.price)} ${pool.quote.symbol}`],
+            [say("Fee swap sekarang", "Current swap fee"), totalFeePct(assessment)],
+            ["Bin step", String(pool.binStep)],
+            [say("Umur pool", "Pool age"), age(pool.createdAt, now)],
+            ["TVL", usd(pool.tvl)],
+            [say("TVL aktif", "Active TVL"), usd(pool.activeTvl)],
+            [say("Volume 24 jam", "Volume 24h"), usd(day.volume)],
+            [say("Trader unik", "Unique traders"), compact(day.uniqueTraders)],
+            [say("Swap", "Swaps"), compact(day.swapCount)],
+            [say("Setoran 24 jam", "Deposits 24h"), usd(day.deposits)],
+            [say("Penarikan 24 jam", "Withdrawals 24h"), usd(day.withdrawals)],
+            [say("Aliran bersih", "Net flow"), usd(day.netDeposits), toneOf(day.netDeposits)],
+            [say("Posisi dalam rentang", "Positions in range"), `${compact(pool.activePositions)} ${say("dari", "of")} ${compact(pool.openPositions)}`],
+            [say("Posisi baru 24 jam", "New positions 24h"), compact(day.positionsCreated)],
+            [say("Volatilitas", "Volatility"), day.volatility.toFixed(2)],
+            [say("Likuiditas terkunci", "Locked liquidity"), percent(pool.permanentLockPct + pool.vestingLockPct)]
+          ]}
+        />
+        <p className={`verification ${verification.tone}`}>{verification.text}</p>
+      </Card>
+      <Card title={`${say("Rincian skor", "Score breakdown")}: ${assessment.score.toFixed(0)}`}>
+        <ul className="criteria">
+          {assessment.criteria.map(({ group, id, label, score, unit, value, weight }) => (
+            <li key={id}>
+              <span className="stack">{tell(label)}<small>{groupLabel(group)}, {say("bobot", "weight")} {weight}</small></span>
+              <span className="num">{withUnit(value, unit)}</span>
+              <span className="meter" role="img" aria-label={`${say("Skor", "Score")} ${(score * 100).toFixed(0)}/100`}><i style={{ width: `${score * 100}%` }} /></span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </>
+  )
+}
+
+const Safety = ({ report: { facts, mintRisks, token } }: { report: TokenReport }) => {
+  const authority = (value: string | null, empty: string) =>
+    value === null ? <span className="good">{empty}</span> : <CopyAddress address={value} label={say("alamat pemegang kewenangan", "authority address")} />
+  return (
+    <Card title={say("Keamanan kontrak", "Contract safety")}>
+      <Facts
+        items={[
+          ["Mint authority", authority(facts.mintAuthority, say("Sudah dilepas", "Revoked"))],
+          ["Freeze authority", authority(facts.freezeAuthority, say("Sudah dilepas", "Revoked"))],
+          ["Permanent delegate", authority(facts.permanentDelegate, say("Tidak ada", "None"))],
+          ["Transfer hook", authority(facts.transferHookProgram, say("Tidak ada", "None"))],
+          [say("Pajak transfer", "Transfer tax"), percent(facts.transferFeeBps / 100), facts.transferFeeBps > 0 ? "bad" : "good"],
+          ["Program", facts.program === "spl-token" ? "SPL Token" : "Token-2022"]
+        ]}
+      />
+      <ul className="reasons">
+        {mintRisks.map(({ message, severity }) => <li key={message.id} className={severity === "block" ? "bad" : "warn"}>{tell(message)}</li>)}
+        {token?.warnings.map(({ message }) => <li key={message} className="warn">{say("Catatan Meteora", "Meteora note")}: {message}</li>)}
+      </ul>
+    </Card>
+  )
+}
+
+const Labels = ({ report }: { report: TokenReport }) => (
+  <Card title={say("KOL dan top trader", "KOLs and top traders")}>
+    <WhenOk section={report.labels}>
+      {({ checkedCount, holdings }) => holdings.length === 0
+        ? <p>{say(`Tidak ada wallet berlabel yang masih memegang token ini. ${checkedCount} wallet dicek.`, `No labelled wallet still holds this token. ${checkedCount} wallets checked.`)}</p>
+        : (
+          <ul className="wallets">
+            {holdings.map(({ label, supplyPct, valueUsd }) => (
+              <li key={label.address}>
+                <span className="stack"><b><WalletName label={label} /></b><small>{label.kind === "kol" ? "KOL" : "Top trader"}, {say("menurut", "per")} {label.source}</small></span>
+                <span className="stack num"><b>{percent(supplyPct)}</b><small>{usd(valueUsd)}</small></span>
+                <CopyAddress address={label.address} label={say("alamat wallet", "wallet address")} />
+              </li>
+            ))}
+          </ul>
+        )}
+    </WhenOk>
+  </Card>
+)
+
+const HolderTab = ({ report }: { report: TokenReport }) => (
+  <>
+    <Labels report={report} />
+    <Card title={say("Holder terbesar", "Largest holders")}>
+      <WhenOk section={report.holders}>
+        {(holders) => (
+          <>
+            <Facts
+              items={[
+                [say("Holder dengan saldo", "Holders with a balance"), holders.holderCount === null ? say("tidak dihitung", "not counted") : compact(holders.holderCount)],
+                [say("10 wallet teratas", "Top 10 wallets"), percent(holders.top10Pct)],
+                [say("Dipegang pool dan program", "Held by pools and programs"), percent(holders.programPct)],
+                ["Whale", String(holders.whaleCount)]
+              ]}
+            />
+            <ul className="wallets">
+              {holders.wallets.map(({ address, identity, isWhale, label, supplyPct, valueUsd }) => (
+                <li key={address}>
+                  <span className="stack"><b><WalletName label={label} identity={identity} /></b><small>{isWhale ? "Whale" : "Holder"}</small></span>
+                  <span className="stack num"><b>{percent(supplyPct)}</b><small>{usd(valueUsd)}</small></span>
+                  <CopyAddress address={address} label={say("alamat wallet", "wallet address")} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </WhenOk>
+    </Card>
+  </>
+)
+
+const LpTab = ({ report }: { report: TokenReport }) => (
+  <Card title={`${say("LP di", "LPs in")} ${report.pools[0]?.pool.name ?? "pool"}`}>
+    <WhenOk section={report.lps}>
+      {(lps) => (
+        <>
+          <Facts items={[["LP", compact(lps.ownerCount)], [say("Posisi", "Positions"), compact(lps.positionCount)], ["Smart LP", say(`${lps.smartCount} dari ${lps.checkedCount} dicek`, `${lps.smartCount} of ${lps.checkedCount} checked`)]]} />
+          <ul className="wallets">
+            {lps.wallets.map(({ address, identity, isSmart, label, record }) => (
+              <li key={address}>
+                <span className="stack">
+                  <b><WalletName label={label} identity={identity} /></b>
+                  <small className={isSmart ? "good" : ""}>{isSmart ? "Smart LP" : "LP"}, {compact(record.closedPositions)} {say("posisi ditutup", "positions closed")}</small>
+                </span>
+                <span className="stack num"><b className={toneOf(record.pnlSol)}>{record.pnlSol > 0 ? "+" : ""}{compact(record.pnlSol)} SOL</b><small>{usd(record.pnlUsd)}</small></span>
+                <CopyAddress address={address} label={say("alamat wallet", "wallet address")} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </WhenOk>
+  </Card>
+)
+
+const TokenHead = ({ isLoading, mint, onBack, token }: { isLoading: boolean; mint: string | null; token: TokenInfo | null; onBack: () => void }) => (
+  <div className="token-head">
+    <button type="button" className="round back" aria-label={say("Tutup laporan", "Close report")} onClick={onBack}><Icon name="back" /></button>
+    {token === null ? <i className={`token-icon${isLoading ? " bone" : ""}`} /> : <TokenIcon token={token} />}
+    <span className="stack">
+      <h1>{token?.symbol ?? (isLoading ? <Bone>TOKEN</Bone> : "Token")}</h1>
+      <span className="sub">{token?.name ?? (isLoading ? <Bone>{say("Nama token", "Token name")}</Bone> : say("Tidak ada di Meteora", "Not on Meteora"))}</span>
+    </span>
+    {mint !== null ? <CopyAddress address={mint} label={say("alamat token", "token address")} /> : isLoading ? <span className="copy bone">AoGe...cMFe 00</span> : null}
+  </div>
+)
+
+const PriceLine = ({ now, token, trend }: { now: number; token: TokenInfo | null; trend: ReadonlyArray<number> }) => (
+  <div className="price-line">
+    <b className="metric">{token === null ? <Bone>$0.00538</Bone> : <Live>{`$${price(token.priceUsd)}`}</Live>}</b>
+    {token === null ? <i className="sparkline bone" /> : <Sparkline points={trend} width={120} height={48} />}
+    <span className="sub">
+      {token === null
+        ? <Bone>{say("Market cap $5.36M, 9.71K holder, umur 3 bulan", "Market cap $5.36M, 9.71K holders, 3 months old")}</Bone>
+        : say(
+          `Market cap ${usd(token.marketCap)}, ${compact(token.holders)} holder, umur ${age(token.createdAt, now)}`,
+          `Market cap ${usd(token.marketCap)}, ${compact(token.holders)} holders, ${age(token.createdAt, now)} old`
+        )}
+    </span>
+  </div>
+)
+
+const VerdictBanner = ({ risks, verdict }: { risks: ReadonlyArray<Risk>; verdict: Verdict | null }) => (
+  <div className={`verdict-banner ${verdict === null ? "warn" : VERDICTS[verdict].tone}`}>
+    <b>{verdict === null ? say("Belum ada pool", "No pool yet") : verdictLabel(verdict)}</b>
+    <p>{verdict === null ? say("Token ini tidak punya pool Meteora DLMM.", "This token has no Meteora DLMM pool.") : explainVerdict(verdict, risks)}</p>
+  </div>
+)
+
+const VerdictSkeleton = () => (
+  <div className="verdict-banner muted" aria-hidden="true"><b><Bone>{say("Layak pool", "Good to pool")}</Bone></b><p><Bone>{say("Skor tinggi dan cocok dengan data chain.", "High score and matches on-chain data.")}</Bone></p></div>
+)
+
+const TABS = { overview: words("Ringkasan", "Overview"), holders: words("Holder", "Holders"), lps: words("LP", "LPs") } as const
+type Tab = keyof typeof TABS
+
+interface TokenPageProps {
+  readonly remote: Remote<TokenReport>
+  readonly preferredPool: string | null
+  /** Hasil screening token ini, terbaik lebih dulu. Tampil selagi holder dan LP dibaca. */
+  readonly known: ReadonlyArray<PoolAssessment>
+  readonly onBack: () => void
+}
+
+export const TokenPage = ({ known, onBack, preferredPool, remote }: TokenPageProps) => {
+  const { data: report, error, isLoading, reload } = remote
+  const [tab, setTab] = useState<Tab>("overview")
+  const tabList = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+
+  // Isi tab baru mulai dari atas. Deretan tab tetap di tempatnya, jadi kepala laporan tidak melompat masuk.
+  useLayoutEffect(() => {
+    const [bar, content] = [tabList.current, panel.current]
+    if (bar === null || content === null) return
+    const gap = parseFloat(getComputedStyle(bar).marginBottom)
+    // Yang bergulir adalah panel laporan di layar lebar dan halaman di layar sempit; yang lain diam saja.
+    for (const scroller of [bar.closest(".detail-pane"), window]) {
+      scroller?.scrollBy(0, Math.min(0, content.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - gap))
+    }
+  }, [tab])
+
+  const [chosenPool, setChosenPool] = useState(preferredPool)
+  const pools = report?.pools ?? known
+  const assessment = pools.find(({ pool }) => pool.address === chosenPool) ?? pools[0]
+  const token = report === null ? known[0]?.pool.base ?? null : report.token
+  const mint = report?.mint ?? token?.address ?? null
+  const now = report?.generatedAt ?? Date.now()
+
+  if (report === null && error !== null) {
+    return (
+      <div className="token-page">
+        <TokenHead isLoading={false} mint={mint} token={token} onBack={onBack} />
+        <Notice onRetry={reload}>{tell(error)}</Notice>
+      </div>
+    )
+  }
+  return (
+    <div className="token-page" aria-busy={report === null}>
+      <PullToRefresh isLoading={isLoading} onRefresh={reload} />
+      <TokenHead isLoading={report === null} mint={mint} token={token} onBack={onBack} />
+      {token === null && report !== null ? null : <PriceLine token={token} trend={assessment?.pool.day.priceTrend ?? []} now={now} />}
+      {error === null ? null : <Notice isFloating onRetry={reload}>{tell(error)} {say("Menampilkan data terakhir.", "Showing the last data.")}</Notice>}
+      {report !== null
+        ? <VerdictBanner verdict={tokenVerdict(report)} risks={[...report.mintRisks, ...(report.pools[0]?.risks ?? [])]} />
+        : known[0] === undefined ? <VerdictSkeleton /> : <VerdictBanner verdict={known[0].verdict} risks={known[0].risks} />}
+      {report === null ? <InsidersSkeleton /> : <Insiders report={report} />}
+
+      <div ref={tabList} className="tabs" role="tablist">
+        {(Object.keys(TABS) as ReadonlyArray<Tab>).map((key) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{tell(TABS[key])}</button>
+        ))}
+      </div>
+      <div ref={panel} role="tabpanel" className="cards">
+        {tab === "holders" ? report === null ? <WalletsSkeleton title={say("KOL dan top trader", "KOLs and top traders")} /> : <HolderTab report={report} /> : null}
+        {tab === "lps" ? report === null ? <WalletsSkeleton title="LP" /> : <LpTab report={report} /> : null}
+        {tab === "overview" ? (
+          <>
+            {pools.length === 0 && report !== null ? null : (
+              <div className="scroller" role="group" aria-label={say("Pilih pool", "Choose pool")}>
+                {pools.length === 0 ? <span className="chip bone">TOKEN/SOL bin 100</span> : null}
+                {pools.map(({ pool, score }) => (
+                  <button key={pool.address} type="button" className="chip" aria-pressed={assessment?.pool.address === pool.address} onClick={() => setChosenPool(pool.address)}>
+                    {pool.name} bin {pool.binStep}<span className="count">{score.toFixed(0)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {assessment !== undefined
+              ? <PoolOverview key={assessment.pool.address} assessment={assessment} now={now} bins={assessment !== pools[0] ? null : report === null ? "loading" : report.bins} />
+              : report === null ? <ReasonsSkeleton /> : null}
+            {report === null ? null : <Safety report={report} />}
+          </>
+        ) : null}
+      </div>
+      {report === null ? null : (
+        <nav className="links" aria-label={say("Tautan luar", "External links")}>
+          {assessment === undefined ? null : <a className="button primary" href={poolUrl(assessment.pool.address)} target="_blank" rel="noreferrer noopener"><SiteIcon src={METEORA_ICON} />{say("Buka di Meteora", "Open in Meteora")}<Icon name="external" /></a>}
+          {tokenLinks(report.mint).map(({ href, icon, label }) => <External key={label} href={href}><SiteIcon src={icon} />{label}</External>)}
+          <External href={accountUrl(report.mint)}><SiteIcon src={SOLSCAN_ICON} />{say("Akun mint", "Mint account")}</External>
+        </nav>
+      )}
+    </div>
+  )
+}

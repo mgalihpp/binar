@@ -1,0 +1,15 @@
+export const poolUrl = (address: string): string => `https://app.meteora.ag/dlmm/${address}`
+export const accountUrl = (address: string): string => `https://solscan.io/account/${address}`
+export const xUrl = (handle: string): string => `https://x.com/${encodeURIComponent(handle)}`
+
+/** Ikon resmi tiap situs, hanya dipakai di web. */
+export const METEORA_ICON = "https://app.meteora.ag/icons/v2.svg"
+export const SOLSCAN_ICON = "https://solscan.io/favicon.ico"
+
+export const tokenLinks = (mint: string) => [
+  { label: "Solscan", href: `https://solscan.io/token/${mint}`, icon: SOLSCAN_ICON },
+  { label: "Jupiter", href: `https://jup.ag/tokens/${mint}`, icon: "https://jup.ag/favicon.svg" },
+  { label: "DexScreener", href: `https://dexscreener.com/solana/${mint}`, icon: "https://dexscreener.com/favicon.ico" },
+  { label: "GMGN", href: `https://gmgn.ai/sol/token/${mint}`, icon: "https://gmgn.ai/favicon.ico" },
+  { label: "RugCheck", href: `https://rugcheck.xyz/tokens/${mint}`, icon: "https://rugcheck.xyz/favicon.png" }
+]

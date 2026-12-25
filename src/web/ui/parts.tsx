@@ -1,0 +1,108 @@
+import { type ReactNode, useEffect, useRef, useState } from "react"
+import type { Verdict } from "../../domain/Assessment.ts"
+import type { Pool, TokenInfo } from "../../domain/Pool.ts"
+import { shortAddress } from "../../report/format.ts"
+import { verdictLabel, VERDICTS } from "../../report/summary.ts"
+import { say } from "../../report/language.ts"
+import icon from "./icon.svg"
+import { LanguageSwitch } from "./language.tsx"
+
+const PATHS = {
+  screen: "M4 6h16M7 12h10M10 18h4",
+  radar: "M12 12l6-6M12 21a9 9 0 1 1 9-9M12 16a4 4 0 1 1 4-4",
+  search: "M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14ZM20 20l-4-4",
+  copy: "M9 9h10v10H9zM5 15V5h10",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  back: "M15 5l-7 7 7 7",
+  close: "M6 6l12 12M18 6L6 18",
+  filter: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
+  refresh: "M20 11a8 8 0 1 0-2.3 6M20 5v6h-6",
+  external: "M10 6H6v12h12v-4M14 5h5v5M19 5l-8 8"
+} as const
+
+export const Icon = ({ name }: { name: keyof typeof PATHS }) => (
+  <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>
+)
+
+const TokenIcon = ({ token }: { token: TokenInfo }) => {
+  const [hasFailed, setHasFailed] = useState(false)
+  return hasFailed || !token.icon.startsWith("https://")
+    ? <span className="token-icon token-letter">{token.symbol.slice(0, 1)}</span>
+    : <img className="token-icon" src={token.icon} alt="" loading="lazy" onError={() => setHasFailed(true)} />
+}
+
+export const PoolIcons = ({ pool }: { pool: Pool }) => (
+  <span className="pool-icons"><TokenIcon key={pool.base.icon} token={pool.base} /><TokenIcon key={pool.quote.address} token={pool.quote} /></span>
+)
+export { TokenIcon }
+
+export const VerdictBadge = ({ verdict }: { verdict: Verdict }) => (
+  <span className={`badge ${VERDICTS[verdict].tone}`}>{verdictLabel(verdict)}</span>
+)
+
+export const CopyAddress = ({ address, label }: { address: string; label: string }) => {
+  const [isCopied, setIsCopied] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const copy = async () => {
+    await navigator.clipboard.writeText(address)
+    setIsCopied(true)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setIsCopied(false), 1500)
+  }
+  return (
+    <button type="button" className="copy" data-copied={isCopied ? "" : undefined} title={address} aria-label={`${say("Salin", "Copy")} ${label} ${address}`} onClick={copy}>
+      <span aria-live="polite">{isCopied ? say("Tersalin", "Copied") : shortAddress(address)}</span>
+      <Icon key={String(isCopied)} name={isCopied ? "check" : "copy"} />
+    </button>
+  )
+}
+
+export const toneOf = (value: number): string => (value > 0 ? "good" : value < 0 ? "bad" : "muted")
+
+export const Facts = ({ items }: { items: ReadonlyArray<readonly [label: string, value: ReactNode, tone?: string]> }) => (
+  <dl className="facts">
+    {items.map(([label, value, tone]) => (
+      <div key={label}><dt>{label}</dt><dd className={tone}>{value}</dd></div>
+    ))}
+  </dl>
+)
+
+interface PageHeadProps {
+  readonly title: string
+  readonly children: ReactNode
+}
+
+export const PageHead = ({ children, title }: PageHeadProps) => (
+  <header className="page-head">
+    <h1>{title}<LanguageSwitch /><img src={icon} alt="" /></h1>
+    <p className="muted">{children}</p>
+  </header>
+)
+
+/** Nilai yang berubah saat data diperbarui muncul halus, bukan berganti mendadak. */
+export const Live = ({ children }: { children: string }) => <span key={children} className="live">{children}</span>
+
+export const Card = ({ children, title }: { children: ReactNode; title: string }) => (
+  <section className="card"><h2>{title}</h2>{children}</section>
+)
+
+interface NoticeProps {
+  readonly children: ReactNode
+  readonly onRetry?: () => void
+  /** Mengambang di atas konten, supaya data yang sedang dibaca tidak terdorong. */
+  readonly isFloating?: boolean
+}
+
+export const Notice = ({ children, isFloating = false, onRetry }: NoticeProps) => (
+  <div className={`notice${isFloating ? " floating" : ""}`} role="status">
+    <p>{children}</p>
+    {onRetry === undefined ? null : <button type="button" className="button" onClick={onRetry}>{say("Coba lagi", "Try again")}</button>}
+  </div>
+)
+
+/**
+ * Teks contoh yang disembunyikan di balik shimmer. Kerangka memakai markup yang
+ * sama dengan UI asli, jadi ukurannya sama dan tidak ada yang bergeser.
+ */
+export const Bone = ({ children }: { children: string }) => <span className="bone" aria-hidden="true">{children}</span>

@@ -1,0 +1,175 @@
+import { Config, Context, Duration, Effect, Layer, Option, Ref, Schedule } from "effect"
+import { Binar, DEFAULT_FILTER } from "../app/Binar.ts"
+import { parseAddress } from "../domain/Address.ts"
+import type { SourceError, UserInputError } from "../domain/Errors.ts"
+import { type AlertRecord, needsAlert } from "../domain/Radar.ts"
+import {
+  ALERT_OFF_ACTION,
+  ALERT_ON_ACTION,
+  alertMessage,
+  alertStatusMessage,
+  failureMessage,
+  helpMessage,
+  LANGUAGE_ACTION,
+  languageMessage,
+  RADAR_ACTION,
+  radarMessage,
+  SCREEN_ACTION,
+  screenMessage,
+  TOKEN_ACTION,
+  tokenMessage
+} from "./messages.ts"
+import { type RichMessage, TelegramApi, type Update } from "./TelegramApi.ts"
+import type { Language } from "../domain/Words.ts"
+import { say, setLanguage, tell } from "../report/language.ts"
+
+/** Menyala saat bot mulai, kecuali TELEGRAM_ALERTS=false. Bisa diubah dari chat. */
+class AlertSwitch extends Context.Service<AlertSwitch, Ref.Ref<boolean>>()("binar/telegram/AlertSwitch") {
+  static readonly layer = Layer.effect(
+    AlertSwitch,
+    Effect.flatMap(Config.Boolean("TELEGRAM_ALERTS").pipe(Config.withDefault(true)), Ref.make)
+  )
+}
+
+const commands = () => [
+  { command: "screen", description: say("Pool terbaik saat ini", "Best pools right now") },
+  { command: "token", description: say("Laporan token atau pool: /token alamat", "Token or pool report: /token address") },
+  { command: "radar", description: say("Pool yang sedang melonjak", "Pools that are spiking") },
+  { command: "alert", description: say("Nyalakan atau matikan alert", "Turn alerts on or off") },
+  { command: "language", description: say("Ganti bahasa", "Change language") },
+  { command: "help", description: say("Cara pakai", "How to use") }
+]
+
+const screen = Effect.fnUntraced(function*(page: number) {
+  const binar = yield* Binar
+  return screenMessage(yield* binar.screen(DEFAULT_FILTER), page)
+})
+
+const radar = Effect.fnUntraced(function*(page: number) {
+  const binar = yield* Binar
+  return radarMessage(yield* binar.radar, page)
+})
+
+const switchAlerts = Effect.fnUntraced(function*(next: boolean) {
+  yield* Ref.set(yield* AlertSwitch, next)
+  return alertStatusMessage(next)
+})
+
+const switchLanguage = Effect.fnUntraced(function*(language: Language) {
+  setLanguage(language)
+  const telegram = yield* TelegramApi
+  yield* telegram.setCommands(commands())
+  return languageMessage()
+})
+
+const inspect = Effect.fnUntraced(function*(text: string) {
+  const binar = yield* Binar
+  return tokenMessage(yield* binar.inspect(yield* parseAddress(text)))
+})
+
+const replyTo = (request: string): Effect.Effect<RichMessage, SourceError | UserInputError, Binar | AlertSwitch | TelegramApi> => {
+  // Di grup, Telegram menambahkan nama bot: "/screen@nama_bot".
+  const [command = "", ...rest] = request.trim().split(/\s+/)
+  switch (command.replace(/@.*$/, "")) {
+    case "/start":
+    case "/help":
+      return Effect.succeed(helpMessage())
+    case "/screen":
+      return screen(0)
+    case "/radar":
+      return radar(0)
+    case "/alert":
+      return Effect.map(Effect.flatMap(AlertSwitch, Ref.get), alertStatusMessage)
+    case "/language":
+      return Effect.succeed(languageMessage())
+    case `${LANGUAGE_ACTION}id`:
+      return switchLanguage("id")
+    case `${LANGUAGE_ACTION}en`:
+      return switchLanguage("en")
+    case ALERT_ON_ACTION:
+      return switchAlerts(true)
+    case ALERT_OFF_ACTION:
+      return switchAlerts(false)
+    case "/token":
+      return inspect(rest.join(" "))
+    default:
+      if (request.startsWith(SCREEN_ACTION)) return screen(Number(request.slice(SCREEN_ACTION.length)) || 0)
+      if (request.startsWith(RADAR_ACTION)) return radar(Number(request.slice(RADAR_ACTION.length)) || 0)
+      return inspect(request.startsWith(TOKEN_ACTION) ? request.slice(TOKEN_ACTION.length) : request)
+  }
+}
+
+const respond = Effect.fn("telegram.respond")(function*(request: string) {
+  const telegram = yield* TelegramApi
+  // Indikator mengetik hilang setelah 5 detik, sedangkan laporan token bisa lebih lama.
+  const typing = telegram.showTyping.pipe(Effect.ignore, Effect.repeat(Schedule.spaced("4 seconds")), Effect.andThen(Effect.never))
+  const message = yield* replyTo(request).pipe(
+    Effect.catch((error: SourceError | UserInputError) => Effect.succeed(failureMessage(tell(error.words)))),
+    Effect.raceFirst(typing)
+  )
+  yield* telegram.send(message)
+}, Effect.catch((error) => Effect.logError(tell(error.words))))
+
+const requestFrom = ({ callback_query: callback, message }: Update, chatId: number): string | null => {
+  if (callback !== undefined) return callback.message?.chat.id === chatId ? callback.data ?? null : null
+  return message?.chat.id === chatId ? message.text ?? null : null
+}
+
+const pollForever = Effect.gen(function*() {
+  const telegram = yield* TelegramApi
+  let offset = 0
+  while (true) {
+    const updates = yield* telegram.updates(offset).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(tell(error.words)).pipe(Effect.andThen(Effect.sleep("5 seconds")), Effect.as([]))
+      )
+    )
+    for (const update of updates) {
+      offset = update.update_id + 1
+      const request = requestFrom(update, telegram.chatId)
+      if (update.callback_query !== undefined) {
+        yield* Effect.forkChild(Effect.ignore(telegram.answerCallback(update.callback_query.id)))
+      }
+      if (request !== null) yield* Effect.forkChild(respond(request))
+    }
+  }
+})
+
+const MAX_ALERTS_PER_CHECK = 3
+
+/** Pool yang belum sempat dikirim tidak dicatat, jadi mendapat giliran pada pengecekan berikutnya. */
+const alertForever = Effect.fn("telegram.alerts")(function*(minutes: number) {
+  const binar = yield* Binar
+  const telegram = yield* TelegramApi
+  const isOn = yield* AlertSwitch
+  const sent = new Map<string, AlertRecord>()
+
+  const check = Effect.gen(function*() {
+    const { generatedAt: now, hits } = yield* binar.radar
+    const fresh = hits.filter((hit) => needsAlert(hit, sent.get(hit.assessment.pool.address), now))
+    for (const hit of fresh.slice(0, MAX_ALERTS_PER_CHECK)) {
+      const { pool } = hit.assessment
+      const report = yield* Effect.option(binar.inspect(pool.base.address))
+      // Membaca laporan butuh beberapa detik, dan alert bisa dimatikan selama itu.
+      if (!(yield* Ref.get(isOn))) return
+      yield* telegram.send(alertMessage(hit, Option.getOrNull(report), now))
+      sent.set(pool.address, { sentAt: now, kinds: new Set(hit.signals.map(({ kind }) => kind)) })
+    }
+  })
+
+  yield* Ref.get(isOn).pipe(
+    Effect.flatMap((on) => (on ? check : Effect.void)),
+    Effect.catch((error) => Effect.logWarning(tell(error.words))),
+    Effect.andThen(Effect.sleep(Duration.minutes(minutes))),
+    Effect.forever
+  )
+})
+
+export const runTelegramBot = Effect.gen(function*() {
+  const telegram = yield* TelegramApi
+  const isOn = yield* AlertSwitch
+  const minutes = Math.max(1, yield* Config.Int("TELEGRAM_ALERT_MINUTES").pipe(Config.withDefault(1)))
+  yield* telegram.setCommands(commands())
+  yield* Effect.logInfo(`Bot Telegram aktif. Alert ${(yield* Ref.get(isOn)) ? `dicek tiap ${minutes} menit` : "mati"}.`)
+  yield* Effect.all([pollForever, alertForever(minutes)], { concurrency: "unbounded", discard: true })
+}).pipe(Effect.provide([TelegramApi.layer, AlertSwitch.layer]))

@@ -1,0 +1,26 @@
+/** Tanpa variation selector, supaya lebarnya selalu dua kolom di terminal. */
+export const ICON = {
+  screen: "🔎",
+  radar: "📡",
+  token: "🪙",
+  safety: "🔐",
+  kol: "📣",
+  smart: "🧠",
+  whale: "🐋",
+  holders: "👥",
+  pool: "💧",
+  best: "🏆",
+  reasons: "💡",
+  yield: "💰",
+  time: "⏰",
+  activity: "📈",
+  liquidity: "🌊",
+  score: "🎯",
+  links: "🔗",
+  spike: "🔥",
+  rush: "🏃",
+  fresh: "🆕",
+  refresh: "🔄",
+  alertOn: "🔔",
+  alertOff: "🔕"
+} as const

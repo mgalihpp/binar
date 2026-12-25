@@ -1,0 +1,134 @@
+import { type PointerEvent, useCallback, useEffect, useState } from "react"
+import { type Words, words } from "../../domain/Words.ts"
+
+const REFRESH_MS = 60_000
+
+/** Selama kursor berada di atas data, pembaruan otomatis ditunda supaya isinya tidak berganti saat dibaca. */
+export interface Hold {
+  readonly isHeld: () => boolean
+  readonly onRelease: (listener: () => void) => () => void
+  readonly handlers: {
+    readonly onPointerEnter: (event: PointerEvent) => void
+    readonly onPointerLeave: () => void
+  }
+}
+
+const makeHold = (): Hold => {
+  const listeners = new Set<() => void>()
+  let isHeld = false
+  return {
+    isHeld: () => isHeld,
+    onRelease: (listener) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    handlers: {
+      // Sentuhan bukan hover: jari yang sudah diangkat tidak sedang membaca apa pun.
+      onPointerEnter: ({ pointerType }) => {
+        isHeld = pointerType === "mouse"
+      },
+      onPointerLeave: () => {
+        isHeld = false
+        for (const listener of listeners) listener()
+      }
+    }
+  }
+}
+export const useHold = (): Hold => useState(makeHold)[0]
+
+export interface Remote<A> {
+  readonly data: A | null
+  readonly error: Words | null
+  readonly isLoading: boolean
+  readonly reload: () => void
+}
+
+interface RemoteState<A> {
+  readonly url: string
+  readonly data: A | null
+  readonly error: Words | null
+}
+
+/** Data lama tetap ditampilkan saat pembaruan gagal, bersama pesan errornya. */
+export const useRemote = <A>(url: string, hold: Hold): Remote<A> => {
+  const [state, setState] = useState<RemoteState<A>>({ url, data: null, error: null })
+  const [attempt, setAttempt] = useState(0)
+  const [isLoading, setIsLoading] = useState(true)
+  const reload = useCallback(() => setAttempt((current) => current + 1), [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let isDue = false
+
+    const read = async (): Promise<(current: RemoteState<A>) => RemoteState<A>> => {
+      const fail = (error: Words) => (current: RemoteState<A>) => ({ url, data: current.url === url ? current.data : null, error })
+      try {
+        const response = await fetch(url, { signal: controller.signal })
+        const body = await response.json()
+        if (response.ok) return () => ({ url, data: body as A, error: null })
+        // Hanya kesalahan input yang pesannya ditujukan untuk pengguna; sisanya rincian teknis.
+        return fail(response.status === 400 ? body.words : words("Data belum bisa dimuat.", "Data could not be loaded yet."))
+      } catch {
+        return fail(words("Koneksi terputus.", "Connection lost."))
+      }
+    }
+    const load = async () => {
+      setIsLoading(true)
+      const update = await read()
+      if (controller.signal.aborted) return
+      setState(update)
+      setIsLoading(false)
+    }
+    const refreshIfDue = async () => {
+      if (!isDue || hold.isHeld() || document.visibilityState !== "visible") return
+      isDue = false
+      const update = await read()
+      if (controller.signal.aborted) return
+      // Kursor bisa masuk selagi data diambil; hasilnya dibuang dan diambil lagi setelah kursor pergi.
+      if (hold.isHeld()) isDue = true
+      else setState(update)
+    }
+
+    void load()
+    const timer = setInterval(() => {
+      isDue = true
+      void refreshIfDue()
+    }, REFRESH_MS)
+    const stopListening = hold.onRelease(refreshIfDue)
+    document.addEventListener("visibilitychange", refreshIfDue)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+      stopListening()
+      document.removeEventListener("visibilitychange", refreshIfDue)
+    }
+  }, [url, attempt, hold])
+
+  const isCurrent = state.url === url
+  return { data: isCurrent ? state.data : null, error: isCurrent ? state.error : null, isLoading, reload }
+}
+
+export type Route = { readonly page: "screen" } | { readonly page: "radar" } | { readonly page: "token"; readonly address: string }
+
+const readRoute = (): Route => {
+  const [, first, second] = location.pathname.split("/")
+  if (first === "token" && second !== undefined && second !== "") return { page: "token", address: decodeURIComponent(second) }
+  return first === "radar" ? { page: "radar" } : { page: "screen" }
+}
+
+export const pathOf = (route: Route): string =>
+  route.page === "token" ? `/token/${encodeURIComponent(route.address)}` : route.page === "radar" ? "/radar" : "/"
+
+export const useRoute = (): readonly [Route, (route: Route) => void] => {
+  const [route, setRoute] = useState(readRoute)
+  useEffect(() => {
+    const sync = () => setRoute(readRoute())
+    addEventListener("popstate", sync)
+    return () => removeEventListener("popstate", sync)
+  }, [])
+  const go = useCallback((next: Route) => {
+    history.pushState(null, "", pathOf(next))
+    setRoute(next)
+  }, [])
+  return [route, go]
+}
