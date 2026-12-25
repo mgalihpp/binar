@@ -311,7 +311,16 @@ const LpTab = ({ name, section }: { name: string; section: TokenReport["lps"] })
   </Card>
 )
 
-const TokenHead = ({ isLoading, mint, onBack, token }: { isLoading: boolean; mint: string | null; token: TokenInfo | null; onBack: () => void }) => (
+interface TokenHeadProps {
+  readonly isLoading: boolean
+  readonly mint: string | null
+  readonly pool: Pool | null
+  readonly token: TokenInfo | null
+  readonly onBack: () => void
+}
+
+/** Tautan luar ada di sini pada dialog layar lebar, dan di badan laporan pada layar sempit. CSS menampilkan salah satunya. */
+const TokenHead = ({ isLoading, mint, onBack, pool, token }: TokenHeadProps) => (
   <div className="token-head">
     <button type="button" className="round back" aria-label={say("Tutup laporan", "Close report")} onClick={onBack}><Icon name="back" /><Icon name="close" /></button>
     {token === null ? <i className={`token-icon${isLoading ? " bone" : ""}`} /> : <TokenIcon token={token} />}
@@ -319,6 +328,7 @@ const TokenHead = ({ isLoading, mint, onBack, token }: { isLoading: boolean; min
       <h1>{token?.symbol ?? (isLoading ? <Bone>TOKEN</Bone> : "Token")}</h1>
       <span className="sub">{token?.name ?? (isLoading ? <Bone>{say("Nama token", "Token name")}</Bone> : say("Tidak ada di Meteora", "Not on Meteora"))}</span>
     </span>
+    {mint !== null ? <Links mint={mint} pool={pool} /> : isLoading ? <LinksSkeleton /> : null}
     {mint !== null ? <CopyAddress address={mint} label={say("alamat token", "token address")} /> : isLoading ? <span className="copy bone">AoGe...cMFe 00</span> : null}
   </div>
 )
@@ -397,7 +407,7 @@ export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPage
   if (report === null && error !== null) {
     return (
       <div className="token-page">
-        <TokenHead isLoading={false} mint={mint} token={token} onBack={onBack} />
+        <TokenHead isLoading={false} mint={mint} pool={assessment?.pool ?? null} token={token} onBack={onBack} />
         <Notice onRetry={reload}>{tell(error)}</Notice>
       </div>
     )
@@ -405,7 +415,7 @@ export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPage
   return (
     <div className="token-page" aria-busy={report === null}>
       <PullToRefresh isLoading={isLoading} onRefresh={reload} />
-      <TokenHead isLoading={report === null} mint={mint} token={token} onBack={onBack} />
+      <TokenHead isLoading={report === null} mint={mint} pool={assessment?.pool ?? null} token={token} onBack={onBack} />
       {token === null && report !== null ? null : <PriceLine token={token} trend={assessment?.pool.day.priceTrend ?? []} now={now} />}
       {error === null ? null : <Notice isFloating onRetry={reload}>{tell(error)} {say("Menampilkan data terakhir.", "Showing the last data.")}</Notice>}
       {report === null && assessment === undefined
