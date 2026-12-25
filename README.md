@@ -4,7 +4,7 @@
 
 # Binar
 
-**Screener pool Meteora DLMM di Solana: siapa yang ada di dalamnya, seberapa besar risikonya, dan layak atau tidak.**
+**Screener pool Meteora DLMM di Solana. Binar menilai hasil LP dan risiko tiap pool, lalu menunjukkan siapa saja yang memegang tokennya.**
 
 ![Bun](https://img.shields.io/badge/Bun-14151a?style=flat-square&logo=bun&logoColor=fbf0df)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?style=flat-square&logo=typescript&logoColor=white)
@@ -21,23 +21,23 @@
 
 </div>
 
-## Tujuan
+## Overview
 
-Binar membantu kamu memilih pool sebelum membuka LP: mana yang menghasilkan, dan apa risikonya. Datanya asli dari Meteora dan Solana.
+Binar membantu kamu memilih pool Meteora DLMM sebelum membuka posisi LP. Tiap pool mendapat skor, daftar risiko, dan verdict. Data pool berasal dari Meteora, lalu dicocokkan dengan akun aslinya di Solana.
 
-Binar hanya membaca data, tanpa private key dan tanpa transaksi.
+Kamu bisa memakai Binar lewat web, terminal, atau bot Telegram, dalam bahasa Indonesia atau Inggris.
+
+Binar hanya membaca data. Aplikasi ini tidak meminta private key dan tidak mengirim transaksi.
 
 ## Fitur
 
-| Fitur | Isinya |
-| --- | --- |
-| Screening | Skor tiap pool dari 21 kriteria. Setiap pool dicocokkan dengan akun aslinya di Solana. |
-| Laporan token | KOL, smart LP, whale, keamanan kontrak, dan likuiditas per bin. Tempel alamat token atau pool untuk membukanya. |
-| Chart pool | Candle market cap atau harga beserta volume, dengan candle 5 menit sampai 24 jam. Candle terbaru diperbarui tiap 5 detik. |
-| Radar | Pool yang volumenya melonjak, ramai dibuka LP, atau baru lahir dan langsung ramai. |
-| Alert Telegram | Pesan otomatis saat ada pool yang masuk radar. |
+- **Screening.** Setiap pool mendapat skor dari 21 kriteria, misalnya hasil bersih LP, volume, volatilitas, dan porsi holder teratas.
+- **Laporan token.** Tempel alamat token atau pool untuk melihat KOL, smart LP, whale, keamanan kontrak, dan likuiditas per bin.
+- **Chart pool.** Candle menampilkan market cap atau harga beserta volume, dengan timeframe 5 menit sampai 24 jam. Candle terbaru diperbarui tiap 5 detik.
+- **Radar.** Daftar ini berisi pool yang volumenya melonjak, pool yang mendadak banyak dibuka LP, dan pool baru yang langsung ramai.
+- **Alert Telegram.** Bot mengirim pesan saat ada pool yang masuk radar, kecuali pool yang dinilai sebaiknya dihindari.
 
-Web, terminal, dan bot Telegram memakai data yang sama, dalam bahasa Indonesia dan Inggris. Web mengambil data baru tiap menit, juga saat tab-nya di background.
+Web mengambil data baru tiap menit, juga saat tab-nya di background.
 
 ## Mulai
 
@@ -49,7 +49,7 @@ cp .env.example .env
 bun start
 ```
 
-Web terbuka di http://localhost:4321. Bot Telegram butuh `TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID` di `.env`. Tanpa itu, pakai `bun run web`.
+`bun start` menjalankan web di http://localhost:4321 dan bot Telegram. Sebelum menjalankannya, isi `TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID` di `.env`. Kalau tidak butuh bot, pakai `bun run web`.
 
 | Perintah | Hasil |
 | --- | --- |
@@ -58,13 +58,13 @@ Web terbuka di http://localhost:4321. Bot Telegram butuh `TELEGRAM_BOT_TOKEN` da
 | `bun run telegram` | Bot Telegram saja |
 | `bun run binar screen` | Pool terbaik di terminal |
 | `bun run binar token <alamat>` | Laporan satu token |
-| `bun run binar radar --watch` | Pantau lonjakan |
+| `bun run binar radar --watch` | Radar di terminal, diperbarui tiap menit |
 | `bun run build` | Build tampilan web ke `dist/` |
 | `bun run check` | Cek tipe dan tes |
 
 ## Deploy web ke Vercel
 
-Hanya web yang ikut. Bot Telegram dan alert butuh proses yang selalu menyala, jadi jalankan di komputer atau server sendiri.
+Vercel hanya menjalankan web. Bot Telegram dan alert butuh proses yang selalu menyala, jadi jalankan di komputer atau server sendiri.
 
 1. Impor repo ini di Vercel. Pengaturan build sudah ada di `vercel.json`.
 2. Isi `SOLANA_RPC_URL` di Environment Variables dengan RPC berkunci.
@@ -74,10 +74,10 @@ Web ini tidak punya login. Nyalakan Deployment Protection atau batasi request le
 
 ## Yang perlu diketahui
 
-- Hasil LP dihitung dari 24 jam terakhir. Itu bukan ramalan dan bukan saran investasi.
-- Label KOL berasal dari Jupiter, jadi KOL yang belum dilabeli tidak muncul. Saldonya dibaca ulang dari Solana.
-- Token dengan lebih dari 50 ribu holder butuh RPC berkunci di `SOLANA_RPC_URL`.
-- Alert hanya jalan selama bot menyala.
+- Hasil LP adalah perkiraan dari data 24 jam terakhir, bukan ramalan atau saran investasi.
+- Label KOL berasal dari Jupiter. KOL yang belum dilabeli Jupiter tidak muncul, kecuali kamu menambahkan labelnya sendiri. Saldo wallet dibaca langsung dari Solana.
+- Untuk membaca holder token yang punya lebih dari 50 ribu holder, isi `SOLANA_RPC_URL` dengan RPC berkunci.
+- Alert hanya terkirim selama bot menyala.
 
 <details>
 <summary>Menambah label wallet sendiri</summary>
