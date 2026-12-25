@@ -117,19 +117,33 @@ const readLargestHolders = Effect.fnUntraced(function*(mint: MintFacts) {
 const isProgramControlled = (owner: Address, accountProgram: Address | null): boolean =>
   owner === INCINERATOR || isOffCurveAddress(owner) || (accountProgram !== null && accountProgram !== SYSTEM_PROGRAM)
 
-export const readHolders = Effect.fn("readHolders")(function*(
-  { expectedHolders, labels, mint, priceUsd }: TokenContext
-) {
+const classifyOwners = Effect.fnUntraced(function*(owners: Balances["owners"]) {
   const rpc = yield* SolanaRpc
-  const balances = yield* (expectedHolders > MAX_FULL_SCAN_HOLDERS ? readLargestHolders(mint) : scanAllHolders(mint))
-  const candidates = balances.owners.slice(0, CLASSIFIED_OWNERS)
+  const candidates = owners.slice(0, CLASSIFIED_OWNERS)
   const accounts = yield* rpc.accounts(candidates.map(({ owner }) => owner), { offset: 0, length: 0 })
-
-  const supplyPct = (amount: number): number => (mint.supply > 0 ? (amount / mint.supply) * 100 : 0)
-  const classified = candidates.map((candidate, i) => ({
+  return candidates.map((candidate, i) => ({
     ...candidate,
     isProgram: isProgramControlled(candidate.owner, accounts.value[i]?.owner ?? null)
   }))
+})
+
+const supplyPctOf = (amount: number, { supply }: MintFacts): number => (supply > 0 ? (amount / supply) * 100 : 0)
+
+export const canScanAllHolders = (expectedHolders: number): boolean => expectedHolders <= MAX_FULL_SCAN_HOLDERS
+
+/** Porsi suplai wallet terbesar, tanpa identitas dan label yang hanya diperlukan laporan lengkap. */
+export const readLargestWalletPct = Effect.fn("readLargestWalletPct")(function*(mint: MintFacts) {
+  const { owners } = yield* scanAllHolders(mint)
+  const largest = (yield* classifyOwners(owners)).find(({ isProgram }) => !isProgram)
+  return supplyPctOf(largest?.amount ?? 0, mint)
+})
+
+export const readHolders = Effect.fn("readHolders")(function*(
+  { expectedHolders, labels, mint, priceUsd }: TokenContext
+) {
+  const balances = yield* (canScanAllHolders(expectedHolders) ? scanAllHolders(mint) : readLargestHolders(mint))
+  const classified = yield* classifyOwners(balances.owners)
+  const supplyPct = (amount: number): number => supplyPctOf(amount, mint)
   const wallets = classified.filter(({ isProgram }) => !isProgram)
   const programAmount = classified.reduce((sum, { amount, isProgram }) => sum + (isProgram ? amount : 0), 0)
   const shown = wallets.slice(0, SHOWN_WALLETS)

@@ -68,6 +68,11 @@ const fellFromHigh = (pool: Pool): Words => {
 }
 const ageHours = (createdAt: number, now: number): number => Math.floor((now - createdAt) / HOUR_MS)
 
+const MAX_DEV_PCT = 15
+
+/** Cukup untuk membuat verdict menjadi "hindari". */
+export const isDevHeavy = ({ base }: Pool): boolean => !base.isVerified && base.devBalancePct >= MAX_DEV_PCT
+
 const POOL_RULES: ReadonlyArray<Rule<PoolSubject>> = [
   [({ pool }) => pool.isBlacklisted, () => block(words("Pool masuk daftar hitam Meteora", "Pool is blacklisted by Meteora"))],
   [({ pool }) => drawdownPct(pool) >= 80, ({ pool }) => block(fellFromHigh(pool))],
@@ -80,7 +85,7 @@ const POOL_RULES: ReadonlyArray<Rule<PoolSubject>> = [
     ({ pool }) => block(words(`Holder teratas menguasai ${pool.base.topHoldersPct.toFixed(0)}% suplai`, `Top holders control ${pool.base.topHoldersPct.toFixed(0)}% of supply`))
   ],
   [
-    ({ pool }) => !pool.base.isVerified && pool.base.devBalancePct >= 15,
+    ({ pool }) => isDevHeavy(pool),
     ({ pool }) => block(words(`Dev memegang ${pool.base.devBalancePct.toFixed(0)}% suplai`, `Dev holds ${pool.base.devBalancePct.toFixed(0)}% of supply`))
   ],
   [({ pool }) => pool.base.organicScore < 40, ({ pool }) => hold(words(
