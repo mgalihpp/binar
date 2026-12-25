@@ -24,6 +24,7 @@
   -webkit-text-size-adjust: 100%;
 }
 *, *::before, *::after { box-sizing: border-box; }
+* { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
 body, h1, h2, p, ul, dl, dd, figure, fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 ul { list-style: none; }
 button, input { font: inherit; color: inherit; }
@@ -76,6 +77,16 @@ html { overscroll-behavior-y: contain; }
 .toolbar { display: grid; gap: 4px; padding-bottom: 8px; }
 
 .badge { padding: 3px 9px; border-radius: 999px; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, currentColor 16%, transparent); }
+/* Setinggi baris .sub, jadi tinggi daftar tidak berubah. */
+.stat-badge { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 6px; border-radius: 5px; vertical-align: top; font-size: 12px; line-height: 18px; font-weight: 600; background: color-mix(in srgb, currentColor 20%, transparent); }
+.stat-badge.step { color: var(--primary); } .stat-badge.swap-fee { color: var(--warn); } .stat-badge.pool-tvl { color: var(--base); }
+.stat-badge.age { color: var(--text-2); }
+.stat-badge + .stat-badge { margin-left: 6px; } .result .pool-tvl { margin-right: 6px; }
+.stat-badge .icon { width: 12px; height: 12px; stroke-width: 2; }
+/* Badge merapat saat kolomnya sempit; umur dilepas utuh, bukan terpotong jadi "…". */
+.who > .stack { flex: 1; container-type: inline-size; }
+@container (max-width: 265px) { .stat-badge { gap: 3px; padding: 0 5px; } .stat-badge + .stat-badge { margin-left: 4px; } }
+@container (max-width: 180px) { .stat-badge.age { display: none; } }
 .pool-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .pro-badge { position: relative; flex: none; overflow: hidden; padding: 0 7px; border-radius: 5px; font-size: 11px; line-height: 16px; font-weight: 700; color: #3a2600; background: linear-gradient(135deg, #ffe9a3, var(--gold) 45%, #d8921a); box-shadow: 0 0 10px color-mix(in srgb, var(--gold) 45%, transparent); }
 .pro-badge::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .85) 50%, transparent 70%); translate: -110% 0; animation: glint 3.6s var(--ease) infinite; }
@@ -89,9 +100,13 @@ html { overscroll-behavior-y: contain; }
 
 .pool-head { display: none; }
 .pool-row { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who badge" "stats stats"; gap: 10px 12px; padding: 14px 16px; border-bottom: .5px solid var(--separator); }
-.pool-row > .who { grid-area: who; }
-.pool-row > .verdict { grid-area: badge; align-self: center; }
+/* Verdict sebaris dengan nama, jadi deretan badge di bawahnya memakai lebar penuh. */
+.pool-row > .who { grid-area: 1 / 1 / auto / -1; }
+.pool-row > .verdict { grid-area: badge; align-self: start; margin-top: -3px; }
+.who .sub { margin-top: 3px; }
 .pool-row > .score, .pool-row > .fee, .pool-row > .net { grid-row: 2; text-align: left; }
+.hit .who { position: relative; } .hit .who > .badge { position: absolute; top: -3px; right: 0; }
+.hit .pool-name { max-width: calc(100% - 112px); }
 .pool-row { grid-template-columns: 1fr 1fr 1fr; grid-template-areas: "who who badge" "a b c"; }
 .pool-row > .verdict { justify-self: end; }
 .pool-row > .score { grid-area: a; padding-left: 56px; } .pool-row > .fee { grid-area: b; } .pool-row > .net { grid-area: c; text-align: right; }
@@ -115,7 +130,7 @@ html { overscroll-behavior-y: contain; }
 span.bone:not(.badge, .copy, .signal) { clip-path: inset(12% 0 round 6px); }
 .bone.badge, .bone.copy { border-radius: 999px; }
 .bone.token-icon { border-radius: 50%; }
-.bone.signal { border-radius: 10px; }
+.bone.signal { border-radius: 8px; }
 .count .bone { background: none; }
 div.hit, li.pool-row { pointer-events: none; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
@@ -130,8 +145,8 @@ div.hit, li.pool-row { pointer-events: none; }
 :is(.pool-row, .hit):has(.pro-badge) { background-image: linear-gradient(90deg, color-mix(in srgb, var(--gold) 13%, transparent), transparent 55%); }
 .hit .who .stack { flex: 1; }
 .hit .pool-icons .token-icon + .token-icon { box-shadow: 0 0 0 2px var(--surface-1); }
-.signals { display: flex; flex-wrap: wrap; gap: 8px; }
-.signal { display: flex; gap: 6px; padding: 6px 12px; border-radius: 10px; font-size: 15px; font-weight: 600; }
+.signals { display: flex; flex-wrap: wrap; gap: 6px; }
+.signal { display: flex; gap: 5px; padding: 5px 8px; border-radius: 8px; font-size: 13px; line-height: 18px; white-space: nowrap; font-weight: 600; }
 .signal:not(.bone) { background: color-mix(in srgb, var(--tone) 18%, transparent); color: var(--tone); }
 .volume-spike { --tone: var(--warn); } .lp-rush { --tone: var(--primary); } .new-pool { --tone: var(--good); }
 
@@ -336,6 +351,7 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 
 @media (max-width: 699.98px) {
   .only-wide { display: none; }
+  .pool-row .pool-name { max-width: calc(100% - 112px); }
   /* Selagi mengetik, ruang di atas keyboard dipakai untuk isi panel, bukan judulnya. */
   .sheet[data-compact] { --height: calc(var(--visible, 100dvh) - 8px); }
   .sheet[data-compact] :is(header, footer) { padding-block: 10px; }
@@ -345,6 +361,15 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   .search-sheet[data-compact] .sheet-frame > form { margin: 8px 64px 6px 12px; }
   .search-sheet[data-compact] .result { min-height: 54px; padding-block: 6px; }
   .pool-picker :is(.menu-trigger, .menu-list button) { gap: 10px; }
+  .pool-picker .menu-trigger { gap: 6px; padding-inline: 12px; } .pool-picker .menu-trigger .who { gap: 8px; }
+}
+/* Skor dan verdict tetap ada di daftar dan di atas halaman, jadi badge pool yang didahulukan. */
+@media (max-width: 429.98px) { .pool-picker .menu-trigger { grid-template-columns: minmax(0, 1fr) auto 20px; } .pool-picker .menu-trigger > .num { display: none; } }
+@media (max-width: 359.98px) { .pool-picker .menu-trigger { grid-template-columns: minmax(0, 1fr) 20px; } .pool-picker .menu-trigger > .badge { display: none; } }
+@media (max-width: 374.98px) {
+  .page-head p { min-height: 36px; }
+  .signals { gap: 4px; } .signal { gap: 4px; padding-inline: 5px; font-size: 12px; }
+  @container (max-width: 240px) { .pool-tvl + .age { display: none; } }
 }
 @media (max-width: 379.98px) { .controls { gap: 6px; } .controls .menu-trigger { gap: 5px; padding: 0 8px 0 10px; font-size: 14px; } .controls .menu-trigger .icon { width: 16px; } }
 @media (min-width: 700px) {
@@ -364,7 +389,7 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   .pool-head { position: sticky; top: 61px; z-index: 4; background: var(--bg); border-bottom: .5px solid var(--separator); font-size: 13px; color: var(--text-2); }
   .pool-row { min-height: 56px; border-radius: 10px; border-bottom: 0; font-size: 15px; }
   .pool-row > .who, .pool-row > .verdict, .pool-row > .score, .pool-row > .fee, .pool-row > .net { grid-area: auto; }
-  .pool-row > .verdict { justify-self: start; } .pool-row > .score { padding-left: 0; }
+  .pool-row > .verdict { justify-self: start; align-self: center; margin-top: 0; } .pool-row > .score { padding-left: 0; }
   .pool-row > .score, .pool-row > .fee, .pool-row > .net { text-align: right; }
   .pool-head > .hour, .pool-head > .volume, .pool-head > .traders, .pool-head > .trend { display: none; }
   .pool-row > .tvl { display: block; }
@@ -375,14 +400,16 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 }
 @media (min-width: 1100px) {
   .is-back .list-pane { animation: none; }
-  .app:not(.has-token) :is(.pool-head, .pool-row) { --cols: minmax(210px, 1fr) 116px 52px 96px 80px 84px 84px 96px 72px 96px; }
-  .app:not(.has-token) :is(.pool-head, .pool-row) > :is(.hour, .volume, .traders, .trend) { display: block; }
   .list-pane { max-width: 1440px; margin: 0 auto; }
   .has-token { display: grid; grid-template-columns: minmax(0, 1fr) 480px; padding-bottom: 0; }
   .has-token .topbar { grid-column: 1 / -1; }
   .has-token .list-pane { display: block; width: 100%; }
   .detail-pane { position: sticky; top: 61px; height: calc(100dvh - 61px); overflow-y: auto; border-left: .5px solid var(--separator); }
   .detail-pane :is(.tabs, .progress) { top: 0; } .detail-pane .tiles { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 1200px) {
+  .app:not(.has-token) :is(.pool-head, .pool-row) { --cols: minmax(210px, 1fr) 116px 52px 96px 80px 84px 84px 96px 72px 96px; }
+  .app:not(.has-token) :is(.pool-head, .pool-row) > :is(.hour, .volume, .traders, .trend) { display: block; }
 }
 @media (min-width: 1600px) { .has-token { grid-template-columns: minmax(0, 1fr) 560px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }

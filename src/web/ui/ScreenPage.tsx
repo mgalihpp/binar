@@ -1,13 +1,13 @@
 import { type ReactNode, useMemo, useState } from "react"
 import type { PoolAssessment, Verdict } from "../../domain/Assessment.ts"
 import type { ScreenResult } from "../../domain/Report.ts"
-import { age, compact, percent, usd } from "../../report/format.ts"
-import { netResult, stepLabel, verdictLabel, VERDICTS } from "../../report/summary.ts"
+import { compact, percent, usd } from "../../report/format.ts"
+import { netResult, verdictLabel, VERDICTS } from "../../report/summary.ts"
 import { Sparkline } from "./charts.tsx"
 import { type Remote, useSavedChoice } from "./data.ts"
 import { applyFilters, countFilters, FilterSheet, loadFilters, NO_FILTERS, saveFilters } from "./filters.tsx"
 import { PullToRefresh } from "./PullToRefresh.tsx"
-import { Bone, Icon, Notice, PageHead, PoolIcons, PoolName, toneOf, VerdictBadge } from "./parts.tsx"
+import { AgeBadge, Bone, FeeBadge, Icon, Notice, PageHead, PoolIcons, PoolName, StepBadge, toneOf, TvlBadge, VerdictBadge } from "./parts.tsx"
 import { words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
 import { Choice, Menu } from "./Menu.tsx"
@@ -51,7 +51,7 @@ const PoolRow = ({ assessment, isSelected, now, onSelect }: PoolRowProps) => {
           <PoolIcons pool={pool} />
           <span className="stack">
             <PoolName pool={pool} />
-            <span className="sub">{stepLabel(pool)}, fee {percent(pool.baseFeePct)}, {age(pool.createdAt, now)}</span>
+            <span className="sub"><StepBadge pool={pool} /><FeeBadge pool={pool} /><TvlBadge pool={pool} className="only-narrow" /><AgeBadge pool={pool} now={now} /></span>
           </span>
         </span>
         <span className="verdict"><VerdictBadge verdict={assessment.verdict} /></span>
