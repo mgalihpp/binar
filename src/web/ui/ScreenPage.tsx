@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react"
+import { type ReactNode, useMemo, useState } from "react"
 import type { PoolAssessment, Verdict } from "../../domain/Assessment.ts"
 import type { ScreenResult } from "../../domain/Report.ts"
 import { age, compact, percent, usd } from "../../report/format.ts"
-import { netResult, verdictLabel } from "../../report/summary.ts"
+import { netResult, verdictLabel, VERDICTS } from "../../report/summary.ts"
 import { Sparkline } from "./charts.tsx"
 import type { Remote } from "./data.ts"
 import { applyFilters, countFilters, FilterSheet, loadFilters, NO_FILTERS, saveFilters } from "./filters.tsx"
@@ -10,6 +10,7 @@ import { PullToRefresh } from "./PullToRefresh.tsx"
 import { Bone, Icon, Notice, PageHead, PoolIcons, toneOf, VerdictBadge } from "./parts.tsx"
 import { words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
+import { Menu } from "./Menu.tsx"
 import { useGlide } from "./motion.ts"
 
 const hourFee = ({ pool }: PoolAssessment): number =>
@@ -28,8 +29,16 @@ const SORTS = {
 type SortKey = keyof typeof SORTS
 const SORT_KEYS = Object.keys(SORTS) as ReadonlyArray<SortKey>
 
-const VERDICT_TABS: ReadonlyArray<"semua" | Verdict> = ["semua", "layak", "pantau", "lewati", "hindari"]
+type VerdictTab = "semua" | Verdict
+const VERDICT_TABS: ReadonlyArray<VerdictTab> = ["semua", "layak", "pantau", "lewati", "hindari"]
 const PAGE_SIZE = 40
+const tabLabel = (tab: VerdictTab): string => (tab === "semua" ? say("Semua", "All") : verdictLabel(tab))
+const tabTone = (tab: VerdictTab): string => (tab === "semua" ? "all" : VERDICTS[tab].tone)
+
+/** Satu baris pilihan di menu: centang menandai yang aktif. */
+const Choice = ({ children, isActive }: { children: ReactNode; isActive: boolean }) => (
+  <>{children}{isActive ? <Icon name="check" /> : <span />}</>
+)
 
 interface PoolRowProps {
   readonly assessment: PoolAssessment
@@ -96,7 +105,7 @@ interface ScreenPageProps {
 }
 
 export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
-  const [verdict, setVerdict] = useState<"semua" | Verdict>("semua")
+  const [verdict, setVerdict] = useState<VerdictTab>("semua")
   const [sort, setSort] = useState<SortKey>("score")
   const [filters, setFilters] = useState(loadFilters)
   const [isFilterOpen, setIsFilterOpen] = useState(false)
@@ -113,6 +122,12 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
   const rows = useGlide(shown.map(({ pool }) => pool.address))
   const isFirstLoad = data === null && error === null
   const filterCount = countFilters(filters)
+  const countOf = (tab: VerdictTab): ReactNode =>
+    data === null ? <Bone>00</Bone> : tab === "semua" ? matching.length : matching.filter((assessment) => assessment.verdict === tab).length
+  const chooseVerdict = (tab: VerdictTab) => {
+    setVerdict(tab)
+    setLimit(PAGE_SIZE)
+  }
   const change = (next: typeof filters) => {
     setFilters(next)
     saveFilters(next)
@@ -126,24 +141,31 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
       </PageHead>
 
       <div className="toolbar">
-        <div className="scroller" role="group" aria-label="Verdict">
-          {VERDICT_TABS.map((tab) => (
-            <button key={tab} type="button" className="chip" aria-pressed={verdict === tab} onClick={() => { setVerdict(tab); setLimit(PAGE_SIZE) }}>
-              {tab === "semua" ? say("Semua", "All") : verdictLabel(tab)}
-              <span className="count">
-                {data === null ? <Bone>00</Bone> : tab === "semua" ? matching.length : matching.filter((assessment) => assessment.verdict === tab).length}
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className="scroller">
-          <button type="button" className="chip" aria-pressed={filterCount > 0} onClick={() => setIsFilterOpen(true)}>
-            <Icon name="filter" />Filter{filterCount > 0 ? <span className="count">{filterCount}</span> : null}
+        <div className="controls">
+          <Menu
+            className="status-menu"
+            label="Status"
+            options={VERDICT_TABS.map((tab) => ({
+              key: tab,
+              content: <Choice isActive={tab === verdict}><i className={`dot ${tabTone(tab)}`} /><span>{tabLabel(tab)}</span><span className="muted num">{countOf(tab)}</span></Choice>
+            }))}
+            selected={verdict}
+            onChoose={chooseVerdict}
+          >
+            <i className={`dot ${tabTone(verdict)}`} /><span className="name">{tabLabel(verdict)}</span>
+          </Menu>
+          <Menu
+            className="sort-menu"
+            label={say("Urutkan", "Sort by")}
+            options={SORT_KEYS.map((key) => ({ key, content: <Choice isActive={key === sort}><span>{tell(SORTS[key].label)}</span></Choice> }))}
+            selected={sort}
+            onChoose={setSort}
+          >
+            <span className="name">{tell(SORTS[sort].label)}</span>
+          </Menu>
+          <button type="button" className="round" aria-label="Filter" onClick={() => setIsFilterOpen(true)}>
+            <Icon name="filter" />{filterCount > 0 ? <span className="count">{filterCount}</span> : null}
           </button>
-          <span className="divider" />
-          {SORT_KEYS.map((key) => (
-            <button key={key} type="button" className="chip quiet" aria-pressed={sort === key} onClick={() => setSort(key)}>{tell(SORTS[key].label)}</button>
-          ))}
         </div>
       </div>
 

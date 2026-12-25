@@ -5,7 +5,7 @@ import type { RadarResult } from "../../domain/Radar.ts"
 import type { ScreenResult, TokenReport } from "../../domain/Report.ts"
 import { useHold, useRemote, useRoute } from "./data.ts"
 import icon from "./icon.svg"
-import { Icon } from "./parts.tsx"
+import { Icon, ProgressLine } from "./parts.tsx"
 import { RadarPage } from "./RadarPage.tsx"
 import { SearchSheet } from "./SearchSheet.tsx"
 import { ScreenPage } from "./ScreenPage.tsx"
@@ -17,7 +17,7 @@ const TokenRoute = ({ address, ...props }: { address: string } & Omit<ComponentP
   const hold = useHold()
   const [chosen, choose] = useState(address)
   const remote = useRemote<TokenReport>(`/api/token/${encodeURIComponent(chosen)}`, hold)
-  return <aside className="detail-pane" aria-label={say("Laporan token", "Token report")} {...hold.handlers}><TokenPage remote={remote} chosen={chosen} onChoose={choose} {...props} /></aside>
+  return <aside className="detail-pane" aria-label={say("Laporan token", "Token report")} {...hold.handlers}><ProgressLine isActive={remote.isLoading || remote.isRefreshing} /><TokenPage remote={remote} chosen={chosen} onChoose={choose} {...props} /></aside>
 }
 
 const App = () => {
@@ -82,6 +82,7 @@ const App = () => {
         <LanguageSwitch />
       </header>
       <main className="list-pane" {...listHold.handlers}>
+        <ProgressLine isActive={(list === "radar" ? radar : screen).isRefreshing} />
         {list === "radar"
           ? <RadarPage remote={radar} onSelect={select} />
           : <ScreenPage remote={screen} selected={route.page === "token" ? route.address : null} onSelect={select} />}
