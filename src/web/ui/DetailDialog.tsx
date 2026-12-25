@@ -1,6 +1,6 @@
 import { type ReactNode, useLayoutEffect, useRef } from "react"
 import type { Hold } from "./data.ts"
-import { dismiss, WIDE } from "./motion.ts"
+import { dismiss, present, WIDE } from "./motion.ts"
 
 interface DetailDialogProps {
   readonly label: string
@@ -17,19 +17,17 @@ export const DetailDialog = ({ children, hold, label, onClose }: DetailDialogPro
     const element = dialog.current
     if (element === null) return
     const wide = matchMedia(WIDE)
-    const present = () => {
+    const show = () => {
       if (element.open) element.close()
       if (!wide.matches) {
         element.open = true
         return
       }
-      const page = document.documentElement
-      page.style.setProperty("--scrollbar", `${innerWidth - page.clientWidth}px`)
-      element.showModal()
+      present(element)
     }
-    present()
-    wide.addEventListener("change", present)
-    return () => wide.removeEventListener("change", present)
+    show()
+    wide.addEventListener("change", show)
+    return () => wide.removeEventListener("change", show)
   }, [])
 
   const close = () => {

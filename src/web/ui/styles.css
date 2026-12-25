@@ -402,15 +402,26 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   .token-page { max-width: 760px; margin: 0 auto; }
   .tiles { grid-template-columns: repeat(4, 1fr); }
   .tabs, .progress { top: 61px; }
-  .sheet { margin: auto; border-radius: 20px; } .grabber { display: none; } .sheet header { padding-top: 14px; cursor: default; } .search-sheet .sheet-frame { height: min(640px, 80dvh, var(--height)); } @keyframes rise { from { opacity: 0; scale: .97; } }
+  /* Halaman di belakang dialog diam di tempatnya; ruang scrollbar-nya dipakai scrollbar dialog. */
+  html:has(dialog:modal) { overflow: hidden; scrollbar-gutter: auto; padding-right: var(--scrollbar, 0px); }
+  /* Yang bergulir adalah layarnya, jadi scrollbar ada di tepi layar dan panelnya setinggi isinya. */
+  .sheet { inset: 0; max-width: none; height: calc(100dvh - var(--covered, 0px)); max-height: none; margin: 0; border-radius: 0; background: none; overflow-y: auto; overscroll-behavior: contain; }
+  .sheet[open] { display: flex; animation: none; }
+  .sheet-frame { width: min(560px, 100% - 64px); max-height: none; align-self: safe center; margin: 24px auto; border-radius: 20px; overflow: clip; background: var(--surface-1); animation: rise 300ms var(--ease); }
+  .sheet-body, .results { overflow: visible; }
+  .grabber { display: none; }
+  .sheet header { position: sticky; top: 0; z-index: 1; padding-top: 14px; background: var(--surface-1); touch-action: auto; cursor: default; }
+  .sheet footer { position: sticky; bottom: 0; z-index: 1; background: var(--surface-1); }
+  /* Menempel di atas supaya kolom ketik tidak berpindah saat jumlah hasil berubah. Header memanjang ke belakang kolom ketik. */
+  .search-sheet .sheet-frame { height: auto; min-height: min(640px, 100% - 48px); align-self: flex-start; }
+  .search-sheet header { padding-bottom: 70px; }
+  .search-sheet .sheet-frame > form { position: sticky; top: 72px; z-index: 2; margin-top: -56px; }
+  @keyframes rise { from { opacity: 0; scale: .97; } }
 }
 @media (min-width: 1100px) {
   .is-back .list-pane { animation: none; }
   .list-pane { max-width: 1440px; margin: 0 auto; }
   .has-token .list-pane { display: block; }
-  /* Halaman di belakang dialog diam di tempatnya; ruang scrollbar-nya dipakai scrollbar dialog. */
-  html:has(.detail-dialog:modal) { overflow: hidden; scrollbar-gutter: auto; padding-right: var(--scrollbar, 0px); }
-  /* Yang bergulir adalah layarnya, jadi scrollbar ada di tepi layar dan panelnya setinggi isinya. */
   .detail-dialog:modal { position: fixed; inset: 0; width: 100%; height: 100dvh; background: none; overflow-y: auto; overscroll-behavior: contain; }
   .detail-dialog::backdrop { background: rgba(0, 0, 0, .65); animation: fade 250ms; }
   .detail-pane { width: min(1040px, 100% - 64px); margin: 24px auto; border-radius: 20px; overflow: clip; background: var(--bg); box-shadow: 0 0 0 .5px var(--separator), 0 24px 80px rgba(0, 0, 0, .7); animation: rise 300ms var(--ease); }

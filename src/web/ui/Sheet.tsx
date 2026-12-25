@@ -1,7 +1,10 @@
 import { type PointerEvent, type ReactNode, type TouchEvent, useEffect, useRef } from "react"
 import { Icon } from "./parts.tsx"
 import { say } from "../../report/language.ts"
-import { dismiss } from "./motion.ts"
+import { dismiss, present } from "./motion.ts"
+
+/** Mulai lebar ini panel tampil di tengah dan yang bergulir adalah layarnya. Sama dengan batas di styles.css. */
+const isCentered = (): boolean => matchMedia("(min-width: 700px)").matches
 
 const DISMISS_PX = 110
 
@@ -48,8 +51,9 @@ interface SheetProps {
 export const Sheet = ({ children, className = "", onClose, title }: SheetProps) => {
   const dialog = useRef<HTMLDialogElement>(null)
   const dragStart = useRef<number | null>(null)
+  const isBackdropPressed = useRef(false)
   useEffect(() => {
-    dialog.current?.showModal()
+    if (dialog.current !== null) present(dialog.current)
     // showModal memfokuskan tombol pertama, padahal pencarian harus langsung bisa diketik.
     dialog.current?.querySelector<HTMLInputElement>("input[type=search]")?.focus()
     return dialog.current === null ? undefined : followKeyboard(dialog.current)
@@ -58,8 +62,7 @@ export const Sheet = ({ children, className = "", onClose, title }: SheetProps) 
   const close = () => {
     const element = dialog.current
     if (element === null) return
-    const isCentered = matchMedia("(min-width: 700px)").matches
-    dismiss(element, isCentered ? { opacity: 0, scale: 0.97 } : { translate: "0 100%" })
+    dismiss(element, isCentered() ? { opacity: 0 } : { translate: "0 100%" })
   }
   const move = (offset: number) => dialog.current?.style.setProperty("translate", `0 ${Math.max(0, offset)}px`)
   const endDrag = (event: PointerEvent) => {
@@ -84,12 +87,14 @@ export const Sheet = ({ children, className = "", onClose, title }: SheetProps) 
         event.preventDefault()
         close()
       }}
-      onClick={(event) => event.target === event.currentTarget && close()}
+      // Menyeleksi teks sampai keluar panel juga berakhir sebagai klik di latar, jadi awal tekanannya ikut diperiksa.
+      onPointerDown={({ currentTarget, target }) => { isBackdropPressed.current = target === currentTarget }}
+      onClick={({ currentTarget, target }) => isBackdropPressed.current && target === currentTarget && close()}
     >
       <div className="sheet-frame">
         <header
           onPointerDown={(event) => {
-            if ((event.target as Element).closest("button") !== null) return
+            if (isCentered() || (event.target as Element).closest("button") !== null) return
             dragStart.current = event.clientY
             event.currentTarget.setPointerCapture(event.pointerId)
           }}

@@ -9,6 +9,14 @@ export const WIDE = "(min-width: 1100px)"
 
 export const prefersReducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches
 
+/** Membuka dialog modal. Lebar scrollbar halaman dicatat supaya halaman di belakangnya tidak bergeser saat scrollbar itu hilang. */
+export const present = (dialog: HTMLDialogElement): void => {
+  const page = document.documentElement
+  // Dialog lain yang masih menutup sudah menyembunyikan scrollbar, jadi ukurannya tidak bisa dibaca lagi.
+  if (document.querySelector("dialog:modal") === null) page.style.setProperty("--scrollbar", `${innerWidth - page.clientWidth}px`)
+  dialog.showModal()
+}
+
 /** Menutup dialog setelah gerakan keluarnya selesai. */
 export const dismiss = (dialog: HTMLDialogElement, exit: PropertyIndexedKeyframes): void => {
   if (prefersReducedMotion()) return dialog.close()
