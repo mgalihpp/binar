@@ -1,0 +1,66 @@
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react"
+import { prefersReducedMotion } from "./motion.ts"
+import { Icon } from "./parts.tsx"
+
+interface MenuProps<K extends string> {
+  readonly className: string
+  /** Nama tombol untuk pembaca layar. */
+  readonly label: string
+  readonly options: ReadonlyArray<{ readonly key: K; readonly content: ReactNode }>
+  readonly selected: K
+  readonly onChoose: (key: K) => void
+  /** Isi tombol, yaitu pilihan yang sedang aktif. */
+  readonly children: ReactNode
+}
+
+/** Tombol yang membuka daftar pilihan tepat di bawahnya. */
+export const Menu = <K extends string>({ children, className, label, onChoose, options, selected }: MenuProps<K>) => {
+  const [isOpen, setIsOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const hasChoice = options.length > 1
+
+  useEffect(() => {
+    if (!isOpen) return
+    list.current?.querySelector<HTMLElement>("[aria-pressed=true]")?.focus({ preventScroll: true })
+    list.current?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" })
+    const closeOutside = ({ target }: PointerEvent) => {
+      if (!box.current?.contains(target as Node)) setIsOpen(false)
+    }
+    document.addEventListener("pointerdown", closeOutside)
+    return () => document.removeEventListener("pointerdown", closeOutside)
+  }, [isOpen])
+
+  const close = () => {
+    setIsOpen(false)
+    trigger.current?.focus()
+  }
+  const move = (event: KeyboardEvent) => {
+    if (!isOpen) return
+    if (event.key === "Escape") return close()
+    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0
+    if (step === 0) return
+    event.preventDefault()
+    const buttons = [...list.current?.querySelectorAll<HTMLElement>("button") ?? []]
+    buttons.at((buttons.indexOf(document.activeElement as HTMLElement) + step) % buttons.length)?.focus()
+  }
+
+  return (
+    <div ref={box} className={`menu ${className}`} onKeyDown={move}>
+      <button ref={trigger} type="button" className="menu-trigger" disabled={!hasChoice} aria-expanded={isOpen} aria-label={label} onClick={() => setIsOpen(!isOpen)}>
+        {children}
+        {hasChoice ? <Icon name="down" /> : null}
+      </button>
+      {isOpen
+        ? (
+          <div ref={list} className="menu-list">
+            {options.map(({ content, key }) => (
+              <button key={key} type="button" aria-pressed={key === selected} onClick={() => { onChoose(key); close() }}>{content}</button>
+            ))}
+          </div>
+        )
+        : null}
+    </div>
+  )
+}

@@ -6,7 +6,7 @@ import type { TokenReport } from "../../domain/Report.ts"
 import type { TokenInfo } from "../../domain/Pool.ts"
 import type { OnChainIdentity, WalletLabel } from "../../domain/Wallet.ts"
 import { age, compact, percent, price, signedPercent, timeframeLabel, usd, withUnit } from "../../report/format.ts"
-import { accountUrl, METEORA_ICON, poolUrl, SOLSCAN_ICON, tokenLinks, xUrl } from "../../report/links.ts"
+import { METEORA_ICON, poolUrl, tokenLinks, xUrl } from "../../report/links.ts"
 import {
   binsInRange,
   describeVerification,
@@ -26,6 +26,7 @@ import { PullToRefresh } from "./PullToRefresh.tsx"
 import { Bone, Card, CopyAddress, Facts, Icon, Live, Notice, TokenIcon, toneOf } from "./parts.tsx"
 import { words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
+import { PoolPicker } from "./PoolPicker.tsx"
 
 const WhenOk = <A,>({ children, section }: { section: Section<A>; children: (data: A) => ReactNode }) =>
   section.status === "ok" ? <>{children(section.data)}</> : <p className="unavailable">{say("Data tidak tersedia.", "Data unavailable.")} {tell(section.reason)}</p>
@@ -34,13 +35,27 @@ const External = ({ children, href }: { children: ReactNode; href: string }) => 
   <a href={href} target="_blank" rel="noreferrer noopener">{children}</a>
 )
 
-/** Tempatnya tetap ada bila ikon gagal dimuat, jadi tulisannya tidak bergeser. */
-const SiteIcon = ({ src }: { src: string }) => {
+/** Bila ikon gagal dimuat, dua huruf nama situsnya tampil di tempat yang sama. */
+const SiteIcon = ({ name, src }: { name: string; src: string }) => {
   const [hasFailed, setHasFailed] = useState(false)
   return hasFailed
-    ? <span className="site-icon"><Icon name="external" /></span>
+    ? <span className="site-icon" aria-hidden="true">{name.slice(0, 2)}</span>
     : <img className="site-icon" src={src} alt="" referrerPolicy="no-referrer" onError={() => setHasFailed(true)} />
 }
+
+const Links = ({ mint, pool }: { mint: string; pool: string | null }) => (
+  <nav className="links" aria-label={say("Tautan luar", "External links")}>
+    {[...(pool === null ? [] : [{ label: "Meteora", href: poolUrl(pool), icon: METEORA_ICON }]), ...tokenLinks(mint)].map(({ href, icon, label }) => (
+      <a key={label} href={href} target="_blank" rel="noreferrer noopener" aria-label={label} title={label}><SiteIcon name={label} src={icon} /></a>
+    ))}
+  </nav>
+)
+
+const LinksSkeleton = () => (
+  <div className="links" aria-hidden="true">
+    {["Meteora", ...tokenLinks("").map(({ label }) => label)].map((label) => <span key={label} className="bone" />)}
+  </div>
+)
 
 const WalletName = ({ identity, label }: { label: WalletLabel | null; identity?: OnChainIdentity }) => {
   const twitter = label === null ? identity?.twitter : label.twitter
@@ -321,7 +336,7 @@ const PriceLine = ({ now, token, trend }: { now: number; token: TokenInfo | null
 const VerdictBanner = ({ risks, verdict }: { risks: ReadonlyArray<Risk>; verdict: Verdict | null }) => (
   <div className={`verdict-banner ${verdict === null ? "warn" : VERDICTS[verdict].tone}`}>
     <b>{verdict === null ? say("Belum ada pool", "No pool yet") : verdictLabel(verdict)}</b>
-    <p>{verdict === null ? say("Token ini tidak punya pool Meteora DLMM.", "This token has no Meteora DLMM pool.") : explainVerdict(verdict, risks)}</p>
+    <p>{verdict === null ? say("Token ini tidak punya pool Meteora DLMM.", "This token has no Meteora DLMM pool.") : <Live>{explainVerdict(verdict, risks)}</Live>}</p>
   </div>
 )
 
@@ -365,15 +380,6 @@ export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPage
 
   const pools = report?.pools ?? known
   const assessment = pools.find(({ pool }) => pool.address === chosen) ?? report?.focus ?? pools[0]
-  const poolList = useRef<HTMLDivElement>(null)
-  const shownPool = assessment?.pool.address
-
-  // Pool yang dipilih bisa berada di luar layar; hanya deretannya yang digeser, bukan halamannya.
-  useLayoutEffect(() => {
-    const chip = poolList.current?.querySelector<HTMLElement>("[aria-pressed=true]")
-    if (chip) poolList.current?.scrollTo({ left: chip.offsetLeft - (poolList.current.clientWidth - chip.offsetWidth) / 2 })
-  }, [shownPool, pools.length, tab])
-
   const ofPool = <K extends "bins" | "lps">(key: K): PoolSection<K> => {
     if (report !== null && report.focus?.pool.address === assessment?.pool.address) return report[key]
     return error === null ? "loading" : { status: "unavailable", reason: error }
@@ -406,6 +412,7 @@ export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPage
             risks={[...(report?.mintRisks ?? []), ...(assessment?.risks ?? [])]}
           />
         )}
+      {mint === null ? <LinksSkeleton /> : <Links mint={mint} pool={assessment?.pool.address ?? null} />}
       {report === null ? <InsidersSkeleton /> : <Insiders report={report} lps={lps} />}
 
       <div ref={tabList} className="tabs" role="tablist">
@@ -419,14 +426,7 @@ export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPage
         {tab === "overview" ? (
           <>
             {pools.length === 0 && report !== null ? null : (
-              <div ref={poolList} className="scroller" role="group" aria-label={say("Pilih pool", "Choose pool")}>
-                {pools.length === 0 ? <span className="chip bone">TOKEN/SOL bin 100</span> : null}
-                {pools.map(({ pool, score }) => (
-                  <button key={pool.address} type="button" className="chip" aria-pressed={assessment?.pool.address === pool.address} onClick={() => onChoose(pool.address)}>
-                    {pool.name} bin {pool.binStep}<span className="count">{score.toFixed(0)}</span>
-                  </button>
-                ))}
-              </div>
+              <PoolPicker pools={pools} selected={assessment} onChoose={onChoose} />
             )}
             {assessment !== undefined
               ? <PoolOverview key={assessment.pool.address} assessment={assessment} now={now} bins={ofPool("bins")} />
@@ -435,13 +435,6 @@ export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPage
           </>
         ) : null}
       </div>
-      {report === null ? null : (
-        <nav className="links" aria-label={say("Tautan luar", "External links")}>
-          {assessment === undefined ? null : <a className="button primary" href={poolUrl(assessment.pool.address)} target="_blank" rel="noreferrer noopener"><SiteIcon src={METEORA_ICON} />{say("Buka di Meteora", "Open in Meteora")}<Icon name="external" /></a>}
-          {tokenLinks(report.mint).map(({ href, icon, label }) => <External key={label} href={href}><SiteIcon src={icon} />{label}</External>)}
-          <External href={accountUrl(report.mint)}><SiteIcon src={SOLSCAN_ICON} />{say("Akun mint", "Mint account")}</External>
-        </nav>
-      )}
     </div>
   )
 }

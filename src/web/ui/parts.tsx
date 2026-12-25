@@ -14,6 +14,7 @@ const PATHS = {
   copy: "M9 9h10v10H9zM5 15V5h10",
   check: "M5 12.5l4.5 4.5L19 7.5",
   back: "M15 5l-7 7 7 7",
+  down: "M6 9l6 6 6-6",
   close: "M6 6l12 12M18 6L6 18",
   filter: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
   refresh: "M20 11a8 8 0 1 0-2.3 6M20 5v6h-6",
@@ -82,6 +83,9 @@ export const PageHead = ({ children, title }: PageHeadProps) => (
 
 /** Nilai yang berubah saat data diperbarui muncul halus, bukan berganti mendadak. */
 export const Live = ({ children }: { children: string }) => <span key={children} className="live">{children}</span>
+
+/** Garis tipis yang berjalan selama data diambil. Tingginya nol, jadi tidak menggeser apa pun. */
+export const ProgressLine = ({ isActive }: { isActive: boolean }) => <i className="progress" data-active={isActive ? "" : undefined} aria-hidden="true" />
 
 export const Card = ({ children, title }: { children: ReactNode; title: string }) => (
   <section className="card"><h2>{title}</h2>{children}</section>

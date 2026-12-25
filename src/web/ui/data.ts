@@ -40,6 +40,8 @@ export interface Remote<A> {
   readonly data: A | null
   readonly error: Words | null
   readonly isLoading: boolean
+  /** Pembaruan otomatis sedang mengambil data, sementara data lama masih tampil. */
+  readonly isRefreshing: boolean
   readonly reload: () => void
 }
 
@@ -54,6 +56,7 @@ export const useRemote = <A>(url: string, hold: Hold): Remote<A> => {
   const [state, setState] = useState<RemoteState<A>>({ url, data: null, error: null })
   const [attempt, setAttempt] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
+  const [isRefreshing, setIsRefreshing] = useState(false)
   const reload = useCallback(() => setAttempt((current) => current + 1), [])
 
   useEffect(() => {
@@ -74,6 +77,7 @@ export const useRemote = <A>(url: string, hold: Hold): Remote<A> => {
     }
     const load = async () => {
       setIsLoading(true)
+      setIsRefreshing(false)
       const update = await read()
       if (controller.signal.aborted) return
       setState(update)
@@ -82,8 +86,10 @@ export const useRemote = <A>(url: string, hold: Hold): Remote<A> => {
     const refreshIfDue = async () => {
       if (!isDue || hold.isHeld() || document.visibilityState !== "visible") return
       isDue = false
+      setIsRefreshing(true)
       const update = await read()
       if (controller.signal.aborted) return
+      setIsRefreshing(false)
       // Kursor bisa masuk selagi data diambil; hasilnya dibuang dan diambil lagi setelah kursor pergi.
       if (hold.isHeld()) isDue = true
       else setState(update)
@@ -105,7 +111,7 @@ export const useRemote = <A>(url: string, hold: Hold): Remote<A> => {
   }, [url, attempt, hold])
 
   const isCurrent = state.url === url
-  return { data: isCurrent ? state.data : null, error: isCurrent ? state.error : null, isLoading, reload }
+  return { data: isCurrent ? state.data : null, error: isCurrent ? state.error : null, isLoading, isRefreshing, reload }
 }
 
 export type Route = { readonly page: "screen" } | { readonly page: "radar" } | { readonly page: "token"; readonly address: string }
