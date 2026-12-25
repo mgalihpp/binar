@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="src/web/ui/icon.svg" width="96" alt="Logo Binar" />
+<img src="src/web/ui/icon.svg" width="96" alt="Binar logo" />
 
 # Binar
 
-**Screener pool Meteora DLMM di Solana. Binar menilai hasil LP dan risiko tiap pool, lalu menunjukkan siapa saja yang memegang tokennya.**
+**A screener for Meteora DLMM pools on Solana. Binar rates each pool's LP returns and risks, then shows who holds its token.**
 
 ![Bun](https://img.shields.io/badge/Bun-14151a?style=flat-square&logo=bun&logoColor=fbf0df)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?style=flat-square&logo=typescript&logoColor=white)
@@ -13,35 +13,35 @@
 ![Solana](https://img.shields.io/badge/Solana-9945ff?style=flat-square&logo=solana&logoColor=white)
 ![Telegram](https://img.shields.io/badge/Telegram_Bot-26a5e4?style=flat-square&logo=telegram&logoColor=white)
 
-<img src="docs/desktop.webp" alt="Daftar pool dan laporan token di desktop" />
+<img src="docs/desktop.webp" alt="Pool list and token report on desktop" />
 
-<img src="docs/mobile-screening.webp" width="32%" alt="Screening di HP" />
-<img src="docs/mobile-laporan.webp" width="32%" alt="Laporan token di HP" />
-<img src="docs/mobile-radar.webp" width="32%" alt="Radar di HP" />
+<img src="docs/mobile-screening.webp" width="32%" alt="Screening on mobile" />
+<img src="docs/mobile-laporan.webp" width="32%" alt="Token report on mobile" />
+<img src="docs/mobile-radar.webp" width="32%" alt="Radar on mobile" />
 
 </div>
 
 ## Overview
 
-Binar membantu kamu memilih pool Meteora DLMM sebelum membuka posisi LP. Tiap pool mendapat skor, daftar risiko, dan verdict. Data pool berasal dari Meteora, lalu dicocokkan dengan akun aslinya di Solana.
+Binar helps you choose a Meteora DLMM pool before you open an LP position. Each pool gets a score, a list of risks, and a verdict. Pool data comes from Meteora and is checked against the actual accounts on Solana.
 
-Kamu bisa memakai Binar lewat web, terminal, atau bot Telegram, dalam bahasa Indonesia atau Inggris.
+You can use Binar on the web, in the terminal, or through a Telegram bot, in Indonesian or English.
 
-Binar hanya membaca data. Aplikasi ini tidak meminta private key dan tidak mengirim transaksi.
+Binar only reads data. It never asks for a private key and never sends transactions.
 
-## Fitur
+## Features
 
-- **Screening.** Setiap pool mendapat skor dari 21 kriteria, misalnya hasil bersih LP, volume, volatilitas, dan porsi holder teratas.
-- **Laporan token.** Tempel alamat token atau pool untuk melihat KOL, smart LP, whale, keamanan kontrak, dan likuiditas per bin.
-- **Chart pool.** Candle menampilkan market cap atau harga beserta volume, dengan timeframe 5 menit sampai 24 jam. Candle terbaru diperbarui tiap 5 detik.
-- **Radar.** Daftar ini berisi pool yang volumenya melonjak, pool yang mendadak banyak dibuka LP, dan pool baru yang langsung ramai.
-- **Alert Telegram.** Bot mengirim pesan saat ada pool yang masuk radar, kecuali pool yang dinilai sebaiknya dihindari.
+- **Screening.** Every pool is scored on 21 criteria, such as net LP returns, volume, volatility, and the share held by top holders.
+- **Token report.** Paste a token or pool address to see KOLs, smart LPs, whales, contract security, and liquidity per bin.
+- **Pool chart.** Candles show market cap or price along with volume, on timeframes from 5 minutes to 24 hours. The latest candle updates every 5 seconds.
+- **Radar.** Lists pools with a volume spike, pools with a sudden rush of new LP positions, and new pools that are busy right away.
+- **Telegram alerts.** The bot sends a message when a pool enters the radar, unless the pool is rated as one to avoid.
 
-Web mengambil data baru tiap menit, juga saat tab-nya di background.
+The web app fetches new data every minute, even when its tab is in the background.
 
-## Mulai
+## Getting started
 
-Butuh [Bun](https://bun.sh) 1.5 atau lebih baru.
+You need [Bun](https://bun.sh) 1.5 or later.
 
 ```bash
 bun install
@@ -49,47 +49,47 @@ cp .env.example .env
 bun start
 ```
 
-`bun start` menjalankan web di http://localhost:4321 dan bot Telegram. Sebelum menjalankannya, isi `TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID` di `.env`. Kalau tidak butuh bot, pakai `bun run web`.
+`bun start` runs the web app at http://localhost:4321 and the Telegram bot. Before you run it, set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env`. If you don't need the bot, use `bun run web`.
 
-| Perintah | Hasil |
+| Command | Result |
 | --- | --- |
-| `bun start` | Web dan bot Telegram |
-| `bun run web` | Web saja |
-| `bun run telegram` | Bot Telegram saja |
-| `bun run binar screen` | Pool terbaik di terminal |
-| `bun run binar token <alamat>` | Laporan satu token |
-| `bun run binar radar --watch` | Radar di terminal, diperbarui tiap menit |
-| `bun run build` | Build tampilan web ke `dist/` |
-| `bun run check` | Cek tipe dan tes |
+| `bun start` | Web app and Telegram bot |
+| `bun run web` | Web app only |
+| `bun run telegram` | Telegram bot only |
+| `bun run binar screen` | Top pools in the terminal |
+| `bun run binar token <address>` | Report for one token |
+| `bun run binar radar --watch` | Radar in the terminal, updated every minute |
+| `bun run build` | Build the web UI into `dist/` |
+| `bun run check` | Type check and tests |
 
-## Deploy web ke Vercel
+## Deploy the web app to Vercel
 
-Vercel hanya menjalankan web. Bot Telegram dan alert butuh proses yang selalu menyala, jadi jalankan di komputer atau server sendiri.
+Vercel runs only the web app. The Telegram bot and alerts need an always-on process, so run them on your own computer or server.
 
-1. Impor repo ini di Vercel. Pengaturan build sudah ada di `vercel.json`.
-2. Isi `SOLANA_RPC_URL` di Environment Variables dengan RPC berkunci.
+1. Import this repo in Vercel. The build settings are already in `vercel.json`.
+2. In Environment Variables, set `SOLANA_RPC_URL` to an RPC URL that includes an API key.
 3. Deploy.
 
-Web ini tidak punya login. Nyalakan Deployment Protection atau batasi request lewat Vercel Firewall, supaya orang lain tidak menghabiskan kuota RPC kamu.
+The web app has no login. Turn on Deployment Protection or limit requests with Vercel Firewall so that other people can't use up your RPC quota.
 
-## Yang perlu diketahui
+## Good to know
 
-- Hasil LP adalah perkiraan dari data 24 jam terakhir, bukan ramalan atau saran investasi.
-- Label KOL berasal dari Jupiter. KOL yang belum dilabeli Jupiter tidak muncul, kecuali kamu menambahkan labelnya sendiri. Saldo wallet dibaca langsung dari Solana.
-- Untuk membaca holder token yang punya lebih dari 50 ribu holder, isi `SOLANA_RPC_URL` dengan RPC berkunci.
-- Alert hanya terkirim selama bot menyala.
+- LP returns are estimates based on the last 24 hours of data, not a forecast or investment advice.
+- KOL labels come from Jupiter. KOLs that Jupiter hasn't labeled don't appear unless you add the labels yourself. Wallet balances are read directly from Solana.
+- To read holders of a token with more than 50,000 holders, set `SOLANA_RPC_URL` to an RPC URL that includes an API key.
+- Alerts are sent only while the bot is running.
 
 <details>
-<summary>Menambah label wallet sendiri</summary>
+<summary>Add your own wallet labels</summary>
 
-Buat `data/wallet-labels.json`. `kind` bisa `kol`, `top-trader`, atau `exchange`, dan `twitter` boleh dikosongkan.
+Create `data/wallet-labels.json`. `kind` can be `kol`, `top-trader`, or `exchange`, and `twitter` is optional.
 
 ```json
-[{ "address": "<alamat wallet>", "name": "Nama", "kind": "kol", "twitter": "username", "source": "catatan sendiri" }]
+[{ "address": "<wallet address>", "name": "Name", "kind": "kol", "twitter": "username", "source": "own notes" }]
 ```
 
 </details>
 
-## Lisensi
+## License
 
 [MIT](LICENSE)
