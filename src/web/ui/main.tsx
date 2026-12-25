@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { RadarResult } from "../../domain/Radar.ts"
 import type { ScreenResult, TokenReport } from "../../domain/Report.ts"
-import { type Route, useHold, useRemote, useRoute } from "./data.ts"
+import { useHold, useRemote, useRoute } from "./data.ts"
 import icon from "./icon.svg"
 import { Icon } from "./parts.tsx"
 import { RadarPage } from "./RadarPage.tsx"
@@ -13,10 +13,11 @@ import { TokenPage } from "./TokenPage.tsx"
 import { say } from "../../report/language.ts"
 import { LanguageSwitch, useLanguage } from "./language.tsx"
 
-const TokenRoute = ({ address, ...props }: { address: string } & Omit<ComponentProps<typeof TokenPage>, "remote">) => {
+const TokenRoute = ({ address, ...props }: { address: string } & Omit<ComponentProps<typeof TokenPage>, "remote" | "chosen" | "onChoose">) => {
   const hold = useHold()
-  const remote = useRemote<TokenReport>(`/api/token/${encodeURIComponent(address)}`, hold)
-  return <aside className="detail-pane" aria-label={say("Laporan token", "Token report")} {...hold.handlers}><TokenPage remote={remote} {...props} /></aside>
+  const [chosen, choose] = useState(address)
+  const remote = useRemote<TokenReport>(`/api/token/${encodeURIComponent(chosen)}`, hold)
+  return <aside className="detail-pane" aria-label={say("Laporan token", "Token report")} {...hold.handlers}><TokenPage remote={remote} chosen={chosen} onChoose={choose} {...props} /></aside>
 }
 
 const App = () => {
@@ -25,7 +26,6 @@ const App = () => {
   const listHold = useHold()
   const [listPage, setListPage] = useState<"screen" | "radar">(route.page === "radar" ? "radar" : "screen")
   const [isSearching, setIsSearching] = useState(false)
-  const [preferredPool, setPreferredPool] = useState<string | null>(null)
   const screen = useRemote<ScreenResult>("/api/screen", listHold)
   const radar = useRemote<RadarResult>("/api/radar", listHold)
   const list = route.page === "token" ? listPage : route.page
@@ -53,15 +53,16 @@ const App = () => {
     open(page)
     scrollTo(0, 0)
   }
-  const inspect = (address: string, pool: string | null) => {
+  /** Alamat pool atau token. Laporannya mengikuti pool yang dibuka. */
+  const inspect = (address: string) => {
     if (route.page !== "token") listScroll.current = scrollY
     setListPage(list)
-    setPreferredPool(pool)
-    const next: Route = { page: "token", address }
-    go(next)
+    go({ page: "token", address })
   }
-  const select = ({ pool }: PoolAssessment) => inspect(pool.base.address, pool.address)
-  const known = route.page === "token" ? screen.data?.pools.filter(({ pool }) => pool.base.address === route.address || pool.address === route.address) ?? [] : []
+  const select = ({ pool }: PoolAssessment) => inspect(pool.address)
+  // Hanya pool yang diklik dari daftar yang boleh tampil duluan; alamat token menunggu laporannya selesai.
+  const clicked = route.page === "token" ? screen.data?.pools.find(({ pool }) => pool.address === route.address) : undefined
+  const known = clicked === undefined ? [] : screen.data?.pools.filter(({ pool }) => pool.base.address === clicked.pool.base.address) ?? []
 
   const tabs = (
     <>
@@ -83,10 +84,10 @@ const App = () => {
       <main className="list-pane" {...listHold.handlers}>
         {list === "radar"
           ? <RadarPage remote={radar} onSelect={select} />
-          : <ScreenPage remote={screen} selectedMint={route.page === "token" ? route.address : null} onSelect={select} />}
+          : <ScreenPage remote={screen} selected={route.page === "token" ? route.address : null} onSelect={select} />}
       </main>
       {route.page === "token"
-        ? <TokenRoute key={route.address + preferredPool} address={route.address} preferredPool={preferredPool ?? route.address} known={known} onBack={() => open(listPage)} />
+        ? <TokenRoute key={route.address} address={route.address} known={known} onBack={() => open(listPage)} />
         : null}
       <div className="dock">
         <nav className="tabbar" aria-label={say("Halaman", "Pages")}>{tabs}</nav>

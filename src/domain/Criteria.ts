@@ -1,6 +1,7 @@
 import type { LpEstimate } from "./LpEstimate.ts"
 import type { Pool } from "./Pool.ts"
 import { type Words, words } from "./Words.ts"
+import { netFlowPct } from "./Pool.ts"
 
 export type CriterionGroup = "yield" | "activity" | "liquidity" | "price" | "token"
 export type Unit = "percent" | "usd" | "count" | "ratio" | "score" | "hours"
@@ -174,11 +175,11 @@ const CRITERIA: ReadonlyArray<Criterion> = [
   {
     id: "net-deposits",
     group: "liquidity",
-    label: words("Aliran likuiditas bersih / TVL", "Net liquidity flow / TVL"),
+    label: words("Aliran likuiditas bersih 24 jam", "Net liquidity flow 24h"),
     unit: "percent",
     weight: 3,
-    curve: [[-60, 0], [0, 0.6], [25, 1]],
-    read: ({ pool }) => (pool.tvl > 0 ? (pool.day.netDeposits / pool.tvl) * 100 : null)
+    curve: [[-37.5, 0], [0, 0.6], [25, 1]],
+    read: ({ pool }) => (pool.tvl > 0 ? netFlowPct(pool) : null)
   },
   {
     id: "unique-lps",

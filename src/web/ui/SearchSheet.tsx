@@ -30,7 +30,7 @@ interface SearchSheetProps {
   /** Null selama screening pertama belum selesai. */
   readonly pools: ReadonlyArray<PoolAssessment> | null
   readonly onClose: () => void
-  readonly onInspect: (address: string, pool: string | null) => void
+  readonly onInspect: (address: string) => void
 }
 
 export const SearchSheet = ({ onClose, onInspect, pools }: SearchSheetProps) => {
@@ -42,9 +42,9 @@ export const SearchSheet = ({ onClose, onInspect, pools }: SearchSheetProps) => 
   return (
     <Sheet title={say("Cari token atau pool", "Search tokens or pools")} className="search-sheet" onClose={onClose}>
       {(close) => {
-        const open = (target: string, pool: string | null) => {
+        const open = (target: string) => {
           close()
-          onInspect(target, pool)
+          onInspect(target)
         }
         const first = results[0]?.pool
         return (
@@ -53,8 +53,8 @@ export const SearchSheet = ({ onClose, onInspect, pools }: SearchSheetProps) => 
               role="search"
               onSubmit={(event) => {
                 event.preventDefault()
-                if (query !== "" && first !== undefined) open(first.base.address, first.address)
-                else if (address !== undefined) open(address, address)
+                if (query !== "" && first !== undefined) open(first.address)
+                else if (address !== undefined) open(address)
               }}
             >
               <Icon name="search" />
@@ -73,7 +73,7 @@ export const SearchSheet = ({ onClose, onInspect, pools }: SearchSheetProps) => 
             <ul className="results" aria-busy={pools === null}>
               {address !== undefined && results.length === 0 ? (
                 <li>
-                  <button type="button" className="result" onClick={() => open(address, address)}>
+                  <button type="button" className="result" onClick={() => open(address)}>
                     <span className="token-icon result-icon"><Icon name="search" /></span>
                     <span className="stack"><b className="name">{say("Cek alamat ini", "Check this address")}</b><span className="sub">{shortAddress(address)}</span></span>
                   </button>
@@ -82,7 +82,7 @@ export const SearchSheet = ({ onClose, onInspect, pools }: SearchSheetProps) => 
               {address === undefined && pools === null ? Array.from({ length: 8 }, (_, i) => <ResultSkeleton key={i} />) : null}
               {results.map(({ pool, verdict }) => (
                   <li key={pool.address}>
-                    <button type="button" className="result" onClick={() => open(pool.base.address, pool.address)}>
+                    <button type="button" className="result" onClick={() => open(pool.address)}>
                       <TokenIcon token={pool.base} />
                       <span className="stack"><b className="name">{address === undefined ? pool.base.symbol : pool.name}</b><span className="sub">{address === undefined ? pool.base.name : `Bin ${pool.binStep}, fee ${percent(pool.baseFeePct)}`}, TVL {usd(pool.tvl)}</span></span>
                       <VerdictBadge verdict={verdict} />

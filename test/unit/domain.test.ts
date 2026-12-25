@@ -157,3 +157,10 @@ test("alasan verdict berupa kalimat utuh tanpa titik koma", () => {
   const risks = ["Harga turun 56% dari puncak 24 jam", "Token baru berumur 5 jam"].map((id) => ({ severity: "hold", message: words(id, id) }) as const)
   expect(explainVerdict("pantau", risks)).toBe("Harga turun 56% dari puncak 24 jam. Token baru berumur 5 jam.")
 })
+
+test("penarikan besar dihitung dari likuiditas sebelum ditarik, jadi tidak pernah lewat 100%", () => {
+  const pool = pools.solUsdc
+  const drained = { ...pool, tvl: 1_000, day: { ...pool.day, netDeposits: -6_930 } }
+  const { risks } = assessPool({ pool: drained, mints: [], verification: { kind: "verified", slot: 1, priceGapPct: 0 }, now })
+  expect(risks.map(({ message }) => message.id)).toContain("Penarikan bersih 24 jam menghabiskan 87% likuiditas")
+})

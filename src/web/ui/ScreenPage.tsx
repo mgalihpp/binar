@@ -90,11 +90,12 @@ const summary = ({ generatedAt, pools, scanned }: ScreenResult): string => {
 
 interface ScreenPageProps {
   readonly remote: Remote<ScreenResult>
-  readonly selectedMint: string | null
+  /** Alamat pool atau token yang laporannya sedang terbuka. */
+  readonly selected: string | null
   readonly onSelect: (assessment: PoolAssessment) => void
 }
 
-export const ScreenPage = ({ onSelect, remote, selectedMint }: ScreenPageProps) => {
+export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
   const [verdict, setVerdict] = useState<"semua" | Verdict>("semua")
   const [sort, setSort] = useState<SortKey>("score")
   const [filters, setFilters] = useState(loadFilters)
@@ -170,7 +171,7 @@ export const ScreenPage = ({ onSelect, remote, selectedMint }: ScreenPageProps) 
                 key={i}
                 assessment={assessment}
                 now={data?.generatedAt ?? 0}
-                isSelected={selectedMint === assessment.pool.base.address}
+                isSelected={selected === assessment.pool.address || selected === assessment.pool.base.address}
                 onSelect={() => onSelect(assessment)}
               />
             ))}

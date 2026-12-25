@@ -28,7 +28,8 @@ export interface TokenReport {
   readonly mintRisks: ReadonlyArray<Risk>
   readonly poolCount: number
   readonly pools: ReadonlyArray<PoolAssessment>
-  /** Peta likuiditas dan LP dihitung untuk `pools[0]`. */
+  /** Pool yang diminta, atau yang terbaik bila yang diminta tokennya. Verdict, bin, dan LP mengikuti pool ini. */
+  readonly focus: PoolAssessment | null
   readonly bins: Section<BinLiquidity>
   readonly lps: Section<LpReport>
   readonly holders: Section<HolderReport>

@@ -32,6 +32,7 @@ const RADAR_FILTER: ScreenFilter = { minTvl: 1_000, minVolume: 3_000 }
 
 const SCREEN_TTL = Duration.seconds(45)
 const REPORT_TTL = Duration.seconds(60)
+const TOKEN_TTL = Duration.seconds(20)
 const REPORT_POOLS = 10
 const MIN_REPORT_TVL = 100
 /** Array bin di kiri dan kanan harga aktif: total 210 bin. */
@@ -168,45 +169,66 @@ const resolveMint = Effect.fn("resolveMint")(function*(address: Address) {
   })
 })
 
-const buildReport = Effect.fn("buildReport")(function*(address: Address) {
-  const { facts, requested } = yield* resolveMint(address)
+/** Data token yang sama untuk semua pool-nya. */
+const readToken = Effect.fn("readToken")(function*(mint: Address) {
   const meteora = yield* Meteora
   const labelService = yield* Labels
   const [{ matched, pools }, labels] = yield* Effect.all(
-    [meteora.poolsOf(facts.address), section(labelService.forToken(facts.address))],
+    [meteora.poolsOf(mint), section(labelService.forToken(mint))],
     { concurrency: 2 }
   )
-  const token = tokenIn(pools, facts.address)
-  const tokenContext = {
+  return { matched, pools, labels, token: tokenIn(pools, mint) }
+})
+type TokenData = Effect.Success<ReturnType<typeof readToken>>
+
+const readInsiders = Effect.fn("readInsiders")(function*(facts: MintFacts, { labels, token }: TokenData) {
+  const context = {
     mint: facts,
     priceUsd: token?.priceUsd ?? 0,
     expectedHolders: token?.holders ?? 0,
     labels: labels.status === "ok" ? labels.data : new Map()
   }
+  const [holders, labelHoldings] = yield* Effect.all([
+    section(readHolders(context)),
+    labels.status === "ok" ? section(readLabelHoldings(context)) : Effect.succeed(labels)
+  ], { concurrency: 2 })
+  return { holders, labelHoldings }
+})
+type Insiders = Effect.Success<ReturnType<typeof readInsiders>>
+
+interface TokenCache {
+  readonly token: (mint: Address) => Effect.Effect<TokenData, SourceError>
+  readonly insiders: (mint: Address) => Effect.Effect<Insiders, SourceError | UserInputError>
+}
+
+const buildReport = Effect.fn("buildReport")(function*(address: Address, cache: TokenCache) {
+  const { facts, requested } = yield* resolveMint(address)
+  const { labels, matched, pools, token } = yield* cache.token(facts.address)
   const main = mainPools(pools)
   const shown = requested === null || main.some((pool) => pool.address === requested.address) ? main : [...main, requested]
-  const readBestPool = (best: Pool | undefined) => {
+  const pickFocus = (assessed: ReadonlyArray<PoolAssessment>): PoolAssessment | null =>
+    assessed.find(({ pool }) => pool.address === requested?.address) ?? assessed[0] ?? null
+  const readPool = (focus: PoolAssessment | null) => {
     const noPool = Effect.succeed(unavailable(words("Token ini belum punya pool Meteora DLMM.", "This token has no Meteora DLMM pool yet.")))
     return Effect.all({
-      bins: best === undefined ? noPool : section(readBins(best)),
-      lps: best === undefined ? noPool : section(readLiquidityProviders(best.address, tokenContext.labels))
+      bins: focus === null ? noPool : section(readBins(focus.pool)),
+      lps: focus === null ? noPool : section(readLiquidityProviders(focus.pool.address, labels.status === "ok" ? labels.data : new Map()))
     }, { concurrency: 2 })
   }
-  // Pindaian holder paling lama, jadi bin dan LP dibaca bersamaan untuk calon pool terbaik.
-  const [holders, labelHoldings, { assess, candidate, candidateSections }] = yield* Effect.all([
-    section(readHolders(tokenContext)),
-    labels.status === "ok" ? section(readLabelHoldings(tokenContext)) : Effect.succeed(labels),
+  // Pindaian holder paling lama, jadi bin dan LP dibaca bersamaan untuk calon pool yang ditampilkan.
+  const [{ holders, labelHoldings }, { assess, candidate, candidateSections }] = yield* Effect.all([
+    cache.insiders(facts.address),
     Effect.gen(function*() {
       const assess = yield* readAssessor(shown)
-      const candidate = shown.map(assess).toSorted(compareAssessments)[0]?.pool
-      return { assess, candidate, candidateSections: yield* readBestPool(candidate) }
+      const candidate = pickFocus(shown.map(assess).toSorted(compareAssessments))
+      return { assess, candidate, candidateSections: yield* readPool(candidate) }
     })
-  ], { concurrency: 3 })
+  ], { concurrency: 2 })
   const assessed = shown
     .map((pool) => assess(withHolderEvidence(pool, facts.address, holders)))
     .toSorted(compareAssessments)
-  const best = assessed[0]?.pool
-  const { bins, lps } = best?.address === candidate?.address ? candidateSections : yield* readBestPool(best)
+  const focus = pickFocus(assessed)
+  const { bins, lps } = focus?.pool.address === candidate?.pool.address ? candidateSections : yield* readPool(focus)
 
   return {
     generatedAt: yield* Clock.currentTimeMillis,
@@ -216,6 +238,7 @@ const buildReport = Effect.fn("buildReport")(function*(address: Address) {
     mintRisks: mintRisks(facts, token ?? { symbol: "Token", isVerified: false }),
     poolCount: matched,
     pools: assessed,
+    focus,
     holders,
     labels: labelHoldings,
     bins,
@@ -272,8 +295,22 @@ export class Binar extends Context.Service<Binar, {
         },
         { capacity: 16, timeToLive: onlySuccess(SCREEN_TTL) }
       )
+      const tokens = yield* Cache.makeWith(
+        (mint: Address) => readToken(mint).pipe(Effect.provideContext(sources)),
+        { capacity: 64, timeToLive: onlySuccess(TOKEN_TTL) }
+      )
+      // Pindaian holder berat dan sama untuk semua pool, jadi pindah pool tidak mengulanginya.
+      const insiders = yield* Cache.makeWith(
+        (mint: Address) =>
+          Effect.gen(function*() {
+            const { facts } = yield* resolveMint(mint)
+            return yield* readInsiders(facts, yield* Cache.get(tokens, mint))
+          }).pipe(Effect.provideContext(sources)),
+        { capacity: 64, timeToLive: onlySuccess(REPORT_TTL) }
+      )
+      const cache: TokenCache = { token: (mint) => Cache.get(tokens, mint), insiders: (mint) => Cache.get(insiders, mint) }
       const reports = yield* Cache.makeWith(
-        (address: Address) => buildReport(address).pipe(Effect.provideContext(sources)),
+        (address: Address) => buildReport(address, cache).pipe(Effect.provideContext(sources)),
         { capacity: 64, timeToLive: onlySuccess(REPORT_TTL) }
       )
       const screen = ({ minTvl, minVolume }: ScreenFilter) => Cache.get(screens, `${minTvl}:${minVolume}`)

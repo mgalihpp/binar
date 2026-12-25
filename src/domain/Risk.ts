@@ -1,7 +1,7 @@
 import type { LpEstimate } from "./LpEstimate.ts"
 import type { MintFacts } from "./Mint.ts"
 import type { PoolState, Verification } from "./OnChain.ts"
-import type { Pool, TokenInfo } from "./Pool.ts"
+import { netFlowPct, type Pool, type TokenInfo } from "./Pool.ts"
 import { type Words, words } from "./Words.ts"
 
 export interface Risk {
@@ -60,7 +60,7 @@ interface PoolSubject {
 
 const HOUR_MS = 3_600_000
 const drawdownPct = ({ day, price }: Pool): number => (day.maxPrice > 0 ? (1 - price / day.maxPrice) * 100 : 0)
-const outflowPct = ({ day, tvl }: Pool): number => (tvl > 0 ? (-day.netDeposits / tvl) * 100 : 0)
+const MAX_OUTFLOW_PCT = 33
 
 const fellFromHigh = (pool: Pool): Words => {
   const drop = drawdownPct(pool).toFixed(0)
@@ -98,9 +98,9 @@ const POOL_RULES: ReadonlyArray<Rule<PoolSubject>> = [
       `Pool is only ${ageHours(pool.createdAt, now)}h old, so it has less than a day of data`
     ))
   ],
-  [({ pool }) => outflowPct(pool) >= 50, ({ pool }) => hold(words(
-    `Likuiditas keluar bersih ${outflowPct(pool).toFixed(0)}% dari TVL`,
-    `Net liquidity outflow is ${outflowPct(pool).toFixed(0)}% of TVL`
+  [({ pool }) => netFlowPct(pool) <= -MAX_OUTFLOW_PCT, ({ pool }) => hold(words(
+    `Penarikan bersih 24 jam menghabiskan ${(-netFlowPct(pool)).toFixed(0)}% likuiditas`,
+    `Net withdrawals took out ${(-netFlowPct(pool)).toFixed(0)}% of liquidity in 24h`
   ))],
   [
     ({ estimate }) => estimate !== null && estimate.netPct < 0,

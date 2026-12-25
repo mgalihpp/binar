@@ -49,17 +49,22 @@ const WalletName = ({ identity, label }: { label: WalletLabel | null; identity?:
   return name ? <span>{name}</span> : <span className="muted">{say("Tanpa nama", "Unnamed")}</span>
 }
 
-const Insiders = ({ report: { holders, labels, lps } }: { report: TokenReport }) => {
+/** Data milik satu pool. "loading" selama pool yang dipilih belum selesai dibaca. */
+type PoolSection<K extends "bins" | "lps"> = TokenReport[K] | "loading"
+
+const TileBones = () => <><b><Bone>24</Bone></b><small><Bone>{say("membaca Solana", "reading Solana")}</Bone></small></>
+
+const Insiders = ({ lps, report: { holders, labels } }: { report: TokenReport; lps: PoolSection<"lps"> }) => {
   const kols = labels.status === "ok" ? labels.data.holdings.filter(({ label }) => label.kind === "kol") : null
-  const tiles: ReadonlyArray<readonly [string, string, string]> = [
+  const tiles: ReadonlyArray<readonly [string, string | null, string]> = [
     [say("KOL memegang", "KOLs holding"), kols === null ? "n/a" : String(kols.length), kols === null ? say("tidak tersedia", "unavailable") : `${percent(kols.reduce((sum, { supplyPct }) => sum + supplyPct, 0))} ${say("suplai", "of supply")}`],
-    ["Smart LP", lps.status === "ok" ? String(lps.data.smartCount) : "n/a", lps.status === "ok" ? say(`dari ${lps.data.checkedCount} LP terbesar`, `of ${lps.data.checkedCount} largest LPs`) : say("tidak tersedia", "unavailable")],
+    lps === "loading" ? ["Smart LP", null, ""] : ["Smart LP", lps.status === "ok" ? String(lps.data.smartCount) : "n/a", lps.status === "ok" ? say(`dari ${lps.data.checkedCount} LP terbesar`, `of ${lps.data.checkedCount} largest LPs`) : say("tidak tersedia", "unavailable")],
     [say("Whale", "Whales"), holders.status === "ok" ? String(holders.data.whaleCount) : "n/a", holders.status === "ok" ? say("wallet besar", "large wallets") : say("tidak tersedia", "unavailable")],
     [say("10 holder teratas", "Top 10 holders"), holders.status === "ok" ? percent(holders.data.top10Pct) : "n/a", holders.status === "ok" ? say("dari suplai", "of supply") : say("tidak tersedia", "unavailable")]
   ]
   return (
     <ul className="tiles">
-      {tiles.map(([label, value, note]) => <li key={label}><span>{label}</span><b><Live>{value}</Live></b><small>{note}</small></li>)}
+      {tiles.map(([label, value, note]) => <li key={label}><span>{label}</span>{value === null ? <TileBones /> : <><b><Live>{value}</Live></b><small>{note}</small></>}</li>)}
     </ul>
   )
 }
@@ -67,7 +72,7 @@ const Insiders = ({ report: { holders, labels, lps } }: { report: TokenReport })
 const InsidersSkeleton = () => (
   <ul className="tiles" aria-hidden="true">
     {[say("KOL memegang", "KOLs holding"), "Smart LP", say("Whale", "Whales"), say("10 holder teratas", "Top 10 holders")].map((label) => (
-      <li key={label}><span>{label}</span><b><Bone>24</Bone></b><small><Bone>{say("membaca Solana", "reading Solana")}</Bone></small></li>
+      <li key={label}><span>{label}</span><TileBones /></li>
     ))}
   </ul>
 )
@@ -109,8 +114,7 @@ const Reasons = ({ assessment }: { assessment: PoolAssessment }) => {
 interface PoolOverviewProps {
   readonly assessment: PoolAssessment
   readonly now: number
-  /** Null untuk selain pool terbaik, karena bin pool lain tidak dibaca. */
-  readonly bins: TokenReport["bins"] | "loading" | null
+  readonly bins: PoolSection<"bins">
 }
 
 const PoolOverview = ({ assessment, bins: liquidity, now }: PoolOverviewProps) => {
@@ -121,11 +125,9 @@ const PoolOverview = ({ assessment, bins: liquidity, now }: PoolOverviewProps) =
   return (
     <>
       <Card title={say("Alasan", "Reasons")}><Reasons assessment={assessment} /></Card>
-      {liquidity === null ? null : (
-        <Card title={say("Likuiditas per bin", "Liquidity per bin")}>
-          {liquidity === "loading" ? <LiquiditySkeleton /> : <WhenOk section={liquidity}>{(data) => <LiquidityChart liquidity={data} pool={pool} />}</WhenOk>}
-        </Card>
-      )}
+      <Card title={say("Likuiditas per bin", "Liquidity per bin")}>
+        {liquidity === "loading" ? <LiquiditySkeleton /> : <WhenOk section={liquidity}>{(data) => <LiquidityChart liquidity={data} pool={pool} />}</WhenOk>}
+      </Card>
       <Card title={resultLabel(assessment, now)}>
         <p className={`headline ${toneOf(estimate?.netPct ?? 0)}`}>{netResult(assessment)}</p>
         {estimate === null ? null : (
@@ -265,9 +267,9 @@ const HolderTab = ({ report }: { report: TokenReport }) => (
   </>
 )
 
-const LpTab = ({ report }: { report: TokenReport }) => (
-  <Card title={`${say("LP di", "LPs in")} ${report.pools[0]?.pool.name ?? "pool"}`}>
-    <WhenOk section={report.lps}>
+const LpTab = ({ name, section }: { name: string; section: TokenReport["lps"] }) => (
+  <Card title={`${say("LP di", "LPs in")} ${name}`}>
+    <WhenOk section={section}>
       {(lps) => (
         <>
           <Facts items={[["LP", compact(lps.ownerCount)], [say("Posisi", "Positions"), compact(lps.positionCount)], ["Smart LP", say(`${lps.smartCount} dari ${lps.checkedCount} dicek`, `${lps.smartCount} of ${lps.checkedCount} checked`)]]} />
@@ -332,14 +334,20 @@ type Tab = keyof typeof TABS
 
 interface TokenPageProps {
   readonly remote: Remote<TokenReport>
-  readonly preferredPool: string | null
-  /** Hasil screening token ini, terbaik lebih dulu. Tampil selagi holder dan LP dibaca. */
+  /** Alamat pool yang dipilih, atau alamat token bila belum memilih. */
+  readonly chosen: string
+  readonly onChoose: (pool: string) => void
+  /** Hasil screening token dari pool yang diklik. Tampil selagi holder dan LP dibaca. */
   readonly known: ReadonlyArray<PoolAssessment>
   readonly onBack: () => void
 }
 
-export const TokenPage = ({ known, onBack, preferredPool, remote }: TokenPageProps) => {
-  const { data: report, error, isLoading, reload } = remote
+export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPageProps) => {
+  const { error, isLoading, reload } = remote
+  // Saat pindah pool, data token yang sama tetap tampil; hanya bagian milik pool yang dimuat ulang.
+  const latest = useRef(remote.data)
+  if (remote.data !== null) latest.current = remote.data
+  const report = remote.data ?? latest.current
   const [tab, setTab] = useState<Tab>("overview")
   const tabList = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -355,9 +363,22 @@ export const TokenPage = ({ known, onBack, preferredPool, remote }: TokenPagePro
     }
   }, [tab])
 
-  const [chosenPool, setChosenPool] = useState(preferredPool)
   const pools = report?.pools ?? known
-  const assessment = pools.find(({ pool }) => pool.address === chosenPool) ?? pools[0]
+  const assessment = pools.find(({ pool }) => pool.address === chosen) ?? report?.focus ?? pools[0]
+  const poolList = useRef<HTMLDivElement>(null)
+  const shownPool = assessment?.pool.address
+
+  // Pool yang dipilih bisa berada di luar layar; hanya deretannya yang digeser, bukan halamannya.
+  useLayoutEffect(() => {
+    const chip = poolList.current?.querySelector<HTMLElement>("[aria-pressed=true]")
+    if (chip) poolList.current?.scrollTo({ left: chip.offsetLeft - (poolList.current.clientWidth - chip.offsetWidth) / 2 })
+  }, [shownPool, pools.length, tab])
+
+  const ofPool = <K extends "bins" | "lps">(key: K): PoolSection<K> => {
+    if (report !== null && report.focus?.pool.address === assessment?.pool.address) return report[key]
+    return error === null ? "loading" : { status: "unavailable", reason: error }
+  }
+  const lps = ofPool("lps")
   const token = report === null ? known[0]?.pool.base ?? null : report.token
   const mint = report?.mint ?? token?.address ?? null
   const now = report?.generatedAt ?? Date.now()
@@ -376,10 +397,16 @@ export const TokenPage = ({ known, onBack, preferredPool, remote }: TokenPagePro
       <TokenHead isLoading={report === null} mint={mint} token={token} onBack={onBack} />
       {token === null && report !== null ? null : <PriceLine token={token} trend={assessment?.pool.day.priceTrend ?? []} now={now} />}
       {error === null ? null : <Notice isFloating onRetry={reload}>{tell(error)} {say("Menampilkan data terakhir.", "Showing the last data.")}</Notice>}
-      {report !== null
-        ? <VerdictBanner verdict={tokenVerdict(report)} risks={[...report.mintRisks, ...(report.pools[0]?.risks ?? [])]} />
-        : known[0] === undefined ? <VerdictSkeleton /> : <VerdictBanner verdict={known[0].verdict} risks={known[0].risks} />}
-      {report === null ? <InsidersSkeleton /> : <Insiders report={report} />}
+      {report === null && assessment === undefined
+        ? <VerdictSkeleton />
+        : (
+          <VerdictBanner
+            key={assessment?.pool.address}
+            verdict={tokenVerdict({ focus: assessment ?? null, mintRisks: report?.mintRisks ?? [] })}
+            risks={[...(report?.mintRisks ?? []), ...(assessment?.risks ?? [])]}
+          />
+        )}
+      {report === null ? <InsidersSkeleton /> : <Insiders report={report} lps={lps} />}
 
       <div ref={tabList} className="tabs" role="tablist">
         {(Object.keys(TABS) as ReadonlyArray<Tab>).map((key) => (
@@ -388,21 +415,21 @@ export const TokenPage = ({ known, onBack, preferredPool, remote }: TokenPagePro
       </div>
       <div ref={panel} role="tabpanel" className="cards">
         {tab === "holders" ? report === null ? <WalletsSkeleton title={say("KOL dan top trader", "KOLs and top traders")} /> : <HolderTab report={report} /> : null}
-        {tab === "lps" ? report === null ? <WalletsSkeleton title="LP" /> : <LpTab report={report} /> : null}
+        {tab === "lps" ? lps === "loading" ? <WalletsSkeleton title={`${say("LP di", "LPs in")} ${assessment?.pool.name ?? "pool"}`} /> : <LpTab name={assessment?.pool.name ?? "pool"} section={lps} /> : null}
         {tab === "overview" ? (
           <>
             {pools.length === 0 && report !== null ? null : (
-              <div className="scroller" role="group" aria-label={say("Pilih pool", "Choose pool")}>
+              <div ref={poolList} className="scroller" role="group" aria-label={say("Pilih pool", "Choose pool")}>
                 {pools.length === 0 ? <span className="chip bone">TOKEN/SOL bin 100</span> : null}
                 {pools.map(({ pool, score }) => (
-                  <button key={pool.address} type="button" className="chip" aria-pressed={assessment?.pool.address === pool.address} onClick={() => setChosenPool(pool.address)}>
+                  <button key={pool.address} type="button" className="chip" aria-pressed={assessment?.pool.address === pool.address} onClick={() => onChoose(pool.address)}>
                     {pool.name} bin {pool.binStep}<span className="count">{score.toFixed(0)}</span>
                   </button>
                 ))}
               </div>
             )}
             {assessment !== undefined
-              ? <PoolOverview key={assessment.pool.address} assessment={assessment} now={now} bins={assessment !== pools[0] ? null : report === null ? "loading" : report.bins} />
+              ? <PoolOverview key={assessment.pool.address} assessment={assessment} now={now} bins={ofPool("bins")} />
               : report === null ? <ReasonsSkeleton /> : null}
             {report === null ? null : <Safety report={report} />}
           </>

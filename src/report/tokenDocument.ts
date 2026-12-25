@@ -42,18 +42,22 @@ export const insiderFacts = (report: TokenReport): ReadonlyArray<readonly [strin
   [`${ICON.holders} ${say("10 holder terbesar", "Top 10 holders")}`, summarise(report.holders, ({ top10Pct }) => say(`${percent(top10Pct)} suplai`, `${percent(top10Pct)} of supply`))]
 ]
 
+/** Pool yang diminta belum tentu yang terbaik, jadi sebutannya berbeda. */
+const focusLabel = ({ focus, pools }: Pick<TokenReport, "focus" | "pools">): string =>
+  focus === null || focus.pool.address === pools[0]?.pool.address ? say("Pool terbaik", "Best pool") : say("Pool ini", "This pool")
+
 const conclusion = (report: TokenReport): ReadonlyArray<Block> => {
   const verdict = tokenVerdict(report)
-  const best = report.pools[0]
+  const { focus } = report
   return [
     verdict === null
       ? paragraph(say("Belum bisa dinilai karena token ini tidak punya pool Meteora DLMM.", "Cannot be rated because this token has no Meteora DLMM pool."), "warn")
-      : paragraph(`${VERDICTS[verdict].icon} ${verdictLabel(verdict)}. ${explainVerdict(verdict, [...report.mintRisks, ...(best?.risks ?? [])])}`, VERDICTS[verdict].tone),
+      : paragraph(`${VERDICTS[verdict].icon} ${verdictLabel(verdict)}. ${explainVerdict(verdict, [...report.mintRisks, ...(focus?.risks ?? [])])}`, VERDICTS[verdict].tone),
     {
       kind: "facts",
       facts: [
-        [`${ICON.best} ${say("Pool terbaik", "Best pool")}`, best === undefined ? text(say("tidak ada", "none"), "muted") : text(`${best.pool.name}, bin step ${best.pool.binStep}, ${say("skor", "score")} ${best.score.toFixed(0)}`)],
-        ...(best === undefined ? [] : [[`${ICON.yield} ${resultLabel(best, report.generatedAt)}`, netCell(best)] as const]),
+        [`${ICON.best} ${focusLabel(report)}`, focus === null ? text(say("tidak ada", "none"), "muted") : text(`${focus.pool.name}, bin step ${focus.pool.binStep}, ${say("skor", "score")} ${focus.score.toFixed(0)}`)],
+        ...(focus === null ? [] : [[`${ICON.yield} ${resultLabel(focus, report.generatedAt)}`, netCell(focus)] as const]),
         ...insiderFacts(report)
       ]
     }
@@ -182,7 +186,7 @@ const holderBlocks = (holders: HolderReport): ReadonlyArray<Block> => [
   }
 ]
 
-const poolBlocks = ({ generatedAt, poolCount, pools }: TokenReport): ReadonlyArray<Block> => [
+const poolBlocks = ({ focus, generatedAt, poolCount, pools }: TokenReport): ReadonlyArray<Block> => [
   paragraph(
     poolCount > pools.length
       ? say(`Menampilkan ${pools.length} dari total ${poolCount} pool.`, `Showing ${pools.length} of ${poolCount} pools.`)
@@ -211,9 +215,9 @@ const poolBlocks = ({ generatedAt, poolCount, pools }: TokenReport): ReadonlyArr
       { copy: assessment.pool.address }
     ])
   },
-  ...pools.slice(0, 1).map((assessment) =>
+  ...(focus === null ? [] : [focus]).map((assessment) =>
     section(
-      `${ICON.best} ${say("Pool terbaik", "Best pool")}: ${assessment.pool.name}, ${say("fee/TVL 24 jam", "fee/TVL 24h")} ${percent(assessment.pool.day.feeTvlPct)}`,
+      `${ICON.best} ${focusLabel({ focus, pools })}: ${assessment.pool.name}, ${say("fee/TVL 24 jam", "fee/TVL 24h")} ${percent(assessment.pool.day.feeTvlPct)}`,
       poolDetail(assessment, generatedAt),
       false
     )
@@ -227,7 +231,7 @@ export const tokenDocument = (report: TokenReport): Document => ({
     section(`${ICON.token} Token`, [tokenFacts(report)]),
     section(`${ICON.safety} ${say("Keamanan kontrak", "Contract safety")}`, [safetyFacts(report.facts), warnings(report)]),
     section(`${ICON.kol} ${say("KOL dan top trader", "KOLs and top traders")}`, whenOk(report.labels, labelBlocks)),
-    section(`${ICON.smart} ${say("LP di pool terbaik", "LPs in the best pool")}`, whenOk(report.lps, lpBlocks), false),
+    section(`${ICON.smart} ${say("LP di", "LPs in")} ${report.focus?.pool.name ?? "pool"}`, whenOk(report.lps, lpBlocks), false),
     section(`${ICON.holders} ${say("Holder", "Holders")}`, whenOk(report.holders, holderBlocks), false),
     ...(report.pools.length === 0 ? [] : [section(`${ICON.pool} Pool Meteora DLMM`, poolBlocks(report))])
   ],

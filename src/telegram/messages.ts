@@ -42,11 +42,10 @@ const pageButtons = (action: string, page: number, total: number): ReadonlyArray
 export const screenMessage = (result: ScreenResult, page = 0): RichMessage => {
   const offset = page * POOLS_PER_MESSAGE
   const shown = result.pools.slice(offset, offset + POOLS_PER_MESSAGE)
-  const tokens = new Map(shown.map(({ pool }) => [pool.base.address, pool.base.symbol]))
   return {
     html: toTelegramHtml(screenDocument(result, { limit: POOLS_PER_MESSAGE, offset, showsDetail: true })),
     keyboard: [
-      ...inRows([...tokens].map(([mint, symbol]) => ({ text: `${ICON.token} ${say("Cek", "Check")} ${symbol}`, callback_data: `${TOKEN_ACTION}${mint}` }))),
+      ...inRows(shown.map(({ pool }) => ({ text: `${ICON.token} ${pool.name} bin ${pool.binStep}`, callback_data: `${TOKEN_ACTION}${pool.address}` }))),
       pageButtons(SCREEN_ACTION, page, result.pools.length),
       [refreshScreen(), refreshRadar]
     ]
@@ -54,12 +53,14 @@ export const screenMessage = (result: ScreenResult, page = 0): RichMessage => {
 }
 
 export const tokenMessage = (report: TokenReport): RichMessage => {
-  const best = report.pools[0]
+  const { focus } = report
+  // Pool terbaik bisa berganti, jadi hanya pool yang memang dipilih yang dikunci saat diperbarui.
+  const address = focus === null || focus.pool.address === report.pools[0]?.pool.address ? report.mint : focus.pool.address
   return {
     html: toTelegramHtml(tokenDocument(report)),
     keyboard: [
-      ...(best === undefined ? [] : [[{ text: `${ICON.pool} ${say("Buka pool di Meteora", "Open pool on Meteora")}`, url: poolUrl(best.pool.address) }]]),
-      [{ text: `${ICON.refresh} ${say("Perbarui", "Refresh")}`, callback_data: `${TOKEN_ACTION}${report.mint}` }, refreshScreen()]
+      ...(focus === null ? [] : [[{ text: `${ICON.pool} ${say("Buka pool di Meteora", "Open pool on Meteora")}`, url: poolUrl(focus.pool.address) }]]),
+      [{ text: `${ICON.refresh} ${say("Perbarui", "Refresh")}`, callback_data: `${TOKEN_ACTION}${address}` }, refreshScreen()]
     ]
   }
 }
@@ -72,7 +73,7 @@ export const radarMessage = (result: RadarResult, page = 0): RichMessage => {
     keyboard: [
       ...inRows(hits.map(({ assessment: { pool } }) => ({
         text: `${ICON.token} ${say("Cek", "Check")} ${pool.name}`,
-        callback_data: `${TOKEN_ACTION}${pool.base.address}`
+        callback_data: `${TOKEN_ACTION}${pool.address}`
       }))),
       pageButtons(RADAR_ACTION, page, result.hits.length),
       [{ ...refreshRadar, text: `${ICON.refresh} ${say("Perbarui radar", "Refresh radar")}` }, refreshScreen()]
@@ -87,7 +88,7 @@ export const alertMessage = (hit: RadarHit, report: TokenReport | null, now: num
     keyboard: [
       [{ text: `${ICON.pool} ${say("Buka pool di Meteora", "Open pool on Meteora")}`, url: poolUrl(pool.address) }],
       [
-        { text: `${ICON.token} ${say("Cek token", "Check token")}`, callback_data: `${TOKEN_ACTION}${pool.base.address}` },
+        { text: `${ICON.token} ${say("Cek token", "Check token")}`, callback_data: `${TOKEN_ACTION}${pool.address}` },
         { text: `${ICON.alertOff} ${say("Matikan alert", "Turn off alerts")}`, callback_data: ALERT_OFF_ACTION }
       ]
     ]

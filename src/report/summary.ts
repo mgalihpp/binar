@@ -66,8 +66,8 @@ export const explainVerdict = (verdict: Verdict, risks: ReadonlyArray<Risk>): st
 }
 
 /** Token yang diblokir tetap diblokir walau belum punya pool. */
-export const tokenVerdict = ({ mintRisks, pools }: TokenReport): Verdict | null =>
-  mintRisks.some(({ severity }) => severity === "block") ? "hindari" : pools[0]?.verdict ?? null
+export const tokenVerdict = ({ focus, mintRisks }: Pick<TokenReport, "focus" | "mintRisks">): Verdict | null =>
+  mintRisks.some(({ severity }) => severity === "block") ? "hindari" : focus?.verdict ?? null
 
 export const binsInRange = ({ estimate, pool }: PoolAssessment): number | null =>
   estimate === null || estimate.rangeLow <= 0

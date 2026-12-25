@@ -111,3 +111,12 @@ const quoteRank = (mint: string): number => {
 
 /** Token X adalah base kecuali X justru mata uang pembanding yang lebih umum daripada Y. */
 export const isBaseTokenX = (mintX: string, mintY: string): boolean => quoteRank(mintX) >= quoteRank(mintY)
+
+/**
+ * Aliran likuiditas bersih 24 jam. Penarikan dihitung dari likuiditas sebelum ditarik,
+ * jadi paling rendah -100%.
+ */
+export const netFlowPct = ({ day, tvl }: Pool): number => {
+  const before = tvl + Math.max(0, -day.netDeposits)
+  return before > 0 ? (day.netDeposits / before) * 100 : 0
+}

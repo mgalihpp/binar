@@ -156,7 +156,9 @@ div.hit, li.pool-row { pointer-events: none; }
 .price-line .sparkline { width: 104px; height: 48px; flex: none; }
 .metric { font-size: 34px; line-height: 40px; font-weight: 700; letter-spacing: -.02em; }
 .verdict-banner { margin: 4px 16px 12px; padding: 14px 16px; border-radius: 16px; background: color-mix(in srgb, currentColor 14%, var(--bg)); }
-.verdict-banner b { font-size: 20px; line-height: 25px; } .verdict-banner p { min-height: 40px; margin-top: 2px; color: var(--text); font-size: 15px; line-height: 20px; }
+.verdict-banner b { font-size: 20px; line-height: 25px; } /* Tinggi dua baris disiapkan sejak kerangka; kalimat satu baris berada di tengahnya. */
+.verdict-banner { display: grid; align-content: center; min-height: 95px; }
+.verdict-banner p { margin-top: 2px; color: var(--text); font-size: 15px; line-height: 20px; }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 0 16px; border-radius: 16px; overflow: hidden; background: var(--separator); }
 .tiles li { display: flex; flex-direction: column; padding: 12px 16px; background: var(--surface-1); font-size: 13px; color: var(--text-2); }
 .tiles b { font-size: 24px; line-height: 30px; color: var(--text); }

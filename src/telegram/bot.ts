@@ -149,7 +149,7 @@ const alertForever = Effect.fn("telegram.alerts")(function*(minutes: number) {
     const fresh = hits.filter((hit) => needsAlert(hit, sent.get(hit.assessment.pool.address), now))
     for (const hit of fresh.slice(0, MAX_ALERTS_PER_CHECK)) {
       const { pool } = hit.assessment
-      const report = yield* Effect.option(binar.inspect(pool.base.address))
+      const report = yield* Effect.option(binar.inspect(pool.address))
       // Membaca laporan butuh beberapa detik, dan alert bisa dimatikan selama itu.
       if (!(yield* Ref.get(isOn))) return
       yield* telegram.send(alertMessage(hit, Option.getOrNull(report), now))
