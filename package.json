@@ -2,6 +2,7 @@
   "name": "binar",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Screener pool Meteora DLMM dengan data asli dari Solana",
   "scripts": {
