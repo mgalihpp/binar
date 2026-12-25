@@ -21,9 +21,11 @@
 
 </div>
 
-Sebelum membuka LP, kamu perlu tahu pool mana yang menghasilkan dan apa risikonya. Binar menjawabnya dengan data asli dari Meteora dan Solana. Binar hanya membaca data. Private key tidak pernah diminta, dan Binar tidak bisa bertransaksi.
+## Tujuan
 
-[Fitur](#fitur) · [Mulai](#mulai) · [Deploy](#deploy-web-ke-vercel) · [Batasan](#yang-perlu-diketahui)
+Binar membantu kamu memilih pool sebelum membuka LP: mana yang menghasilkan, dan apa risikonya. Datanya asli dari Meteora dan Solana.
+
+Binar hanya membaca data, tanpa private key dan tanpa transaksi.
 
 ## Fitur
 
