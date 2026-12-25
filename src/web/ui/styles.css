@@ -297,6 +297,8 @@ button.result:active { background: var(--surface-2); }
 /* Gerakan. Isi halaman hanya bergerak lewat translate, scale, opacity, atau clip-path, jadi tata letaknya tidak bergeser. */
 .app { overflow-x: clip; }
 button, .links a { transition: scale 150ms var(--ease), background-color 150ms, color 150ms; }
+/* Saat digulir, kartu lewat di bawah kursor. Latar yang memudar meninggalkan bayangan di kartu yang sudah lewat. */
+:is(.hit, .pool-row, .result) { transition-property: scale; }
 :is(.button, .round, .copy, .language button, .segments button, .tabbar button, .topbar button, .links a):active { scale: .96; }
 .hit:active { scale: .985; }
 @media (hover: hover) {
