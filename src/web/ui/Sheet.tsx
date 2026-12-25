@@ -6,7 +6,10 @@ import { prefersReducedMotion } from "./motion.ts"
 const DISMISS_PX = 110
 const EXIT = { duration: 220, easing: "cubic-bezier(.4, 0, 1, 1)" } as const
 
-/** Keyboard HP menutupi halaman tanpa mengecilkannya, jadi panel diberi tahu bagian layar yang masih terlihat. */
+/** Layar HP yang tersisa di atas keyboard selalu lebih pendek dari ini. */
+const COMPACT_PX = 560
+
+/** Sebagian browser menutupi halaman dengan keyboard, sebagian lagi mengecilkannya. Panel mengikuti bagian yang masih terlihat. */
 const followKeyboard = (sheet: HTMLElement): (() => void) => {
   const viewport = window.visualViewport
   if (viewport === null) return () => {}
@@ -15,8 +18,10 @@ const followKeyboard = (sheet: HTMLElement): (() => void) => {
     const covered = isZoomed ? 0 : Math.max(0, innerHeight - viewport.height - viewport.offsetTop)
     sheet.style.setProperty("--covered", `${covered}px`)
     sheet.style.setProperty("--visible", isZoomed ? "100dvh" : `${viewport.height}px`)
+    const isCompact = !isZoomed && viewport.height < COMPACT_PX
+    sheet.toggleAttribute("data-compact", isCompact)
     const focused = document.activeElement
-    if (covered > 0 && focused !== null && sheet.contains(focused)) focused.scrollIntoView({ block: "nearest" })
+    if (isCompact && focused !== null && sheet.contains(focused)) focused.scrollIntoView({ block: "nearest" })
   }
   fit()
   viewport.addEventListener("resize", fit)
