@@ -2,8 +2,8 @@ import { useMemo, useRef, useState } from "react"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { Pool } from "../../domain/Pool.ts"
 import { shortAddress } from "../../report/format.ts"
-import { Bone, FeeBadge, Icon, PoolName, StepBadge, TokenIcon, TvlBadge, VerdictBadge } from "./parts.tsx"
-import { clearRecent, loadRecent, type RecentSearch, saveRecent } from "./recent.ts"
+import { Bone, FeeBadge, Icon, PoolIcons, PoolName, StepBadge, TokenIcon, TvlBadge, VerdictBadge } from "./parts.tsx"
+import { clearRecent, loadRecent, recentAddress, recentPool, type RecentSearch, saveRecent } from "./recent.ts"
 import { Sheet } from "./Sheet.tsx"
 import { say } from "../../report/language.ts"
 
@@ -60,9 +60,8 @@ export const SearchSheet = ({ onClose, onInspect, pools }: SearchSheetProps) => 
           close()
           onInspect(entry.address)
         }
-        const openPool = ({ address: target, base, name }: Pool) =>
-          open({ address: target, icon: base.icon, ...(address === undefined ? { symbol: base.symbol, note: "" } : { symbol: name, note: shortAddress(target) }) })
-        const openAddress = (target: string) => open({ address: target, symbol: shortAddress(target), icon: "", note: "" })
+        const openPool = (pool: Pool) =>
+          open(address === undefined ? { address: pool.address, symbol: pool.base.symbol, icon: pool.base.icon, note: "" } : recentPool(pool))
         const first = results[0]?.pool
         return (
           <>
@@ -71,7 +70,7 @@ export const SearchSheet = ({ onClose, onInspect, pools }: SearchSheetProps) => 
               onSubmit={(event) => {
                 event.preventDefault()
                 if (query !== "" && first !== undefined) openPool(first)
-                else if (address !== undefined) openAddress(address)
+                else if (address !== undefined) open(recentAddress(address))
               }}
             >
               <Icon name="search" />
@@ -105,7 +104,7 @@ export const SearchSheet = ({ onClose, onInspect, pools }: SearchSheetProps) => 
                     {recent.map((entry) => (
                       <li key={entry.address}>
                         <button type="button" title={entry.address} onClick={() => open(entry)}>
-                          <TokenIcon token={entry} />{entry.symbol}{entry.note === "" ? null : <small>{entry.note}</small>}
+                          {entry.quote === undefined ? <TokenIcon token={entry} /> : <PoolIcons pool={{ base: entry, quote: entry.quote }} />}{entry.symbol}{entry.note === "" ? null : <small>{entry.note}</small>}
                         </button>
                       </li>
                     ))}
@@ -114,7 +113,7 @@ export const SearchSheet = ({ onClose, onInspect, pools }: SearchSheetProps) => 
               ) : null}
               {address !== undefined && results.length === 0 ? (
                 <li>
-                  <button type="button" className="result" onClick={() => openAddress(address)}>
+                  <button type="button" className="result" onClick={() => open(recentAddress(address))}>
                     <span className="token-icon result-icon"><Icon name="search" /></span>
                     <span className="stack"><b className="name">{say("Cek alamat ini", "Check this address")}</b><span className="sub">{shortAddress(address)}</span></span>
                   </button>
@@ -124,7 +123,7 @@ export const SearchSheet = ({ onClose, onInspect, pools }: SearchSheetProps) => 
               {results.map(({ pool, verdict }) => (
                   <li key={pool.address}>
                     <button type="button" className="result" onClick={() => openPool(pool)}>
-                      <TokenIcon token={pool.base} />
+                      {address === undefined ? <TokenIcon token={pool.base} /> : <PoolIcons pool={pool} />}
                       <span className="stack">{address === undefined ? <b className="name">{pool.base.symbol}</b> : <PoolName pool={pool} />}<span className="sub">{address === undefined ? null : <><StepBadge pool={pool} /><FeeBadge pool={pool} /></>}<TvlBadge pool={pool} />{address === undefined ? pool.base.name : null}</span></span>
                       <VerdictBadge verdict={verdict} />
                     </button>

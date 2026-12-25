@@ -1,4 +1,4 @@
-import { type ComponentProps, StrictMode, useLayoutEffect, useRef, useState } from "react"
+import { type ComponentProps, StrictMode, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { RadarResult } from "../../domain/Radar.ts"
@@ -10,6 +10,7 @@ import { WIDE } from "./motion.ts"
 import { Icon, ProgressLine } from "./parts.tsx"
 import { RadarPage } from "./RadarPage.tsx"
 import { SearchSheet } from "./SearchSheet.tsx"
+import { saveIdentity } from "./recent.ts"
 import { ScreenPage } from "./ScreenPage.tsx"
 import { TokenPage } from "./TokenPage.tsx"
 import { say } from "../../report/language.ts"
@@ -19,6 +20,9 @@ const TokenRoute = ({ address, onBack, ...props }: { address: string } & Omit<Co
   const hold = useHold()
   const [chosen, choose] = useState(address)
   const remote = useRemote<TokenReport>(`/api/token/${encodeURIComponent(chosen)}`, hold)
+  useEffect(() => {
+    if (remote.data !== null) saveIdentity(address, remote.data)
+  }, [address, remote.data])
   return (
     <DetailDialog label={say("Laporan token", "Token report")} hold={hold} onClose={onBack}>
       {(close) => (

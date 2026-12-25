@@ -144,7 +144,7 @@ div.hit, li.pool-row { pointer-events: none; }
 @media (hover: hover) { .hit:hover, .result:hover { background: var(--surface-2); } }
 :is(.pool-row, .hit):has(.pro-badge) { background-image: linear-gradient(90deg, color-mix(in srgb, var(--gold) 13%, transparent), transparent 55%); }
 .hit .who .stack { flex: 1; }
-.hit .pool-icons .token-icon + .token-icon { box-shadow: 0 0 0 2px var(--surface-1); }
+:is(.hit, .result) .pool-icons .token-icon + .token-icon { box-shadow: 0 0 0 2px var(--surface-1); }
 .signals { display: flex; flex-wrap: wrap; gap: 6px; }
 .signal { display: flex; gap: 5px; padding: 5px 8px; border-radius: 8px; font-size: 13px; line-height: 18px; white-space: nowrap; font-weight: 600; }
 .signal:not(.bone) { background: color-mix(in srgb, var(--tone) 18%, transparent); color: var(--tone); }
@@ -294,6 +294,7 @@ span.site-icon { display: grid; place-items: center; font-size: 13px; font-weigh
 .recent ul { display: flex; flex-wrap: wrap; gap: 8px; }
 .recent li button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px 0 8px; border-radius: 999px; background: var(--surface-2); font-size: 14px; font-weight: 600; }
 .recent .token-icon { width: 24px; height: 24px; font-size: 12px; }
+.recent .pool-icons .token-icon + .token-icon { width: 15px; height: 15px; margin: 11px 0 0 -9px; box-shadow: 0 0 0 1.5px var(--surface-2); font-size: 8px; }
 .results { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 0 calc(16px + env(safe-area-inset-bottom)); }
 .result { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 16px; }
 .result .stack { flex: 1; } .result .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

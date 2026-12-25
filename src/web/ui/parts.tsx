@@ -35,15 +35,17 @@ export const Icon = ({ name }: { name: keyof typeof PATHS }) => (
   <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>
 )
 
-const TokenIcon = ({ token }: { token: Pick<TokenInfo, "icon" | "symbol"> }) => {
+type TokenFace = Pick<TokenInfo, "icon" | "symbol">
+
+const TokenIcon = ({ token }: { token: TokenFace }) => {
   const [hasFailed, setHasFailed] = useState(false)
   return hasFailed || !token.icon.startsWith("https://")
     ? <span className="token-icon token-letter">{token.symbol.slice(0, 1)}</span>
     : <img className="token-icon" src={token.icon} alt="" loading="lazy" onError={() => setHasFailed(true)} />
 }
 
-export const PoolIcons = ({ pool }: { pool: Pool }) => (
-  <span className="pool-icons"><TokenIcon key={pool.base.icon} token={pool.base} /><TokenIcon key={pool.quote.address} token={pool.quote} /></span>
+export const PoolIcons = ({ pool }: { pool: { readonly base: TokenFace; readonly quote: TokenFace } }) => (
+  <span className="pool-icons"><TokenIcon key={`base ${pool.base.icon}`} token={pool.base} /><TokenIcon key={`quote ${pool.quote.icon}`} token={pool.quote} /></span>
 )
 export { TokenIcon }
 
