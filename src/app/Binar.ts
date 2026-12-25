@@ -1,7 +1,7 @@
 import type { Address } from "@solana/addresses"
 import { Cache, Clock, Context, Duration, Effect, Exit, Layer, Option } from "effect"
 import { assessPool, compareAssessments, type PoolAssessment } from "../domain/Assessment.ts"
-import type { PoolCandles } from "../domain/Chart.ts"
+import { closesAt, type PoolCandles } from "../domain/Chart.ts"
 import { SourceError, UserInputError } from "../domain/Errors.ts"
 import type { MintFacts } from "../domain/Mint.ts"
 import type { BinLiquidity, PoolState, Section, Verification } from "../domain/OnChain.ts"
@@ -38,6 +38,8 @@ const TOKEN_TTL = Duration.seconds(20)
 /** Daftar tidak boleh lama tertahan oleh satu token yang lambat dipindai. */
 const DEV_CHECK_TIMEOUT = Duration.seconds(10)
 const REPORT_POOLS = 10
+/** Pool SOL/USDC terbesar di Meteora, acuan harga SOL di masa lalu. */
+const SOL_USDC_POOL = "5rCf1DM8LjKTw4YqhnoLcngyZYeNnQqztScTogYHAS6" as Address
 const MIN_REPORT_TVL = 100
 /** Array bin di kiri dan kanan harga aktif: total 210 bin. */
 const NEIGHBOUR_ARRAYS = [-1, 0, 1] as const
@@ -358,7 +360,7 @@ export class Binar extends Context.Service<Binar, {
         (address: Address) => buildReport(address, cache).pipe(Effect.provideContext(sources)),
         { capacity: 64, timeToLive: onlySuccess(REPORT_TTL) }
       )
-      const charts = yield* Cache.makeWith(
+      const candles = yield* Cache.makeWith(
         (key: string) => {
           const [pool, timeframe] = key.split(":") as [Address, Timeframe]
           return Effect.flatMap(Meteora, (meteora) => meteora.candles(pool, timeframe)).pipe(Effect.provideContext(sources))
@@ -370,7 +372,11 @@ export class Binar extends Context.Service<Binar, {
         screen,
         radar: runRadar(screen(RADAR_FILTER)).pipe(Effect.provideContext(sources)),
         inspect: (address) => Cache.get(reports, address),
-        chart: (pool, timeframe) => Cache.get(charts, `${pool}:${timeframe}`)
+        chart: (pool, timeframe) =>
+          Effect.all([
+            Cache.get(candles, `${pool}:${timeframe}`),
+            Effect.orElseSucceed(Cache.get(candles, `${SOL_USDC_POOL}:${timeframe}`), () => [])
+          ], { concurrency: 2 }).pipe(Effect.map(([own, sol]) => ({ candles: own, solUsd: closesAt(own, sol) })))
       })
     })
   )

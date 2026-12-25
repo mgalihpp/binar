@@ -20,14 +20,38 @@ export interface Candle {
   readonly volumeUsd: number
 }
 
-/** Dari yang terlama ke yang terbaru, tanpa waktu kembar. Harganya token Y per token X, seperti di Meteora. */
 export interface PoolCandles {
+  /** Dari yang terlama ke yang terbaru, tanpa waktu kembar. Harganya token Y per token X, seperti di Meteora. */
   readonly candles: ReadonlyArray<Candle>
+  /** Harga SOL dalam USD pada tiap candle di atas. Null bila tidak bisa dibaca. */
+  readonly solUsd: ReadonlyArray<number> | null
 }
 
 /** Menyatukan potongan riwayat yang batasnya bisa saling tumpang tindih. */
 export const joinCandles = (pages: ReadonlyArray<ReadonlyArray<Candle>>): ReadonlyArray<Candle> =>
   [...new Map(pages.flat().map((candle) => [candle.openedAt, candle])).values()].toSorted((a, b) => a.openedAt - b.openedAt)
+
+/** Harga tutup `reference` pada waktu tiap candle. Waktu yang bolong memakai harga terakhir sebelumnya. */
+export const closesAt = (candles: ReadonlyArray<Candle>, reference: ReadonlyArray<Candle>): ReadonlyArray<number> | null => {
+  let next = 0
+  let close = reference[0]?.close
+  if (close === undefined) return null
+  const closes: Array<number> = []
+  for (const { openedAt } of candles) {
+    for (let entry = reference[next]; entry !== undefined && entry.openedAt <= openedAt; entry = reference[++next]) close = entry.close
+    closes.push(close)
+  }
+  return closes
+}
+
+/** Mengalikan harga, misalnya menjadi market cap: harga quote dalam USD kali suplai. */
+export const scaleCandle = (candle: Candle, factor: number): Candle => ({
+  ...candle,
+  open: candle.open * factor,
+  high: candle.high * factor,
+  low: candle.low * factor,
+  close: candle.close * factor
+})
 
 /** Mengubah harga menjadi `quote` per `base`. Saat harga dibalik, yang tertinggi menjadi yang terendah. */
 export const orientCandle = (candle: Candle, baseIsX: boolean): Candle =>

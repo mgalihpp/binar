@@ -96,10 +96,12 @@ export interface Pool {
   readonly pace: ReadonlyArray<PaceWindow>
 }
 
+export const SOL_MINT = "So11111111111111111111111111111111111111112"
+
 const QUOTE_PRIORITY: ReadonlyArray<string> = [
   "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
   "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
-  "So11111111111111111111111111111111111111112"
+  SOL_MINT
 ]
 
 export const isCommonQuote = (mint: string): boolean => QUOTE_PRIORITY.includes(mint)

@@ -1,12 +1,12 @@
 import { CandlestickSeries, ColorType, createChart, HistogramSeries, type IChartApi, type ISeriesApi, TickMarkType, type Time, type UTCTimestamp } from "lightweight-charts"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
-import { type Candle, orientCandle, type PoolCandles } from "../../domain/Chart.ts"
-import { type Pool, type Timeframe, TIMEFRAMES } from "../../domain/Pool.ts"
+import { type Candle, orientCandle, type PoolCandles, scaleCandle } from "../../domain/Chart.ts"
+import { isCommonQuote, type Pool, SOL_MINT, type Timeframe, TIMEFRAMES } from "../../domain/Pool.ts"
 import { price, signedPercent, timeframeLabel, usd } from "../../report/format.ts"
 import { currentLanguage, say, tell } from "../../report/language.ts"
 import { useHold, useRemote, useSavedChoice } from "./data.ts"
 import { Choice, Menu } from "./Menu.tsx"
-import { Bone, Card, Icon, toneOf } from "./parts.tsx"
+import { Bone, Icon, toneOf } from "./parts.tsx"
 
 const DAY_MS = 86_400_000
 const FIRST_VISIBLE = 60
@@ -29,6 +29,27 @@ const TICKS: Record<TickMarkType, Intl.DateTimeFormatOptions> = {
 /** Pustaka chart memakai detik; waktunya selalu angka karena datanya dikirim sebagai angka. */
 const toChartTime = (ms: number) => (ms / 1000) as UTCTimestamp
 const toMs = (time: Time): number => Number(time) * 1000
+
+/** Nilai yang digambar chart. `digits` adalah banyaknya angka penting yang ditulis formatnya. */
+const MEASURES = {
+  marketCap: { label: () => "Market cap", format: usd, digits: 3 },
+  price: { label: () => say("Harga", "Price"), format: price, digits: 5 }
+} as const
+type Measure = keyof typeof MEASURES
+const MEASURE_KEYS = Object.keys(MEASURES) as ReadonlyArray<Measure>
+
+/** Riwayat harga USD hanya diketahui untuk SOL dan stablecoin, jadi pool dengan quote lain hanya punya harga. */
+const measuresOf = ({ base, quote }: Pool): ReadonlyArray<Measure> =>
+  isCommonQuote(quote.address) && base.priceUsd > 0 && base.marketCap > 0 ? MEASURE_KEYS : ["price"]
+
+/** Null bila harga SOL di masa lalu tidak terbaca. */
+const toMeasure = ({ candles, solUsd }: PoolCandles, pool: Pool, measure: Measure): ReadonlyArray<Candle> | null => {
+  const prices = candles.map((candle) => orientCandle(candle, pool.baseIsX))
+  if (measure === "price") return prices
+  const supply = pool.base.marketCap / pool.base.priceUsd
+  if (pool.quote.address !== SOL_MINT) return prices.map((candle) => scaleCandle(candle, supply * pool.quote.priceUsd))
+  return solUsd === null ? null : prices.map((candle, i) => scaleCandle(candle, supply * (solUsd[i] ?? pool.quote.priceUsd)))
+}
 
 interface Handles {
   readonly chart: IChartApi
@@ -66,11 +87,12 @@ const draw = (box: HTMLElement): Handles => {
 interface CandleCanvasProps {
   readonly candles: ReadonlyArray<Candle>
   readonly label: string
+  readonly measure: Measure
   readonly onPick: (openedAt: number | null) => void
   readonly onReady: (chart: IChartApi | null) => void
 }
 
-const CandleCanvas = ({ candles, label, onPick, onReady }: CandleCanvasProps) => {
+const CandleCanvas = ({ candles, label, measure, onPick, onReady }: CandleCanvasProps) => {
   const box = useRef<HTMLDivElement>(null)
   const handles = useRef<Handles>(null)
   const isPlaced = useRef(false)
@@ -93,25 +115,27 @@ const CandleCanvas = ({ candles, label, onPick, onReady }: CandleCanvasProps) =>
     const last = candles.at(-1)
     if (handles.current === null || last === undefined) return
     const { bad, chart, good, prices, volumes } = handles.current
-    // Ketelitian mengikuti besar harga, karena harga token bisa sekecil 0.0000001.
-    prices.applyOptions({ priceFormat: { type: "custom", minMove: 10 ** (Math.floor(Math.log10(last.close)) - 4), formatter: (value: number) => (value > 0 ? price(value) : "") } })
+    const { digits, format } = MEASURES[measure]
+    // Ketelitian mengikuti besar nilainya, karena harga token bisa sekecil 0.0000001.
+    prices.applyOptions({ priceFormat: { type: "custom", minMove: 10 ** (Math.floor(Math.log10(last.close)) - digits + 1), formatter: (value: number) => (value > 0 ? format(value) : "") } })
     prices.setData(candles.map(({ close, high, low, open, openedAt }) => ({ time: toChartTime(openedAt), open, high, low, close })))
     volumes.setData(candles.map(({ close, open, openedAt, volumeUsd }) => ({ time: toChartTime(openedAt), value: volumeUsd, color: `${close >= open ? good : bad}99` })))
     if (isPlaced.current) return
     isPlaced.current = true
     chart.timeScale().setVisibleLogicalRange({ from: candles.length - FIRST_VISIBLE, to: candles.length + 1 })
-  }, [candles])
+  }, [candles, measure])
 
   return <div ref={box} className="canvas" role="img" aria-label={label} />
 }
 
-const Caption = ({ candle, pool }: { candle: Candle; pool: Pool }) => {
+const Caption = ({ candle, measure, pool }: { candle: Candle; measure: Measure; pool: Pool }) => {
+  const { format } = MEASURES[measure]
   const change = (candle.close / candle.open - 1) * 100
   return (
     <figcaption>
-      <span><b>{price(candle.close)}</b> {pool.quote.symbol} <span className={toneOf(change)}>{signedPercent(change)}</span></span>
+      <span><b>{format(candle.close)}</b> {measure === "price" ? `${pool.quote.symbol} ` : ""}<span className={toneOf(change)}>{signedPercent(change)}</span></span>
       <span>Volume <b>{usd(candle.volumeUsd)}</b></span>
-      <small>{price(candle.low)} {say("sampai", "to")} {price(candle.high)}</small>
+      <small>{format(candle.low)} {say("sampai", "to")} {format(candle.high)}</small>
       <small>{formatTime(candle.openedAt, { ...DATE, ...CLOCK })}</small>
     </figcaption>
   )
@@ -127,14 +151,23 @@ const ChartBones = () => (
   </>
 )
 
-const Frame = ({ children }: { children: ReactNode }) => <Card title={say("Harga dan volume", "Price and volume")}>{children}</Card>
+const Frame = ({ children, onZoom }: { children: ReactNode; onZoom: ((factor: number) => void) | null }) => (
+  <section className="card">
+    <figure className="chart">
+      <div className="chart-head">
+        <h2>Chart</h2>
+        <button type="button" className="round" aria-label={say("Perkecil chart", "Zoom out")} disabled={onZoom === null} onClick={() => onZoom?.(ZOOM_STEP)}><Icon name="minus" /></button>
+        <button type="button" className="round" aria-label={say("Perbesar chart", "Zoom in")} disabled={onZoom === null} onClick={() => onZoom?.(1 / ZOOM_STEP)}><Icon name="plus" /></button>
+      </div>
+      {children}
+    </figure>
+  </section>
+)
 
 export const PoolChartSkeleton = () => (
-  <Frame>
-    <figure className="chart">
-      <div className="chart-bar" aria-hidden="true"><span className="menu-trigger"><Bone>{timeframeLabel("30m")}</Bone></span></div>
-      <ChartBones />
-    </figure>
+  <Frame onZoom={null}>
+    <div className="chart-bar" aria-hidden="true"><span className="menu-trigger"><Bone>Market cap</Bone></span><span className="menu-trigger"><Bone>{timeframeLabel("30m")}</Bone></span></div>
+    <ChartBones />
   </Frame>
 )
 
@@ -142,7 +175,10 @@ export const PoolChart = ({ now, pool }: { pool: Pool; now: number }) => {
   const hold = useHold()
   const [timeframe, setTimeframe] = useSavedChoice<Timeframe>("timeframe", TIMEFRAMES, now - pool.createdAt < DAY_MS ? "5m" : "30m")
   const { data, error, reload } = useRemote<PoolCandles>(`/api/chart/${pool.address}?timeframe=${timeframe}`, hold)
-  const candles = useMemo(() => data?.candles.map((candle) => orientCandle(candle, pool.baseIsX)) ?? null, [data, pool.baseIsX])
+  const measures = measuresOf(pool)
+  const [preferred, setMeasure] = useSavedChoice<Measure>("chartMeasure", MEASURE_KEYS, "marketCap")
+  const measure = measures.includes(preferred) ? preferred : "price"
+  const candles = useMemo(() => (data === null ? null : toMeasure(data, pool, measure)), [data, pool, measure])
   const [pickedAt, setPickedAt] = useState<number | null>(null)
   const [chart, setChart] = useState<IChartApi | null>(null)
   const shown = candles?.find(({ openedAt }) => openedAt === pickedAt) ?? candles?.at(-1)
@@ -156,9 +192,18 @@ export const PoolChart = ({ now, pool }: { pool: Pool; now: number }) => {
   }
 
   return (
-    <Frame>
-      <figure className="chart" {...hold.handlers}>
+    <Frame onZoom={chart === null ? null : zoom}>
+      <div {...hold.handlers}>
         <div className="chart-bar">
+          <Menu
+            className="measure-menu"
+            label={say("Yang ditampilkan", "Shown value")}
+            options={measures.map((key) => ({ key, content: <Choice isActive={key === measure}><span>{MEASURES[key].label()}</span></Choice> }))}
+            selected={measure}
+            onChoose={setMeasure}
+          >
+            <span>{MEASURES[measure].label()}</span>
+          </Menu>
           <Menu
             className="timeframe-menu"
             label={say("Lama satu candle", "Candle length")}
@@ -168,22 +213,22 @@ export const PoolChart = ({ now, pool }: { pool: Pool; now: number }) => {
           >
             <span>{timeframeLabel(timeframe)}</span>
           </Menu>
-          <button type="button" className="round" aria-label={say("Perkecil chart", "Zoom out")} disabled={chart === null} onClick={() => zoom(ZOOM_STEP)}><Icon name="minus" /></button>
-          <button type="button" className="round" aria-label={say("Perbesar chart", "Zoom in")} disabled={chart === null} onClick={() => zoom(1 / ZOOM_STEP)}><Icon name="plus" /></button>
         </div>
         {candles !== null && shown !== undefined
           ? (
             <>
-              <Caption candle={shown} pool={pool} />
-              <CandleCanvas key={timeframe} candles={candles} label={`${say("Chart harga dan volume", "Price and volume chart")} ${pool.name}`} onPick={setPickedAt} onReady={setChart} />
+              <Caption candle={shown} measure={measure} pool={pool} />
+              <CandleCanvas key={timeframe} candles={candles} measure={measure} label={`Chart ${MEASURES[measure].label()}, volume, ${pool.name}`} onPick={setPickedAt} onReady={setChart} />
             </>
           )
           : candles !== null
           ? <p className="chart-empty">{say("Belum ada transaksi.", "No trades yet.")}</p>
+          : data !== null
+          ? <p className="chart-empty">{say("Market cap belum bisa dihitung. Pilih Harga dulu.", "Market cap is not available yet. Choose Price for now.")}</p>
           : error === null
           ? <ChartBones />
           : <div className="chart-empty"><p>{tell(error)}</p><button type="button" className="button" onClick={reload}>{say("Coba lagi", "Try again")}</button></div>}
-      </figure>
+      </div>
     </Frame>
   )
 }

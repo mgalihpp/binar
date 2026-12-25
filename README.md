@@ -29,7 +29,7 @@ Sebelum membuka LP, kamu perlu tahu pool mana yang menghasilkan dan apa risikony
 
 - **Screening:** pool diberi skor dari 21 kriteria, lalu dicocokkan dengan akun aslinya di Solana.
 - **Laporan token:** KOL, smart LP, whale, keamanan kontrak, dan likuiditas per bin. Cukup tempel alamat token atau pool.
-- **Chart pool:** candlestick harga dan bar volume yang bisa di-zoom dan digeser, dari candle 5 menit sampai 24 jam.
+- **Chart pool:** candlestick market cap atau harga dengan bar volume, yang bisa di-zoom dan digeser, dari candle 5 menit sampai 24 jam.
 - **Radar:** pool yang volumenya melonjak, ramai dibuka LP, atau baru lahir dan langsung ramai.
 - **Alert Telegram:** kabar otomatis saat radar menemukan sesuatu.
 - **Web, terminal, dan Telegram** dengan data yang sama, dalam bahasa Indonesia dan Inggris.
