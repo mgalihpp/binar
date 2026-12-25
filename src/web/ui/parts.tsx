@@ -1,8 +1,8 @@
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import type { Verdict } from "../../domain/Assessment.ts"
 import type { Pool, TokenInfo } from "../../domain/Pool.ts"
-import { shortAddress } from "../../report/format.ts"
-import { verdictLabel, VERDICTS } from "../../report/summary.ts"
+import { age, percent, shortAddress, usd } from "../../report/format.ts"
+import { stepName, verdictLabel, VERDICTS } from "../../report/summary.ts"
 import { say } from "../../report/language.ts"
 import icon from "./icon.svg"
 import { LanguageSwitch } from "./language.tsx"
@@ -20,6 +20,11 @@ const PATHS = {
   close: "M6 6l12 12M18 6L6 18",
   filter: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
   refresh: "M20 11a8 8 0 1 0-2.3 6M20 5v6h-6",
+  footprints: "M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0ZM20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0ZM16 17h4M4 13h4",
+  ruler: "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6-2.6a2.4 2.4 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2",
+  coin: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 18V6",
+  droplet: "M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7Z",
+  clock: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 6v6l4 2",
   external: "M10 6H6v12h12v-4M14 5h5v5M19 5l-8 8"
 } as const
 
@@ -42,6 +47,35 @@ export { TokenIcon }
 /** DLMM biasa dibiarkan polos, jadi pool Pro langsung terlihat di daftar campuran. */
 export const PoolName = ({ pool }: { pool: Pool }) => (
   <span className="pool-name"><b className="name">{pool.name}</b>{pool.kind === "dlmm_pro" ? <span className="pro-badge" title="DLMM Pro">Pro</span> : null}</span>
+)
+
+interface StatBadgeProps {
+  readonly className: string
+  readonly icon: keyof typeof PATHS
+  readonly label: string
+  readonly value: string
+}
+
+const StatBadge = ({ className, icon, label, value }: StatBadgeProps) => (
+  <span className={`stat-badge ${className}`} role="img" aria-label={`${label} ${value}`} title={`${label} ${value}`}><Icon name={icon} />{value}</span>
+)
+
+/** Jejak kaki untuk bin step, penggaris untuk tick spacing. */
+export const StepBadge = ({ pool }: { pool: Pool }) => (
+  <StatBadge className="step" icon={pool.kind === "dlmm" ? "footprints" : "ruler"} label={stepName(pool)} value={String(pool.step)} />
+)
+
+/** Nol di belakang koma dibuang: 2%, bukan 2.00%. */
+export const FeeBadge = ({ pool }: { pool: Pool }) => (
+  <StatBadge className="swap-fee" icon="coin" label="Fee" value={`${Number.parseFloat(percent(pool.baseFeePct))}%`} />
+)
+
+export const TvlBadge = ({ className = "", pool }: { pool: Pool; className?: string }) => (
+  <StatBadge className={`pool-tvl ${className}`} icon="droplet" label="TVL" value={usd(pool.tvl)} />
+)
+
+export const AgeBadge = ({ now, pool }: { pool: Pool; now: number }) => (
+  <StatBadge className="age" icon="clock" label={say("Umur pool", "Pool age")} value={age(pool.createdAt, now)} />
 )
 
 export const VerdictBadge = ({ verdict }: { verdict: Verdict }) => (

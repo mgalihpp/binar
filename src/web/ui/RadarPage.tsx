@@ -1,10 +1,9 @@
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { RadarHit, RadarResult, SignalKind } from "../../domain/Radar.ts"
-import { age, compact, percent, usd } from "../../report/format.ts"
-import { stepLabel } from "../../report/summary.ts"
+import { compact, percent, usd } from "../../report/format.ts"
 import type { Remote } from "./data.ts"
 import { PullToRefresh } from "./PullToRefresh.tsx"
-import { Bone, Facts, Notice, PageHead, PoolIcons, PoolName, toneOf, VerdictBadge } from "./parts.tsx"
+import { AgeBadge, Bone, Facts, FeeBadge, Notice, PageHead, PoolIcons, PoolName, StepBadge, toneOf, TvlBadge, VerdictBadge } from "./parts.tsx"
 import { type Words, words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
 
@@ -23,7 +22,7 @@ const HitCard = ({ hit: { assessment, pulse, signals }, now, onSelect }: { hit: 
       <button type="button" className="hit" onClick={onSelect}>
         <span className="who">
           <PoolIcons pool={pool} />
-          <span className="stack"><PoolName pool={pool} /><span className="sub">{stepLabel(pool)}{say(`, umur ${age(pool.createdAt, now)}`, `, ${age(pool.createdAt, now)} old`)}</span></span>
+          <span className="stack"><PoolName pool={pool} /><span className="sub"><StepBadge pool={pool} /><FeeBadge pool={pool} /><AgeBadge pool={pool} now={now} /></span></span>
           <VerdictBadge verdict={verdict} />
         </span>
         <span className="signals">
@@ -38,7 +37,7 @@ const HitCard = ({ hit: { assessment, pulse, signals }, now, onSelect }: { hit: 
             [say("Trader", "Traders"), compact(pulse.uniqueTraders)],
             [say("Setoran bersih", "Net deposits"), usd(pulse.netDeposits), toneOf(pulse.netDeposits)],
             [say("Fee/TVL 30 menit", "Fee/TVL 30m"), percent(pulse.feeTvlPct)],
-            ["TVL", usd(pool.tvl)],
+            ["TVL", <TvlBadge pool={pool} />],
             [say("Skor", "Score"), score.toFixed(0)]
           ]}
         />

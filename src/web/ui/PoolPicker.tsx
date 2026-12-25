@@ -1,15 +1,13 @@
 import type { PoolAssessment } from "../../domain/Assessment.ts"
-import { percent, usd } from "../../report/format.ts"
-import { stepLabel } from "../../report/summary.ts"
 import { say } from "../../report/language.ts"
 import { Menu } from "./Menu.tsx"
-import { Bone, PoolIcons, PoolName, VerdictBadge } from "./parts.tsx"
+import { Bone, FeeBadge, PoolIcons, PoolName, StepBadge, TvlBadge, VerdictBadge } from "./parts.tsx"
 
 const PoolLine = ({ assessment: { pool, score, verdict } }: { assessment: PoolAssessment }) => (
   <>
     <span className="who">
       <PoolIcons pool={pool} />
-      <span className="stack"><PoolName pool={pool} /><span className="sub">{stepLabel(pool)}, fee {percent(pool.baseFeePct)}<span className="only-wide">, TVL {usd(pool.tvl)}</span></span></span>
+      <span className="stack"><PoolName pool={pool} /><span className="sub"><StepBadge pool={pool} /><FeeBadge pool={pool} /><TvlBadge pool={pool} className="only-wide" /></span></span>
     </span>
     <VerdictBadge verdict={verdict} />
     <b className="num">{score.toFixed(0)}</b>
