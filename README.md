@@ -83,3 +83,7 @@ Buat `data/wallet-labels.json`. `kind` bisa `kol`, `top-trader`, atau `exchange`
 ```
 
 </details>
+
+## Lisensi
+
+[MIT](LICENSE)
