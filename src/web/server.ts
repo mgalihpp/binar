@@ -1,35 +1,25 @@
 import { Config, Effect } from "effect"
-import { Binar, DEFAULT_FILTER } from "../app/Binar.ts"
-import { parseAddress } from "../domain/Address.ts"
-import type { SourceError, UserInputError } from "../domain/Errors.ts"
+import { makeApi } from "./api.ts"
 import page from "./ui/index.html"
 
-const json = (request: Request, body: unknown, status = 200): Response => {
-  const bytes = Buffer.from(JSON.stringify(body))
-  const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", vary: "accept-encoding" }
-  return request.headers.get("accept-encoding")?.includes("gzip") === true
-    ? new Response(Bun.gzipSync(bytes), { status, headers: { ...headers, "content-encoding": "gzip" } })
-    : new Response(bytes, { status, headers })
-}
-
-const MAX_FILTER = 1e12
-const amount = (raw: string | null, fallback: number): number => {
-  const value = raw === null || raw === "" ? fallback : Number(raw)
-  return Number.isFinite(value) ? Math.min(MAX_FILTER, Math.max(0, Math.round(value))) : fallback
+const compress = async (request: Request, response: Response): Promise<Response> => {
+  const headers = new Headers(response.headers)
+  headers.set("vary", "accept-encoding")
+  const bytes = await response.bytes()
+  if (request.headers.get("accept-encoding")?.includes("gzip") !== true) return new Response(bytes, { status: response.status, headers })
+  headers.set("content-encoding", "gzip")
+  return new Response(Bun.gzipSync(bytes), { status: response.status, headers })
 }
 
 export const runWeb = Effect.gen(function*() {
-  const binar = yield* Binar
+  const api = yield* makeApi
   const run = Effect.runPromiseWith(yield* Effect.context<never>())
   const port = yield* Config.Port("PORT").pipe(Config.withDefault(4321))
   // Hanya bisa dibuka dari komputer ini, kecuali HOST sengaja diubah.
   const hostname = yield* Config.String("HOST").pipe(Config.withDefault("127.0.0.1"))
 
-  const respond = <A>(request: Request, effect: Effect.Effect<A, SourceError | UserInputError>): Promise<Response> =>
-    run(effect.pipe(Effect.match({
-      onSuccess: (body) => json(request, body),
-      onFailure: ({ _tag, words }) => json(request, { words }, _tag === "UserInputError" ? 400 : 502)
-    })))
+  const respond = async (request: Request, response: Effect.Effect<Response>): Promise<Response> =>
+    compress(request, await run(response))
 
   const server = yield* Effect.acquireRelease(
     Effect.sync(() =>
@@ -42,19 +32,9 @@ export const runWeb = Effect.gen(function*() {
           "/": page,
           "/token/:address": page,
           "/radar": page,
-          "/api/screen": {
-            GET: (request) => {
-              const params = new URL(request.url).searchParams
-              return respond(request, binar.screen({
-                minTvl: amount(params.get("minTvl"), DEFAULT_FILTER.minTvl),
-                minVolume: amount(params.get("minVolume"), DEFAULT_FILTER.minVolume)
-              }))
-            }
-          },
-          "/api/radar": { GET: (request) => respond(request, binar.radar) },
-          "/api/token/:address": {
-            GET: (request) => respond(request, Effect.flatMap(parseAddress(request.params.address), binar.inspect))
-          }
+          "/api/screen": { GET: (request) => respond(request, api.screen(request.url)) },
+          "/api/radar": { GET: (request) => respond(request, api.radar) },
+          "/api/token/:address": { GET: (request) => respond(request, api.token(request.params.address)) }
         },
         fetch: () => new Response("Tidak ditemukan", { status: 404 })
       })
