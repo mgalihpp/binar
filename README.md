@@ -53,7 +53,18 @@ Web terbuka di http://localhost:4321. Bot Telegram butuh `TELEGRAM_BOT_TOKEN` da
 | `bun run binar screen` | Pool terbaik di terminal |
 | `bun run binar token <alamat>` | Laporan satu token |
 | `bun run binar radar --watch` | Pantau lonjakan |
+| `bun run build` | Build tampilan web ke `dist/` |
 | `bun run check` | Cek tipe dan tes |
+
+## Deploy web ke Vercel
+
+Hanya web yang ikut. Bot Telegram dan alert butuh proses yang selalu menyala, jadi jalankan di komputer atau server sendiri.
+
+1. Impor repo ini di Vercel. Pengaturan build sudah ada di `vercel.json`.
+2. Isi `SOLANA_RPC_URL` di Environment Variables dengan RPC berkunci.
+3. Deploy.
+
+Web ini tidak punya login. Nyalakan Deployment Protection atau batasi request lewat Vercel Firewall, supaya orang lain tidak menghabiskan kuota RPC kamu.
 
 ## Yang perlu diketahui
 

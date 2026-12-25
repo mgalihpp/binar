@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs"
+import { readFile } from "node:fs/promises"
 import type { Address } from "@solana/addresses"
 import { Context, Effect, Layer, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
@@ -48,7 +50,6 @@ export const labelFromJupiter = (holder: typeof JupiterHolder.Type): WalletLabel
 }
 
 const readLabelFile = Effect.gen(function*() {
-  const file = Bun.file(LABEL_FILE)
   const invalid = () =>
     new SourceError({
       source: "label-file",
@@ -58,8 +59,8 @@ const readLabelFile = Effect.gen(function*() {
         "data/wallet-labels.json cannot be read. Check its format in the README."
       )
     })
-  if (!(yield* Effect.promise(() => file.exists()))) return []
-  const text = yield* Effect.tryPromise({ try: () => file.text(), catch: invalid })
+  if (!existsSync(LABEL_FILE)) return []
+  const text = yield* Effect.tryPromise({ try: () => readFile(LABEL_FILE, "utf8"), catch: invalid })
   const labels = yield* Schema.decodeUnknownEffect(LabelFile)(text).pipe(Effect.mapError(invalid))
   return labels.map((label): WalletLabel => ({ ...label, twitter: label.twitter ?? null }))
 })

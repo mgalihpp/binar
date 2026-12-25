@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "bun install --frozen-lockfile",
+  "buildCommand": "bun run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/**/*.ts": { "maxDuration": 120, "includeFiles": "data/**" }
+  },
+  "rewrites": [
+    { "source": "/radar", "destination": "/index.html" },
+    { "source": "/token/:address", "destination": "/index.html" }
+  ]
+}
