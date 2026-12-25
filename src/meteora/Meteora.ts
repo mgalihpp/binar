@@ -1,7 +1,7 @@
 import type { Address } from "@solana/addresses"
 import { Clock, Context, Effect, Layer, Semaphore } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
-import { CANDLE_MS, joinCandles, type PoolCandles } from "../domain/Chart.ts"
+import { CANDLE_MS, type Candle, joinCandles } from "../domain/Chart.ts"
 import type { SourceError } from "../domain/Errors.ts"
 import type { Pool, PoolWindow, Timeframe } from "../domain/Pool.ts"
 import type { ScreenFilter } from "../domain/Report.ts"
@@ -40,7 +40,7 @@ export class Meteora extends Context.Service<Meteora, {
   ) => Effect.Effect<ReadonlyMap<Address, PoolWindow>, SourceError>
   readonly poolsOf: (mint: Address) => Effect.Effect<PoolPage, SourceError>
   readonly pool: (address: Address) => Effect.Effect<Pool | null, SourceError>
-  readonly candles: (pool: Address, timeframe: Timeframe) => Effect.Effect<PoolCandles, SourceError>
+  readonly candles: (pool: Address, timeframe: Timeframe) => Effect.Effect<ReadonlyArray<Candle>, SourceError>
   readonly lpRecord: (wallet: Address) => Effect.Effect<LpRecord, SourceError>
 }>()("binar/meteora/Meteora") {
   static readonly layer = Layer.effect(
@@ -138,13 +138,11 @@ export class Meteora extends Context.Service<Meteora, {
             }, OhlcvPage),
           { concurrency: CANDLE_PAGES }
         )
-        return {
-          candles: joinCandles(pages.map(({ data }) =>
-            data
-              .filter(({ low }) => low > 0)
-              .map(({ close, high, low, open, timestamp, volume }) => ({ openedAt: timestamp * 1000, open, high, low, close, volumeUsd: volume }))
-          ))
-        }
+        return joinCandles(pages.map(({ data }) =>
+          data
+            .filter(({ low }) => low > 0)
+            .map(({ close, high, low, open, timestamp, volume }) => ({ openedAt: timestamp * 1000, open, high, low, close, volumeUsd: volume }))
+        ))
       })
 
       const lpRecord = Effect.fn("Meteora.lpRecord")((wallet: Address) =>
