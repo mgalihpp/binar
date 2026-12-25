@@ -183,6 +183,17 @@ div.hit, li.pool-row { pointer-events: none; }
 .legend { display: grid; gap: 4px; margin: 8px 0; font-size: 13px; }
 .legend span { display: flex; align-items: center; gap: 6px; } .legend i { width: 10px; height: 10px; border-radius: 3px; }
 
+.chart figcaption { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; font-size: 15px; line-height: 20px; color: var(--text-2); }
+.chart figcaption > :nth-child(even) { text-align: right; }
+.chart figcaption > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chart figcaption b { color: var(--text); font-weight: 600; }
+.chart-bar { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; gap: 8px; margin-bottom: 12px; }
+.chart-bar .round { border-radius: 14px; } .chart-bar .round:disabled .icon { animation: none; opacity: .4; }
+.chart-bar .menu-trigger { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 12px 0 14px; border-radius: 14px; background: var(--surface-2); font-size: 15px; font-weight: 600; }
+.chart-bar .menu-list button { display: grid; grid-template-columns: 1fr 20px; align-items: center; min-height: 44px; padding: 0 12px; font-size: 16px; }
+.canvas { height: 280px; margin-top: 12px; border-radius: 8px; overflow: hidden; }
+.chart-empty { display: grid; place-content: center; justify-items: center; gap: 12px; height: 280px; margin-top: 12px; font-size: 15px; color: var(--text-2); text-align: center; }
+
 .menu { position: relative; z-index: 4; min-width: 0; } .menu:has([aria-expanded="true"]) { z-index: 5; }
 .menu-trigger { width: 100%; background: var(--surface-1); } .menu-trigger:disabled { cursor: default; }
 .menu-trigger > .icon { color: var(--text-2); transition: rotate 200ms var(--ease); } .menu-trigger[aria-expanded="true"] > .icon { rotate: 180deg; }
@@ -223,16 +234,16 @@ tbody tr { border-top: .5px solid var(--separator); }
 .site-icon { width: 24px; height: 24px; flex: none; border-radius: 6px; object-fit: contain; }
 span.site-icon { display: grid; place-items: center; font-size: 13px; font-weight: 700; }
 
-.sheet { width: 100%; max-width: 560px; max-height: 88dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 20px 20px 0 0; background: var(--surface-1); color: var(--text); overflow: hidden; }
+.sheet { --height: min(88dvh, var(--visible, 100dvh) - 12px); bottom: var(--covered, 0px); width: 100%; max-width: 560px; max-height: var(--height); margin: auto auto 0; padding: 0; border: 0; border-radius: 20px 20px 0 0; background: var(--surface-1); color: var(--text); overflow: hidden; }
 .sheet::backdrop { background: rgba(0, 0, 0, .55); }
 .sheet[open] { animation: rise 300ms var(--ease); }
 @keyframes rise { from { translate: 0 100%; } }
 .sheet-frame, .sheet-frame > form { display: flex; flex-direction: column; min-height: 0; }
-.sheet-frame { max-height: 88dvh; }
+.sheet-frame { max-height: var(--height); }
 .sheet header, .sheet footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; }
 .sheet header { position: relative; padding-top: 20px; touch-action: none; cursor: grab; }
 .grabber { position: absolute; top: 8px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--surface-3); }
-.search-sheet .sheet-frame { height: 88dvh; }
+.search-sheet .sheet-frame { height: var(--height); }
 .search-sheet .sheet-frame > form { flex-direction: row; flex: none; align-items: center; gap: 8px; height: 48px; margin: 0 16px 8px; padding: 0 14px; border-radius: 12px; background: var(--surface-2); color: var(--text-2); }
 .search-sheet form:focus-within { box-shadow: inset 0 0 0 1.5px var(--primary); }
 .search-sheet input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--text); font-size: 17px; }
@@ -342,7 +353,7 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   .token-page { max-width: 760px; margin: 0 auto; }
   .tiles { grid-template-columns: repeat(4, 1fr); }
   .tabs, .progress { top: 61px; }
-  .sheet { margin: auto; border-radius: 20px; } .grabber { display: none; } .sheet header { padding-top: 14px; cursor: default; } .search-sheet .sheet-frame { height: min(640px, 80dvh); } @keyframes rise { from { opacity: 0; scale: .97; } }
+  .sheet { margin: auto; border-radius: 20px; } .grabber { display: none; } .sheet header { padding-top: 14px; cursor: default; } .search-sheet .sheet-frame { height: min(640px, 80dvh, var(--height)); } @keyframes rise { from { opacity: 0; scale: .97; } }
 }
 @media (min-width: 1100px) {
   .is-back .list-pane { animation: none; }

@@ -1,10 +1,11 @@
 import type { Address } from "@solana/addresses"
 import { Cache, Clock, Context, Duration, Effect, Exit, Layer, Option } from "effect"
 import { assessPool, compareAssessments, type PoolAssessment } from "../domain/Assessment.ts"
+import type { PoolCandles } from "../domain/Chart.ts"
 import { SourceError, UserInputError } from "../domain/Errors.ts"
 import type { MintFacts } from "../domain/Mint.ts"
 import type { BinLiquidity, PoolState, Section, Verification } from "../domain/OnChain.ts"
-import { isCommonQuote, type Pool, type TokenInfo } from "../domain/Pool.ts"
+import { isCommonQuote, type Pool, type Timeframe, type TokenInfo } from "../domain/Pool.ts"
 import type { ScreenFilter, ScreenResult, TokenReport } from "../domain/Report.ts"
 import { compareHits, detectSignals, type RadarResult } from "../domain/Radar.ts"
 import { isDevHeavy, mintRisks, verifyPool } from "../domain/Risk.ts"
@@ -32,6 +33,7 @@ const RADAR_FILTER: ScreenFilter = { minTvl: 1_000, minVolume: 3_000 }
 
 const SCREEN_TTL = Duration.seconds(45)
 const REPORT_TTL = Duration.seconds(60)
+const CHART_TTL = Duration.seconds(30)
 const TOKEN_TTL = Duration.seconds(20)
 /** Daftar tidak boleh lama tertahan oleh satu token yang lambat dipindai. */
 const DEV_CHECK_TIMEOUT = Duration.seconds(10)
@@ -315,6 +317,8 @@ export class Binar extends Context.Service<Binar, {
   readonly radar: Effect.Effect<RadarResult, SourceError>
   /** Menerima alamat mint token atau alamat pool DLMM. */
   readonly inspect: (address: Address) => Effect.Effect<TokenReport, SourceError | UserInputError>
+  /** Harga dan volume satu pool. */
+  readonly chart: (pool: Address, timeframe: Timeframe) => Effect.Effect<PoolCandles, SourceError>
 }>()("binar/app/Binar") {
   static readonly layerWithoutSources = Layer.effect(
     Binar,
@@ -354,11 +358,19 @@ export class Binar extends Context.Service<Binar, {
         (address: Address) => buildReport(address, cache).pipe(Effect.provideContext(sources)),
         { capacity: 64, timeToLive: onlySuccess(REPORT_TTL) }
       )
+      const charts = yield* Cache.makeWith(
+        (key: string) => {
+          const [pool, timeframe] = key.split(":") as [Address, Timeframe]
+          return Effect.flatMap(Meteora, (meteora) => meteora.candles(pool, timeframe)).pipe(Effect.provideContext(sources))
+        },
+        { capacity: 128, timeToLive: onlySuccess(CHART_TTL) }
+      )
       const screen = ({ minTvl, minVolume }: ScreenFilter) => Cache.get(screens, `${minTvl}:${minVolume}`)
       return Binar.of({
         screen,
         radar: runRadar(screen(RADAR_FILTER)).pipe(Effect.provideContext(sources)),
-        inspect: (address) => Cache.get(reports, address)
+        inspect: (address) => Cache.get(reports, address),
+        chart: (pool, timeframe) => Cache.get(charts, `${pool}:${timeframe}`)
       })
     })
   )

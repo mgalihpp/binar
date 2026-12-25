@@ -103,6 +103,17 @@ export type WireDlmmPool = typeof DlmmPool.Type
 
 export const DlmmPage = Schema.Struct({ data: Schema.Array(DlmmPool) })
 
+export const OhlcvPage = Schema.Struct({
+  data: Schema.Array(Schema.Struct({
+    timestamp: Schema.Number,
+    open: Schema.Number,
+    high: Schema.Number,
+    low: Schema.Number,
+    close: Schema.Number,
+    volume: Schema.Number
+  }))
+})
+
 export const PortfolioTotal = Schema.Struct({
   totalPnlUsd: Schema.FiniteFromString,
   totalPnlSol: Schema.optional(Schema.NullOr(Schema.FiniteFromString)),

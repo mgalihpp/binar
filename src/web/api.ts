@@ -2,6 +2,7 @@ import { Effect } from "effect"
 import { Binar, DEFAULT_FILTER } from "../app/Binar.ts"
 import { parseAddress } from "../domain/Address.ts"
 import type { SourceError, UserInputError } from "../domain/Errors.ts"
+import { TIMEFRAMES } from "../domain/Pool.ts"
 
 const MAX_FILTER = 1e12
 const amount = (raw: string | null, fallback: number): number => {
@@ -26,5 +27,10 @@ export const makeApi = Effect.map(Binar, (binar) => ({
     }))
   },
   radar: toResponse(binar.radar),
-  token: (address: string) => toResponse(Effect.flatMap(parseAddress(address), binar.inspect))
+  token: (address: string) => toResponse(Effect.flatMap(parseAddress(address), binar.inspect)),
+  chart: (address: string, url: string) => {
+    const requested = new URL(url).searchParams.get("timeframe")
+    const timeframe = TIMEFRAMES.find((key) => key === requested) ?? "1h"
+    return toResponse(Effect.flatMap(parseAddress(address), (pool) => binar.chart(pool, timeframe)))
+  }
 }))

@@ -2,6 +2,11 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import { prefersReducedMotion } from "./motion.ts"
 import { Icon } from "./parts.tsx"
 
+/** Satu baris pilihan di menu: centang menandai yang aktif. */
+export const Choice = ({ children, isActive }: { children: ReactNode; isActive: boolean }) => (
+  <>{children}{isActive ? <Icon name="check" /> : <span />}</>
+)
+
 interface MenuProps<K extends string> {
   readonly className: string
   /** Nama tombol untuk pembaca layar. */
