@@ -96,7 +96,7 @@ html { overscroll-behavior-y: contain; }
 .pool-row[aria-current="true"] { background: var(--surface-1); }
 @media (hover: hover) { .pool-row:hover, .hit:hover, .result:hover { background: var(--surface-1); } }
 .pool-row:active { background: var(--surface-2); }
-.more { display: flex; margin: 16px auto; }
+.button.more { display: flex; margin: 16px auto; }
 
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--surface-2); font-size: 15px; font-weight: 600; white-space: nowrap; }
 .button.primary { background: var(--primary-fill); color: #fff; }
