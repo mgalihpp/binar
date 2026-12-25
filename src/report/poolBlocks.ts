@@ -14,7 +14,7 @@ import {
 } from "./format.ts"
 import { ICON } from "./icons.ts"
 import { poolUrl } from "./links.ts"
-import { binsInRange, describeVerification, groupLabel, netResult, reasons, resultLabel, totalFeePct, verdictLabel, VERDICTS } from "./summary.ts"
+import { binsInRange, describeVerification, groupLabel, kindLabel, netResult, reasons, resultLabel, stepName, totalFeePct, verdictLabel, VERDICTS } from "./summary.ts"
 import { say, tell } from "./language.ts"
 
 const DAY_MS = 86_400_000
@@ -51,10 +51,11 @@ export const reasonList = (assessment: PoolAssessment): Block => {
 const identityFacts = ({ pool }: PoolAssessment, now: number): Block => ({
   kind: "facts",
   facts: [
-    [say("Alamat pool", "Pool address"), { copy: pool.address, href: poolUrl(pool.address) }],
+    [say("Alamat pool", "Pool address"), { copy: pool.address, href: poolUrl(pool) }],
     [say("Alamat token", "Token address"), { copy: pool.base.address }],
     [say("Harga sekarang", "Current price"), text(`${price(pool.price)} ${pool.quote.symbol}`)],
-    ["Bin step", text(`${pool.binStep} (${percent(pool.binStep / 100)} per bin)`)],
+    [say("Jenis pool", "Pool type"), text(kindLabel(pool))],
+    [stepName(pool), text(`${pool.step} (${percent(pool.step / 100)} per ${pool.kind === "dlmm" ? "bin" : "tick"})`)],
     [say("Umur pool", "Pool age"), text(age(pool.createdAt, now))],
     ["Farm", text(pool.hasFarm ? say("ada", "yes") : say("tidak ada", "none"))]
   ]
@@ -74,7 +75,7 @@ const yieldFacts = (assessment: PoolAssessment, now: number): Block => {
         say("Rentang harga", "Price range"),
         text(`${price(estimate.rangeLow)} ${say("sampai", "to")} ${price(estimate.rangeHigh)} ${pool.quote.symbol}`)
       ],
-      [say("Bin untuk menutup rentang itu", "Bins to cover that range"), text(bins === null ? say("tidak tersedia", "unavailable") : String(bins))]
+      ...(bins === null ? [] : [[say("Bin untuk menutup rentang itu", "Bins to cover that range"), text(String(bins))] as const])
     ]
   return {
     kind: "facts",

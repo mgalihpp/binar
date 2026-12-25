@@ -1,7 +1,11 @@
 import { type Candle, CANDLE_MS } from "../domain/Chart.ts"
-import type { Timeframe } from "../domain/Pool.ts"
+import type { PoolKind, Timeframe } from "../domain/Pool.ts"
 
-export const DLMM = "https://dlmm.datapi.meteora.ag"
+/** API DLMM Pro sudah dipakai web Meteora tapi belum ada di dokumentasinya. */
+export const DATA_API: Record<PoolKind, string> = {
+  dlmm: "https://dlmm.datapi.meteora.ag",
+  dlmm_pro: "https://dlmm-pro.datapi.meteora.ag"
+}
 
 interface WireCandle {
   readonly timestamp: number

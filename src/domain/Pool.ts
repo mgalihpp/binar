@@ -69,14 +69,20 @@ export interface PaceWindow {
   readonly feeTvlPct: number
 }
 
+/** Memakai nama dari API Meteora. DLMM menaruh likuiditas di bin, DLMM Pro di rentang tick. */
+export const POOL_KINDS = ["dlmm", "dlmm_pro"] as const
+export type PoolKind = (typeof POOL_KINDS)[number]
+
 /** Semua harga di `Pool` dinyatakan sebagai jumlah `quote` per satu `base`. */
 export interface Pool {
   readonly address: Address
+  readonly kind: PoolKind
   readonly name: string
   readonly base: TokenInfo
   readonly quote: TokenInfo
   readonly baseIsX: boolean
-  readonly binStep: number
+  /** Bin step atau tick spacing. Keduanya jarak harga dalam bps. */
+  readonly step: number
   readonly baseFeePct: number
   readonly variableFeePct: number
   readonly createdAt: number

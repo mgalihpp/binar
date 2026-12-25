@@ -13,6 +13,7 @@
   --warn: #ff9f0a;
   --bad: #ff6961;
   --base: #bf8cff;
+  --gold: #f5c04a;
   --material: rgba(28, 28, 30, .78);
   --ease: cubic-bezier(.2, .8, .2, 1);
   font: 400 17px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
@@ -75,6 +76,10 @@ html { overscroll-behavior-y: contain; }
 .toolbar { display: grid; gap: 4px; padding-bottom: 8px; }
 
 .badge { padding: 3px 9px; border-radius: 999px; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, currentColor 16%, transparent); }
+.pool-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pro-badge { position: relative; flex: none; overflow: hidden; padding: 0 7px; border-radius: 5px; font-size: 11px; line-height: 16px; font-weight: 700; color: #3a2600; background: linear-gradient(135deg, #ffe9a3, var(--gold) 45%, #d8921a); box-shadow: 0 0 10px color-mix(in srgb, var(--gold) 45%, transparent); }
+.pro-badge::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .85) 50%, transparent 70%); translate: -110% 0; animation: glint 3.6s var(--ease) infinite; }
+@keyframes glint { 0%, 55% { translate: -110% 0; } 100% { translate: 110% 0; } }
 .pool-icons { display: flex; flex: none; }
 .token-icon { width: 36px; height: 36px; flex: none; border-radius: 50%; object-fit: cover; background: var(--surface-2); }
 .token-letter { display: grid; place-items: center; font-weight: 600; font-size: 15px; }
@@ -122,6 +127,7 @@ div.hit, li.pool-row { pointer-events: none; }
 .hits li { display: flex; }
 .hit { display: flex; flex-direction: column; gap: 14px; width: 100%; padding: 16px; border-radius: 16px; background: var(--surface-1); }
 @media (hover: hover) { .hit:hover, .result:hover { background: var(--surface-2); } }
+:is(.pool-row, .hit):has(.pro-badge) { background-image: linear-gradient(90deg, color-mix(in srgb, var(--gold) 13%, transparent), transparent 55%); }
 .hit .who .stack { flex: 1; }
 .hit .pool-icons .token-icon + .token-icon { box-shadow: 0 0 0 2px var(--surface-1); }
 .signals { display: flex; flex-wrap: wrap; gap: 8px; }

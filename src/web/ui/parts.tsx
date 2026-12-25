@@ -39,6 +39,11 @@ export const PoolIcons = ({ pool }: { pool: Pool }) => (
 )
 export { TokenIcon }
 
+/** DLMM biasa dibiarkan polos, jadi pool Pro langsung terlihat di daftar campuran. */
+export const PoolName = ({ pool }: { pool: Pool }) => (
+  <span className="pool-name"><b className="name">{pool.name}</b>{pool.kind === "dlmm_pro" ? <span className="pro-badge" title="DLMM Pro">Pro</span> : null}</span>
+)
+
 export const VerdictBadge = ({ verdict }: { verdict: Verdict }) => (
   <span className={`badge ${VERDICTS[verdict].tone}`}>{verdictLabel(verdict)}</span>
 )

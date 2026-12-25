@@ -1,8 +1,8 @@
 import { type PointerEvent, useCallback, useEffect, useState } from "react"
 import type { Candle } from "../../domain/Chart.ts"
-import type { Timeframe } from "../../domain/Pool.ts"
+import type { Pool, Timeframe } from "../../domain/Pool.ts"
 import { type Words, words } from "../../domain/Words.ts"
-import { DLMM, ohlcvParams, toCandles } from "../../meteora/ohlcv.ts"
+import { DATA_API, ohlcvParams, toCandles } from "../../meteora/ohlcv.ts"
 
 const REFRESH_MS = 60_000
 
@@ -54,7 +54,10 @@ interface RemoteState<A> {
   readonly error: Words | null
 }
 
-/** Data lama tetap ditampilkan saat pembaruan gagal, bersama pesan errornya. */
+/** Kursor yang tertinggal di atas data tidak menahan apa pun selama tab tidak terlihat. */
+const isBeingRead = (hold: Hold): boolean => hold.isHeld() && document.visibilityState === "visible"
+
+/** Tetap diperbarui saat tab berada di belakang. Data lama tetap ditampilkan saat pembaruan gagal, bersama pesan errornya. */
 export const useRemote = <A>(url: string, hold: Hold): Remote<A> => {
   const [state, setState] = useState<RemoteState<A>>({ url, data: null, error: null })
   const [attempt, setAttempt] = useState(0)
@@ -87,14 +90,14 @@ export const useRemote = <A>(url: string, hold: Hold): Remote<A> => {
       setIsLoading(false)
     }
     const refreshIfDue = async () => {
-      if (!isDue || hold.isHeld() || document.visibilityState !== "visible") return
+      if (!isDue || isBeingRead(hold)) return
       isDue = false
       setIsRefreshing(true)
       const update = await read()
       if (controller.signal.aborted) return
       setIsRefreshing(false)
       // Kursor bisa masuk selagi data diambil; hasilnya dibuang dan diambil lagi setelah kursor pergi.
-      if (hold.isHeld()) isDue = true
+      if (isBeingRead(hold)) isDue = true
       else setState(update)
     }
 
@@ -129,23 +132,21 @@ interface LiveCandles {
 const NOT_LIVE: LiveCandles = { candles: [], isLive: false }
 
 /** Candle terbaru, langsung dari Meteora supaya tidak tertahan cache server. */
-export const useLiveCandles = (pool: string, timeframe: Timeframe): LiveCandles => {
-  const key = `${pool}:${timeframe}`
+export const useLiveCandles = ({ address, kind }: Pick<Pool, "address" | "kind">, timeframe: Timeframe): LiveCandles => {
+  const key = `${address}:${timeframe}`
   const [live, setLive] = useState({ ...NOT_LIVE, key })
   useEffect(() => {
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const read = async () => {
-      if (document.visibilityState === "visible") {
-        try {
-          const params = new URLSearchParams(ohlcvParams(timeframe, Date.now(), LIVE_CANDLES))
-          const response = await fetch(`${DLMM}/pools/${pool}/ohlcv?${params}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(LIVE_MS)]) })
-          if (!response.ok) throw new Error(String(response.status))
-          const candles = toCandles((await response.json()).data)
-          if (!controller.signal.aborted) setLive({ key, candles, isLive: true })
-        } catch {
-          if (!controller.signal.aborted) setLive((current) => ({ ...current, isLive: false }))
-        }
+      try {
+        const params = new URLSearchParams(ohlcvParams(timeframe, Date.now(), LIVE_CANDLES))
+        const response = await fetch(`${DATA_API[kind]}/pools/${address}/ohlcv?${params}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(LIVE_MS)]) })
+        if (!response.ok) throw new Error(String(response.status))
+        const candles = toCandles((await response.json()).data)
+        if (!controller.signal.aborted) setLive({ key, candles, isLive: true })
+      } catch {
+        if (!controller.signal.aborted) setLive((current) => ({ ...current, isLive: false }))
       }
       if (!controller.signal.aborted) timer = setTimeout(read, LIVE_MS)
     }
@@ -154,7 +155,7 @@ export const useLiveCandles = (pool: string, timeframe: Timeframe): LiveCandles 
       controller.abort()
       clearTimeout(timer)
     }
-  }, [key, pool, timeframe])
+  }, [key, address, kind, timeframe])
   return live.key === key ? live : NOT_LIVE
 }
 

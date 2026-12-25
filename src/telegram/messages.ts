@@ -2,6 +2,7 @@ import type { RadarHit, RadarResult } from "../domain/Radar.ts"
 import type { ScreenResult, TokenReport } from "../domain/Report.ts"
 import { ICON } from "../report/icons.ts"
 import { poolUrl } from "../report/links.ts"
+import { poolTitle, stepLabel } from "../report/summary.ts"
 import { alertDocument, radarDocument } from "../report/radarDocument.ts"
 import { screenDocument } from "../report/screenDocument.ts"
 import { escapeHtml, toTelegramHtml } from "../report/telegramHtml.ts"
@@ -45,7 +46,7 @@ export const screenMessage = (result: ScreenResult, page = 0): RichMessage => {
   return {
     html: toTelegramHtml(screenDocument(result, { limit: POOLS_PER_MESSAGE, offset, showsDetail: true })),
     keyboard: [
-      ...inRows(shown.map(({ pool }) => ({ text: `${ICON.token} ${pool.name} bin ${pool.binStep}`, callback_data: `${TOKEN_ACTION}${pool.address}` }))),
+      ...inRows(shown.map(({ pool }) => ({ text: `${ICON.token} ${poolTitle(pool)} ${stepLabel(pool).toLowerCase()}`, callback_data: `${TOKEN_ACTION}${pool.address}` }))),
       pageButtons(SCREEN_ACTION, page, result.pools.length),
       [refreshScreen(), refreshRadar]
     ]
@@ -59,7 +60,7 @@ export const tokenMessage = (report: TokenReport): RichMessage => {
   return {
     html: toTelegramHtml(tokenDocument(report)),
     keyboard: [
-      ...(focus === null ? [] : [[{ text: `${ICON.pool} ${say("Buka pool di Meteora", "Open pool on Meteora")}`, url: poolUrl(focus.pool.address) }]]),
+      ...(focus === null ? [] : [[{ text: `${ICON.pool} ${say("Buka pool di Meteora", "Open pool on Meteora")}`, url: poolUrl(focus.pool) }]]),
       [{ text: `${ICON.refresh} ${say("Perbarui", "Refresh")}`, callback_data: `${TOKEN_ACTION}${address}` }, refreshScreen()]
     ]
   }
@@ -72,7 +73,7 @@ export const radarMessage = (result: RadarResult, page = 0): RichMessage => {
     html: toTelegramHtml(radarDocument(result, { limit: POOLS_PER_MESSAGE, offset })),
     keyboard: [
       ...inRows(hits.map(({ assessment: { pool } }) => ({
-        text: `${ICON.token} ${say("Cek", "Check")} ${pool.name}`,
+        text: `${ICON.token} ${say("Cek", "Check")} ${poolTitle(pool)}`,
         callback_data: `${TOKEN_ACTION}${pool.address}`
       }))),
       pageButtons(RADAR_ACTION, page, result.hits.length),
@@ -86,7 +87,7 @@ export const alertMessage = (hit: RadarHit, report: TokenReport | null, now: num
   return {
     html: toTelegramHtml(alertDocument(hit, report, now)),
     keyboard: [
-      [{ text: `${ICON.pool} ${say("Buka pool di Meteora", "Open pool on Meteora")}`, url: poolUrl(pool.address) }],
+      [{ text: `${ICON.pool} ${say("Buka pool di Meteora", "Open pool on Meteora")}`, url: poolUrl(pool) }],
       [
         { text: `${ICON.token} ${say("Cek token", "Check token")}`, callback_data: `${TOKEN_ACTION}${pool.address}` },
         { text: `${ICON.alertOff} ${say("Matikan alert", "Turn off alerts")}`, callback_data: ALERT_OFF_ACTION }

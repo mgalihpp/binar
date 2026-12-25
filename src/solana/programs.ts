@@ -1,6 +1,7 @@
 import { address } from "@solana/addresses"
 
 export const DLMM_PROGRAM = address("LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo")
+export const DLMM_PRO_PROGRAM = address("dPro1D5wiqnGMH8vMDG23jh35btTHoWdyqXjqkqxe8n")
 export const SYSTEM_PROGRAM = address("11111111111111111111111111111111")
 export const INCINERATOR = address("1nc1nerator11111111111111111111111111111111")
 export const ASSOCIATED_TOKEN_PROGRAM = address("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL")

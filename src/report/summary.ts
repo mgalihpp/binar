@@ -1,6 +1,7 @@
 import type { PoolAssessment, Verdict } from "../domain/Assessment.ts"
 import type { CriterionGroup, CriterionResult } from "../domain/Criteria.ts"
 import type { Verification } from "../domain/OnChain.ts"
+import type { Pool } from "../domain/Pool.ts"
 import type { Risk } from "../domain/Risk.ts"
 import type { TokenReport } from "../domain/Report.ts"
 import type { Tone } from "./Document.ts"
@@ -69,10 +70,20 @@ export const explainVerdict = (verdict: Verdict, risks: ReadonlyArray<Risk>): st
 export const tokenVerdict = ({ focus, mintRisks }: Pick<TokenReport, "focus" | "mintRisks">): Verdict | null =>
   mintRisks.some(({ severity }) => severity === "block") ? "hindari" : focus?.verdict ?? null
 
+export const kindLabel = ({ kind }: Pick<Pool, "kind">): string => (kind === "dlmm" ? "DLMM" : "DLMM Pro")
+
+/** Untuk laporan teks, yang tidak punya lencana. */
+export const poolTitle = ({ kind, name }: Pick<Pool, "kind" | "name">): string => (kind === "dlmm" ? name : `${name} (Pro)`)
+
+export const stepName = ({ kind }: Pick<Pool, "kind">): string => (kind === "dlmm" ? "Bin step" : "Tick spacing")
+
+export const stepLabel = ({ kind, step }: Pick<Pool, "kind" | "step">): string => `${kind === "dlmm" ? "Bin" : "Tick"} ${step}`
+
+/** Null untuk DLMM Pro: satu rentang tick bisa menutup rentang harga berapa pun. */
 export const binsInRange = ({ estimate, pool }: PoolAssessment): number | null =>
-  estimate === null || estimate.rangeLow <= 0
+  pool.kind !== "dlmm" || estimate === null || estimate.rangeLow <= 0
     ? null
-    : Math.max(1, Math.ceil(Math.log(estimate.rangeHigh / estimate.rangeLow) / Math.log(1 + pool.binStep / 10_000)))
+    : Math.max(1, Math.ceil(Math.log(estimate.rangeHigh / estimate.rangeLow) / Math.log(1 + pool.step / 10_000)))
 
 export const netResult = ({ estimate }: PoolAssessment): string =>
   estimate === null ? say("tidak tersedia", "unavailable") : signedPercent(estimate.netPct)

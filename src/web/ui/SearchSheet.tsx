@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import { percent, shortAddress, usd } from "../../report/format.ts"
-import { Bone, Icon, TokenIcon, VerdictBadge } from "./parts.tsx"
+import { stepLabel } from "../../report/summary.ts"
+import { Bone, Icon, PoolName, TokenIcon, VerdictBadge } from "./parts.tsx"
 import { Sheet } from "./Sheet.tsx"
 import { say } from "../../report/language.ts"
 
@@ -84,7 +85,7 @@ export const SearchSheet = ({ onClose, onInspect, pools }: SearchSheetProps) => 
                   <li key={pool.address}>
                     <button type="button" className="result" onClick={() => open(pool.address)}>
                       <TokenIcon token={pool.base} />
-                      <span className="stack"><b className="name">{address === undefined ? pool.base.symbol : pool.name}</b><span className="sub">{address === undefined ? pool.base.name : `Bin ${pool.binStep}, fee ${percent(pool.baseFeePct)}`}, TVL {usd(pool.tvl)}</span></span>
+                      <span className="stack">{address === undefined ? <b className="name">{pool.base.symbol}</b> : <PoolName pool={pool} />}<span className="sub">{address === undefined ? pool.base.name : `${stepLabel(pool)}, fee ${percent(pool.baseFeePct)}`}, TVL {usd(pool.tvl)}</span></span>
                       <VerdictBadge verdict={verdict} />
                     </button>
                   </li>

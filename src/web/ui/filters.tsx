@@ -1,4 +1,6 @@
 import type { PoolAssessment } from "../../domain/Assessment.ts"
+import { POOL_KINDS, type PoolKind } from "../../domain/Pool.ts"
+import { kindLabel } from "../../report/summary.ts"
 import { Sheet } from "./Sheet.tsx"
 import { type Words, words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
@@ -16,7 +18,7 @@ export const RANGES = {
   volume: { label: words("Volume 24 jam", "Volume 24h"), hint: words("USD", "USD"), read: ({ pool }) => pool.day.volume },
   marketCap: { label: words("Market cap", "Market cap"), hint: words("USD", "USD"), read: ({ pool }) => pool.base.marketCap },
   feeTvl: { label: words("Fee/TVL 24 jam", "Fee/TVL 24h"), hint: words("%", "%"), read: ({ pool }) => pool.day.feeTvlPct },
-  binStep: { label: words("Bin step", "Bin step"), hint: words("bps", "bps"), read: ({ pool }) => pool.binStep },
+  binStep: { label: words("Bin step / tick spacing", "Bin step / tick spacing"), hint: words("bps", "bps"), read: ({ pool }) => pool.step },
   baseFee: { label: words("Fee dasar", "Base fee"), hint: words("%", "%"), read: ({ pool }) => pool.baseFeePct },
   organic: { label: words("Skor organik", "Organic score"), hint: words("0 sampai 100", "0 to 100"), read: ({ pool }) => pool.base.organicScore },
   holders: { label: words("Holder", "Holders"), hint: words("wallet", "wallet"), read: ({ pool }) => pool.base.holders },
@@ -34,12 +36,13 @@ const RANGE_KEYS = Object.keys(RANGES) as ReadonlyArray<RangeKey>
 export interface Filters {
   /** Teks mentah dari input, supaya angka yang sedang diketik tidak berubah sendiri. */
   readonly ranges: Partial<Record<RangeKey, { readonly min: string; readonly max: string }>>
+  readonly kind: "all" | PoolKind
   readonly quote: "all" | "SOL" | "USDC"
   readonly isBestPerToken: boolean
   readonly isVerifiedOnly: boolean
 }
 
-export const NO_FILTERS: Filters = { ranges: {}, quote: "all", isBestPerToken: false, isVerifiedOnly: false }
+export const NO_FILTERS: Filters = { ranges: {}, kind: "all", quote: "all", isBestPerToken: false, isVerifiedOnly: false }
 
 const STORAGE_KEY = "binar.filters"
 export const loadFilters = (): Filters => {
@@ -57,6 +60,7 @@ const isWithin = (value: number, { max, min }: { min: string; max: string }): bo
 /** `pools` harus sudah terurut, karena pool terbaik per token adalah yang pertama muncul. */
 export const applyFilters = (pools: ReadonlyArray<PoolAssessment>, filters: Filters, now: number): ReadonlyArray<PoolAssessment> => {
   const matching = pools.filter((assessment) =>
+    (filters.kind === "all" || assessment.pool.kind === filters.kind) &&
     (filters.quote === "all" || assessment.pool.quote.symbol === filters.quote) &&
     (!filters.isVerifiedOnly || assessment.pool.base.isVerified) &&
     RANGE_KEYS.every((key) => {
@@ -69,9 +73,9 @@ export const applyFilters = (pools: ReadonlyArray<PoolAssessment>, filters: Filt
   return matching.filter(({ pool }) => !seen.has(pool.base.address) && seen.add(pool.base.address))
 }
 
-export const countFilters = ({ isBestPerToken, isVerifiedOnly, quote, ranges }: Filters): number =>
+export const countFilters = ({ isBestPerToken, isVerifiedOnly, kind, quote, ranges }: Filters): number =>
   Object.values(ranges).filter(({ max, min }) => min !== "" || max !== "").length +
-  Number(quote !== "all") + Number(isBestPerToken) + Number(isVerifiedOnly)
+  Number(kind !== "all") + Number(quote !== "all") + Number(isBestPerToken) + Number(isVerifiedOnly)
 
 interface FilterSheetProps {
   readonly filters: Filters
@@ -94,6 +98,14 @@ export const FilterSheet = ({ filters, matchCount, onChange, onClose }: FilterSh
           }}
         >
           <div className="sheet-body">
+            <fieldset className="segments">
+              <legend>{say("Jenis pool", "Pool type")}</legend>
+              {(["all", ...POOL_KINDS] as const).map((kind) => (
+                <button key={kind} type="button" aria-pressed={filters.kind === kind} onClick={() => onChange({ ...filters, kind })}>
+                  {kind === "all" ? say("Semua", "All") : kindLabel({ kind })}
+                </button>
+              ))}
+            </fieldset>
             <fieldset className="segments">
               <legend>{say("Token pasangan", "Quote token")}</legend>
               {(["all", "SOL", "USDC"] as const).map((quote) => (
