@@ -138,3 +138,13 @@ export const useRoute = (): readonly [Route, (route: Route) => void] => {
   }, [])
   return [route, go]
 }
+
+/** Pilihan yang tetap sama setelah halaman dimuat ulang. Nilai tersimpan yang sudah tidak dikenal diabaikan. */
+export const useSavedChoice = <K extends string>(name: string, options: ReadonlyArray<K>, initial: K): readonly [K, (choice: K) => void] => {
+  const key = `binar.${name}`
+  const [choice, setChoice] = useState(() => options.find((option) => option === localStorage.getItem(key)) ?? initial)
+  return [choice, (next) => {
+    setChoice(next)
+    localStorage.setItem(key, next)
+  }]
+}
