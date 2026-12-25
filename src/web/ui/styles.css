@@ -326,6 +326,14 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 
 @media (max-width: 699.98px) {
   .only-wide { display: none; }
+  /* Selagi mengetik, ruang di atas keyboard dipakai untuk isi panel, bukan judulnya. */
+  .sheet[data-compact] { --height: calc(var(--visible, 100dvh) - 8px); }
+  .sheet[data-compact] :is(header, footer) { padding-block: 10px; }
+  .sheet[data-compact] .grabber { display: none; }
+  .search-sheet[data-compact] header { position: absolute; z-index: 1; top: 10px; right: 12px; padding: 0; }
+  .search-sheet[data-compact] h2 { display: none; }
+  .search-sheet[data-compact] .sheet-frame > form { margin: 8px 64px 6px 12px; }
+  .search-sheet[data-compact] .result { min-height: 54px; padding-block: 6px; }
   .pool-picker :is(.menu-trigger, .menu-list button) { gap: 10px; }
 }
 @media (max-width: 379.98px) { .controls { gap: 6px; } .controls .menu-trigger { gap: 5px; padding: 0 8px 0 10px; font-size: 14px; } .controls .menu-trigger .icon { width: 16px; } }
