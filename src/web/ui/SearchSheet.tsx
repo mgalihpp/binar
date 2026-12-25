@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import { shortAddress } from "../../report/format.ts"
 import { Bone, FeeBadge, Icon, PoolName, StepBadge, TokenIcon, TvlBadge, VerdictBadge } from "./parts.tsx"
@@ -35,9 +35,19 @@ interface SearchSheetProps {
 
 export const SearchSheet = ({ onClose, onInspect, pools }: SearchSheetProps) => {
   const [text, setText] = useState("")
+  const input = useRef<HTMLInputElement>(null)
   const address = ADDRESS.exec(text)?.[0]
   const query = text.trim().toLowerCase()
   const results = useMemo(() => (pools === null ? [] : search(pools, query, address)), [pools, query, address])
+
+  const paste = async () => {
+    try {
+      setText((await navigator.clipboard.readText()).trim())
+    } catch {
+      // Izin clipboard ditolak: fokuskan kolomnya supaya tetap bisa ditempel manual.
+      input.current?.focus()
+    }
+  }
 
   return (
     <Sheet title={say("Cari token atau pool", "Search tokens or pools")} className="search-sheet" onClose={onClose}>
@@ -59,16 +69,23 @@ export const SearchSheet = ({ onClose, onInspect, pools }: SearchSheetProps) => 
             >
               <Icon name="search" />
               <input
+                ref={input}
                 type="search"
                 autoComplete="off"
                 autoCapitalize="off"
                 spellCheck={false}
                 enterKeyHint="search"
                 aria-label={say("Nama, alamat token atau pool", "Name, token or pool address")}
-                placeholder={say("Nama, alamat token atau pool", "Name, token or pool address")}
+                placeholder={say("Nama atau alamat", "Name or address")}
                 value={text}
                 onChange={(event) => setText(event.target.value)}
               />
+              {/* Clipboard hanya ada di HTTPS dan localhost. preventDefault menjaga fokus kolom tidak berpindah ke tombol. */}
+              {navigator.clipboard === undefined ? null : (
+                <button type="button" className="paste" onMouseDown={(event) => event.preventDefault()} onClick={paste}>
+                  <Icon name="paste" />{say("Tempel", "Paste")}
+                </button>
+              )}
             </form>
             <ul className="results" aria-busy={pools === null}>
               {address !== undefined && results.length === 0 ? (

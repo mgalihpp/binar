@@ -12,6 +12,7 @@ const PATHS = {
   radar: "M12 12l6-6M12 21a9 9 0 1 1 9-9M12 16a4 4 0 1 1 4-4",
   search: "M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14ZM20 20l-4-4",
   copy: "M9 9h10v10H9zM5 15V5h10",
+  paste: "M9 5H6v16h12V5h-3M9 3h6v4H9z",
   check: "M5 12.5l4.5 4.5L19 7.5",
   back: "M15 5l-7 7 7 7",
   plus: "M12 5v14M5 12h14",
