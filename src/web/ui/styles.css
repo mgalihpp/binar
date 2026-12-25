@@ -223,7 +223,7 @@ div.hit, li.pool-row { pointer-events: none; }
 
 .menu { position: relative; z-index: 4; min-width: 0; } .menu:has([aria-expanded="true"]) { z-index: 5; }
 .menu-trigger { width: 100%; background: var(--surface-1); } .menu-trigger:disabled { cursor: default; }
-.menu-trigger > .icon { color: var(--text-2); transition: rotate 200ms var(--ease); } .menu-trigger[aria-expanded="true"] > .icon { rotate: 180deg; }
+.menu-trigger > .icon { color: var(--text-2); transition: rotate 200ms var(--ease); } .menu-trigger[aria-expanded="true"] > .icon:last-child { rotate: 180deg; }
 .menu-list { position: absolute; inset: calc(100% + 8px) 0 auto; scroll-margin: 130px 0 110px; max-height: min(420px, 60dvh); overflow-y: auto; overscroll-behavior: contain; padding: 6px; border-radius: 16px; background: var(--surface-2); box-shadow: 0 16px 40px rgba(0, 0, 0, .6); transform-origin: top; animation: unfold 200ms var(--ease); }
 .menu-list button { width: 100%; border-radius: 10px; } .menu-list button:focus-visible { outline-offset: -2px; }
 .menu-list [aria-pressed="true"] { background: var(--surface-3); }
@@ -389,6 +389,10 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   .pool-table { padding: 0 12px; }
   .pool-head, .pool-row { --cols: minmax(180px, 1fr) 108px 44px 88px 78px 74px; display: grid; grid-template-columns: var(--cols); grid-template-areas: none; align-items: center; gap: 12px; padding: 8px 12px; }
   .pool-head { position: sticky; top: 61px; z-index: 4; background: var(--bg); border-bottom: .5px solid var(--separator); font-size: 13px; color: var(--text-2); }
+  .pool-head { padding-block: 0; }
+  .pool-head button { display: flex; align-items: center; gap: 2px; width: 100%; min-height: 36px; white-space: nowrap; } .pool-head .num button { flex-direction: row-reverse; justify-content: flex-start; }
+  .pool-head .icon { width: 14px; height: 14px; flex: none; opacity: 0; } .pool-head [aria-pressed="true"] { color: var(--text); } .pool-head [aria-pressed="true"] .icon { opacity: 1; }
+  @media (hover: hover) { .pool-head button:hover { color: var(--text); } .pool-head [aria-pressed="false"]:hover .icon { opacity: .5; } }
   .pool-row { min-height: 56px; border-radius: 10px; border-bottom: 0; font-size: 15px; }
   .pool-row > .who, .pool-row > .verdict, .pool-row > .score, .pool-row > .fee, .pool-row > .net { grid-area: auto; }
   .pool-row > .verdict { justify-self: start; align-self: center; margin-top: 0; } .pool-row > .score { padding-left: 0; }

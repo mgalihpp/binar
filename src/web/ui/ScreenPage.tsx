@@ -8,26 +8,10 @@ import { type Remote, useSavedChoice } from "./data.ts"
 import { applyFilters, countFilters, FilterSheet, loadFilters, NO_FILTERS, saveFilters } from "./filters.tsx"
 import { PullToRefresh } from "./PullToRefresh.tsx"
 import { AgeBadge, Bone, FeeBadge, Icon, Notice, PageHead, PoolIcons, PoolName, StepBadge, toneOf, TvlBadge, VerdictBadge } from "./parts.tsx"
-import { words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
 import { Choice, Menu } from "./Menu.tsx"
 import { useGlide } from "./motion.ts"
-
-const hourFee = ({ pool }: PoolAssessment): number =>
-  pool.pace.find(({ timeframe }) => timeframe === "1h")?.feeTvlPct ?? 0
-
-const SORTS = {
-  score: { label: words("Skor", "Score"), read: ({ score }: PoolAssessment) => score },
-  feeDay: { label: words("Fee/TVL 24j", "Fee/TVL 24h"), read: ({ pool }: PoolAssessment) => pool.day.feeTvlPct },
-  feeHour: { label: words("Fee/TVL 1j", "Fee/TVL 1h"), read: hourFee },
-  net: { label: words("Hasil LP", "LP return"), read: ({ estimate }: PoolAssessment) => estimate?.netPct ?? Number.NEGATIVE_INFINITY },
-  volume: { label: words("Volume", "Volume"), read: ({ pool }: PoolAssessment) => pool.day.volume },
-  tvl: { label: words("TVL", "TVL"), read: ({ pool }: PoolAssessment) => pool.tvl },
-  marketCap: { label: words("Market cap", "Market cap"), read: ({ pool }: PoolAssessment) => pool.base.marketCap },
-  newest: { label: words("Terbaru", "Newest"), read: ({ pool }: PoolAssessment) => pool.createdAt }
-} as const
-type SortKey = keyof typeof SORTS
-const SORT_KEYS = Object.keys(SORTS) as ReadonlyArray<SortKey>
+import { type Direction, DIRECTIONS, flip, hourFee, SORT_KEYS, type SortKey, SORTS, sortPools } from "./poolSort.ts"
 
 type VerdictTab = "semua" | Verdict
 const VERDICT_TABS: ReadonlyArray<VerdictTab> = ["semua", "layak", "pantau", "lewati", "hindari"]
@@ -68,6 +52,27 @@ const PoolRow = ({ assessment, isSelected, now, onSelect }: PoolRowProps) => {
   )
 }
 
+const ARROWS = { asc: "ascending", desc: "descending" } as const satisfies Record<Direction, string>
+
+interface SortHeadProps {
+  readonly className: string
+  readonly title: string
+  /** `null` kalau tabel sedang diurutkan menurut kolom lain. */
+  readonly direction: Direction | null
+  readonly onSort: () => void
+}
+
+const SortHead = ({ className, direction, onSort, title }: SortHeadProps) => {
+  const state = direction === null ? "" : direction === "asc" ? say(", menaik", ", ascending") : say(", menurun", ", descending")
+  return (
+    <span className={className}>
+      <button type="button" aria-pressed={direction !== null} aria-label={`${title}${state}`} onClick={onSort}>
+        {title}<Icon name={ARROWS[direction ?? "desc"]} />
+      </button>
+    </span>
+  )
+}
+
 const PoolRowSkeleton = () => (
   <li className="pool-row" aria-hidden="true">
     <span className="who">
@@ -102,7 +107,8 @@ interface ScreenPageProps {
 
 export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
   const [verdict, setVerdict] = useSavedChoice("verdict", VERDICT_TABS, "semua")
-  const [sort, setSort] = useSavedChoice("sort", SORT_KEYS, "score")
+  const [sort, setSort] = useSavedChoice("sort", SORT_KEYS, "verdict")
+  const [direction, setDirection] = useSavedChoice("direction", DIRECTIONS, SORTS[sort].first)
   const [filters, setFilters] = useState(loadFilters)
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [limit, setLimit] = useState(PAGE_SIZE)
@@ -111,8 +117,8 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
   const matching = useMemo(() => (data === null ? [] : applyFilters(data.pools, filters, data.generatedAt)), [data, filters])
   const visible = useMemo(() => {
     const chosen = matching.filter((assessment) => verdict === "semua" || assessment.verdict === verdict)
-    return sort === "score" ? chosen : chosen.toSorted((a, b) => SORTS[sort].read(b) - SORTS[sort].read(a))
-  }, [matching, sort, verdict])
+    return sortPools(chosen, sort, direction)
+  }, [direction, matching, sort, verdict])
 
   const shown = visible.slice(0, limit)
   const rows = useGlide(shown.map(({ pool }) => pool.address))
@@ -124,6 +130,14 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
     setVerdict(tab)
     setLimit(PAGE_SIZE)
   }
+  /** Memilih urutan yang sedang aktif membalik arahnya. */
+  const chooseSort = (key: SortKey) => {
+    setSort(key)
+    setDirection(key === sort ? flip(direction) : SORTS[key].first)
+  }
+  const head = (key: SortKey, className: string, title = tell(SORTS[key].label)) => (
+    <SortHead className={className} title={title} direction={key === sort ? direction : null} onSort={() => chooseSort(key)} />
+  )
   const change = (next: typeof filters) => {
     setFilters(next)
     saveFilters(next)
@@ -153,11 +167,11 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
           <Menu
             className="sort-menu"
             label={say("Urutkan", "Sort by")}
-            options={SORT_KEYS.map((key) => ({ key, content: <Choice isActive={key === sort}><span>{tell(SORTS[key].label)}</span></Choice> }))}
+            options={SORT_KEYS.map((key) => ({ key, content: <><span>{tell(SORTS[key].label)}</span>{key === sort ? <Icon name={ARROWS[direction]} /> : <span />}</> }))}
             selected={sort}
-            onChoose={setSort}
+            onChoose={chooseSort}
           >
-            <span className="name">{tell(SORTS[sort].label)}</span>
+            <Icon name={ARROWS[direction]} /><span className="name">{tell(SORTS[sort].label)}</span>
           </Menu>
           <button type="button" className="round" aria-label="Filter" onClick={() => setIsFilterOpen(true)}>
             <Icon name="filter" />{filterCount > 0 ? <span className="count">{filterCount}</span> : null}
@@ -176,10 +190,9 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
         : null}
       {visible.length === 0 && !isFirstLoad ? null : (
         <div className="pool-table">
-          <div className="pool-head" aria-hidden="true">
-            <span>Pool</span><span>Verdict</span><span className="num">{say("Skor", "Score")}</span><span className="num">{say("Fee/TVL 24j", "Fee/TVL 24h")}</span>
-            <span className="num hour">{say("1 jam", "1h")}</span><span className="num">{say("Hasil LP", "LP return")}</span><span className="num tvl">TVL</span>
-            <span className="num volume">{say("Volume 24j", "Volume 24h")}</span><span className="num traders">{say("Trader", "Traders")}</span><span className="trend">{say("Harga 24j", "Price 24h")}</span>
+          <div className="pool-head" role="group" aria-label={say("Urutkan", "Sort by")}>
+            {head("name", "", "Pool")}{head("verdict", "")}{head("score", "num")}{head("feeDay", "num")}{head("feeHour", "num hour", say("1 jam", "1h"))}
+            {head("net", "num")}{head("tvl", "num tvl")}{head("volume", "num volume")}{head("traders", "num traders")}{head("price", "trend")}
           </div>
           <ul ref={rows} aria-busy={isFirstLoad}>
             {isFirstLoad ? Array.from({ length: 12 }, (_, i) => <PoolRowSkeleton key={i} />) : null}

@@ -17,6 +17,8 @@ const PATHS = {
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
   down: "M6 9l6 6 6-6",
+  ascending: "M12 19V5M6 11l6-6 6 6",
+  descending: "M12 5v14M6 13l6 6 6-6",
   close: "M6 6l12 12M18 6L6 18",
   filter: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
   refresh: "M20 11a8 8 0 1 0-2.3 6M20 5v6h-6",
