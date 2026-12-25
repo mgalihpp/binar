@@ -287,6 +287,13 @@ span.site-icon { display: grid; place-items: center; font-size: 13px; font-weigh
 .search-sheet input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--text); font-size: 17px; }
 .paste { display: flex; flex: none; align-items: center; gap: 6px; min-height: 36px; margin-right: -8px; padding: 0 10px; border-radius: 8px; background: var(--surface-3); color: var(--text); font-size: 14px; font-weight: 600; }
 .paste .icon { width: 16px; height: 16px; }
+.recent { padding: 4px 16px 12px; }
+.recent-head { display: flex; align-items: center; justify-content: space-between; }
+.recent h3 { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.recent-head button { min-height: 40px; margin-right: -8px; padding: 0 8px; font-size: 13px; font-weight: 600; color: var(--primary); }
+.recent ul { display: flex; flex-wrap: wrap; gap: 8px; }
+.recent li button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px 0 8px; border-radius: 999px; background: var(--surface-2); font-size: 14px; font-weight: 600; }
+.recent .token-icon { width: 24px; height: 24px; font-size: 12px; }
 .results { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 0 calc(16px + env(safe-area-inset-bottom)); }
 .result { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 16px; }
 .result .stack { flex: 1; } .result .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -312,10 +319,10 @@ button.result:active { background: var(--surface-2); }
 button, .links a { transition: scale 150ms var(--ease), background-color 150ms, color 150ms; }
 /* Saat digulir, kartu lewat di bawah kursor. Latar yang memudar meninggalkan bayangan di kartu yang sudah lewat. */
 :is(.hit, .pool-row, .result) { transition-property: scale; }
-:is(.button, .round, .copy, .paste, .language button, .segments button, .tabbar button, .topbar button, .links a):active { scale: .96; }
+:is(.button, .round, .copy, .paste, .recent li button, .language button, .segments button, .tabbar button, .topbar button, .links a):active { scale: .96; }
 .hit:active { scale: .985; }
 @media (hover: hover) {
-  :is(.round, .copy, .button:not(.primary), .search-button):hover { background: var(--surface-3); }
+  :is(.round, .copy, .recent li button, .button:not(.primary), .search-button):hover { background: var(--surface-3); }
   .menu-trigger:enabled:hover { background: var(--surface-2); } .menu-list button:hover { background: var(--surface-3); }
   .links a:hover { background: var(--surface-2); }
   :is(.tabs button, .language button, .topbar nav button):hover { color: var(--text); }

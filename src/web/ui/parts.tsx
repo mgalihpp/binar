@@ -35,7 +35,7 @@ export const Icon = ({ name }: { name: keyof typeof PATHS }) => (
   <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>
 )
 
-const TokenIcon = ({ token }: { token: TokenInfo }) => {
+const TokenIcon = ({ token }: { token: Pick<TokenInfo, "icon" | "symbol"> }) => {
   const [hasFailed, setHasFailed] = useState(false)
   return hasFailed || !token.icon.startsWith("https://")
     ? <span className="token-icon token-letter">{token.symbol.slice(0, 1)}</span>
