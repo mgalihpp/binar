@@ -5,7 +5,7 @@ import { age, compact, percent, signedPercent, usd } from "./format.ts"
 import { ICON } from "./icons.ts"
 import { poolUrl, tokenLinks } from "./links.ts"
 import { netCell, poolDetail, reasonList, verdictCell } from "./poolBlocks.ts"
-import { ESTIMATE_NOTE, explainVerdict, resultLabel, verdictLabel, VERDICTS } from "./summary.ts"
+import { ESTIMATE_NOTE, explainVerdict, poolTitle, resultLabel, verdictLabel, VERDICTS } from "./summary.ts"
 import { insiderFacts } from "./tokenDocument.ts"
 import { words } from "../domain/Words.ts"
 import { say, tell } from "./language.ts"
@@ -70,19 +70,19 @@ export const radarDocument = (
         rows: hits.map((hit) => {
           const { assessment, pulse } = hit
           return [
-            { text: assessment.pool.name, href: poolUrl(assessment.pool.address) },
+            { text: poolTitle(assessment.pool), href: poolUrl(assessment.pool) },
             text(signalLabels(hit)),
             text(usd(pulse.volume)),
             text(compact(pulse.positionsCreated)),
             text(compact(pulse.uniqueTraders)),
             text(assessment.score.toFixed(0)),
             verdictCell(assessment),
-            { copy: assessment.pool.address, href: poolUrl(assessment.pool.address) }
+            { copy: assessment.pool.address, href: poolUrl(assessment.pool) }
           ]
         })
       },
       ...hits.map((hit) =>
-        section(`${hit.assessment.pool.name}: ${signalLabels(hit)}`, [
+        section(`${poolTitle(hit.assessment.pool)}: ${signalLabels(hit)}`, [
           pulseFacts(hit, generatedAt),
           ...poolDetail(hit.assessment, generatedAt)
         ], false)
@@ -98,7 +98,7 @@ export const alertDocument = (hit: RadarHit, report: TokenReport | null, now: nu
   const { assessment } = hit
   const { pool, score, verdict } = assessment
   return {
-    title: text(`${pool.name}: ${signalLabels(hit)}`),
+    title: text(`${poolTitle(pool)}: ${signalLabels(hit)}`),
     blocks: [
       paragraph(`${VERDICTS[verdict].icon} ${verdictLabel(verdict)}, ${say("skor", "score")} ${score.toFixed(0)}/100. ${explainVerdict(verdict, assessment.risks)}`, VERDICTS[verdict].tone),
       pulseFacts(hit, now),
@@ -108,7 +108,7 @@ export const alertDocument = (hit: RadarHit, report: TokenReport | null, now: nu
           [resultLabel(assessment, now), netCell(assessment)],
           [say("Fee/TVL 24 jam", "Fee/TVL 24h"), text(percent(pool.day.feeTvlPct))],
           [say("Harga vs puncak 24 jam", "Price vs 24h high"), text(pool.day.maxPrice > 0 ? signedPercent((pool.price / pool.day.maxPrice - 1) * 100) : say("tidak tersedia", "unavailable"))],
-          [say("Alamat pool", "Pool address"), { copy: pool.address, href: poolUrl(pool.address) }],
+          [say("Alamat pool", "Pool address"), { copy: pool.address, href: poolUrl(pool) }],
           [say("Alamat token", "Token address"), { copy: pool.base.address }]
         ]
       },

@@ -174,11 +174,11 @@ export const PoolChartSkeleton = () => (
 export const PoolChart = ({ now, pool }: { pool: Pool; now: number }) => {
   const hold = useHold()
   const [timeframe, setTimeframe] = useSavedChoice<Timeframe>("timeframe", TIMEFRAMES, now - pool.createdAt < DAY_MS ? "5m" : "30m")
-  const { data, error, reload } = useRemote<PoolCandles>(`/api/chart/${pool.address}?timeframe=${timeframe}`, hold)
+  const { data, error, reload } = useRemote<PoolCandles>(`/api/chart/${pool.address}?kind=${pool.kind}&timeframe=${timeframe}`, hold)
   const measures = measuresOf(pool)
   const [preferred, setMeasure] = useSavedChoice<Measure>("chartMeasure", MEASURE_KEYS, "marketCap")
   const measure = measures.includes(preferred) ? preferred : "price"
-  const live = useLiveCandles(pool.address, timeframe)
+  const live = useLiveCandles(pool, timeframe)
   const candles = useMemo(
     () => (data === null ? null : toMeasure({ ...data, candles: joinCandles([data.candles, live.candles]) }, pool, measure)),
     [data, live.candles, pool, measure]

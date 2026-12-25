@@ -1,5 +1,5 @@
 import { type Address, getAddressEncoder, getProgramDerivedAddress } from "@solana/addresses"
-import type { Bin, PoolState } from "../domain/OnChain.ts"
+import type { Bin, BinPoolState } from "../domain/OnChain.ts"
 import type { Pool } from "../domain/Pool.ts"
 import { binPrice } from "../domain/Risk.ts"
 import { hasDiscriminator, reader, toUiAmount } from "./bytes.ts"
@@ -18,12 +18,13 @@ const FEE_PRECISION = 1e9
 /** Cukup untuk semua kolom LbPair yang dibaca `decodePoolState`. */
 export const POOL_STATE_SLICE = { offset: 0, length: 152 } as const
 
-export const decodePoolState = (address: Address, data: Uint8Array, slot: number): PoolState | null => {
+export const decodePoolState = (address: Address, data: Uint8Array, slot: number): BinPoolState | null => {
   if (!hasDiscriminator(data, LB_PAIR_DISCRIMINATOR) || data.length < POOL_STATE_SLICE.length) return null
   const read = reader(data)
   const binStep = read.u16(80)
   const baseFeeRate = read.u16(8) * binStep * 10 * 10 ** read.u8(34)
   return {
+    kind: "dlmm",
     address,
     activeBin: read.i32(76),
     binStep,
@@ -50,7 +51,7 @@ export const binArrayAddress = async (pool: Address, index: number): Promise<Add
 export const decodeBinArray = (
   data: Uint8Array,
   index: number,
-  pool: Pick<Pool, "base" | "baseIsX" | "binStep" | "quote">
+  pool: Pick<Pool, "base" | "baseIsX" | "quote" | "step">
 ): ReadonlyArray<Bin> => {
   if (!hasDiscriminator(data, BIN_ARRAY_DISCRIMINATOR)) return []
   const read = reader(data)
@@ -59,7 +60,7 @@ export const decodeBinArray = (
     const id = index * BINS_PER_ARRAY + i
     const amounts = [read.u64(offset), read.u64(offset + 8)] as const
     const [baseRaw, quoteRaw] = pool.baseIsX ? amounts : [amounts[1], amounts[0]]
-    const price = binPrice({ activeBin: id, binStep: pool.binStep }, pool)
+    const price = binPrice({ activeBin: id, binStep: pool.step }, pool)
     const baseAmount = toUiAmount(baseRaw, pool.base)
     const quoteAmount = toUiAmount(quoteRaw, pool.quote)
     return { id, price, baseAmount, quoteAmount, value: baseAmount * price + quoteAmount }

@@ -12,7 +12,7 @@ for (const [name, pool, i] of cases) {
     const state = decodePoolState(pool.address, pairData(i), slot)
     expect(state).not.toBeNull()
     if (state === null) return
-    expect(state.binStep).toBe(pool.binStep)
+    expect(state.binStep).toBe(pool.step)
     expect(state.baseFeePct).toBeCloseTo(pool.baseFeePct, 6)
     expect(verifyPool(pool, state).kind).toBe("verified")
   })

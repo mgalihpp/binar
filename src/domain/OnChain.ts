@@ -1,17 +1,31 @@
 import type { Address } from "@solana/addresses"
 import type { Words } from "./Words.ts"
 
-/** Status pool dari akun LbPair di program Meteora DLMM. */
-export interface PoolState {
+interface PoolAccount {
   readonly address: Address
   readonly mintX: Address
   readonly mintY: Address
-  readonly activeBin: number
-  readonly binStep: number
-  readonly baseFeePct: number
   readonly enabled: boolean
   readonly slot: number
 }
+
+/** Akun LbPair di program Meteora DLMM. */
+export interface BinPoolState extends PoolAccount {
+  readonly kind: "dlmm"
+  readonly activeBin: number
+  readonly binStep: number
+  readonly baseFeePct: number
+}
+
+/** Akun Pool di program Meteora DLMM Pro. */
+export interface TickPoolState extends PoolAccount {
+  readonly kind: "dlmm_pro"
+  /** Akar harga token Y per token X, dalam satuan terkecil kedua token. */
+  readonly sqrtPrice: number
+  readonly tickSpacing: number
+}
+
+export type PoolState = BinPoolState | TickPoolState
 
 export interface Bin {
   readonly id: number

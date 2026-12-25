@@ -5,7 +5,7 @@ import { compact, percent, usd } from "./format.ts"
 import { ICON } from "./icons.ts"
 import { poolUrl } from "./links.ts"
 import { netCell, poolDetail, verdictCell } from "./poolBlocks.ts"
-import { ESTIMATE_NOTE, netResult, verdictLabel, VERDICTS } from "./summary.ts"
+import { ESTIMATE_NOTE, netResult, poolTitle, verdictLabel, VERDICTS } from "./summary.ts"
 import { say, tell } from "./language.ts"
 
 export interface ScreenView {
@@ -35,14 +35,14 @@ const overview = (pools: ReadonlyArray<PoolAssessment>, offset: number): Block =
     { title: "TVL", align: "right", wideOnly: true },
     { title: say("Volume 24j", "Volume 24h"), align: "right", wideOnly: true },
     { title: say("Trader", "Traders"), align: "right", wideOnly: true },
-    { title: "Bin", align: "right", wideOnly: true },
+    { title: "Bin/tick", align: "right", wideOnly: true },
     { title: say("Alamat pool", "Pool address"), align: "left", wideOnly: true }
   ],
   rows: pools.map((assessment, i) => {
     const { pool, score } = assessment
     return [
       text(String(offset + i + 1), "muted"),
-      { text: pool.name, href: poolUrl(pool.address) },
+      { text: poolTitle(pool), href: poolUrl(pool) },
       verdictCell(assessment),
       text(score.toFixed(0)),
       text(percent(pool.day.feeTvlPct)),
@@ -51,8 +51,8 @@ const overview = (pools: ReadonlyArray<PoolAssessment>, offset: number): Block =
       text(usd(pool.tvl)),
       text(usd(pool.day.volume)),
       text(compact(pool.day.uniqueTraders)),
-      text(String(pool.binStep)),
-      { copy: pool.address, href: poolUrl(pool.address) }
+      text(String(pool.step)),
+      { copy: pool.address, href: poolUrl(pool) }
     ]
   })
 })

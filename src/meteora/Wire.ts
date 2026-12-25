@@ -31,7 +31,7 @@ const Token = Schema.Struct({
 })
 export type WireToken = typeof Token.Type
 
-const DiscoveryPool = Schema.Struct({
+const discoveryFields = {
   pool_address: SolanaAddress,
   name: Schema.String,
   token_x: Token,
@@ -41,7 +41,6 @@ const DiscoveryPool = Schema.Struct({
   pool_created_at: Schema.NullOr(Schema.Number),
   is_blacklisted: Schema.Boolean,
   has_farm: Schema.Boolean,
-  dlmm_params: Schema.Struct({ bin_step: Schema.Number }),
   base_token_holders_change_pct: Schema.Number,
   base_token_market_cap_change_pct: Schema.Number,
   tvl: Schema.Number,
@@ -74,7 +73,20 @@ const DiscoveryPool = Schema.Struct({
   volatility: Schema.Number,
   correlation: Schema.Number,
   price_trend: Schema.Array(Schema.Number)
-})
+}
+
+const DiscoveryPool = Schema.Union([
+  Schema.Struct({
+    ...discoveryFields,
+    pool_type: Schema.Literal("dlmm"),
+    dlmm_params: Schema.Struct({ bin_step: Schema.Number })
+  }),
+  Schema.Struct({
+    ...discoveryFields,
+    pool_type: Schema.Literal("dlmm_pro"),
+    dlmm_pro_params: Schema.Struct({ tick_spacing: Schema.Number })
+  })
+])
 export type WireDiscoveryPool = typeof DiscoveryPool.Type
 
 export const DiscoveryPage = Schema.Struct({
@@ -97,7 +109,9 @@ const DlmmPool = Schema.Struct({
   address: SolanaAddress,
   volume: PerWindow,
   fees: PerWindow,
-  fee_tvl_ratio: PerWindow
+  fee_tvl_ratio: PerWindow,
+  /** Hanya di DLMM Pro: bagian dari `fees` yang diterima limit order, bukan LP. */
+  limit_order_fees: Schema.optional(PerWindow)
 })
 export type WireDlmmPool = typeof DlmmPool.Type
 

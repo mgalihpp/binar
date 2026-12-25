@@ -4,8 +4,8 @@ import { assessPool, compareAssessments, type PoolAssessment } from "../domain/A
 import { closesAt, type PoolCandles } from "../domain/Chart.ts"
 import { SourceError, UserInputError } from "../domain/Errors.ts"
 import type { MintFacts } from "../domain/Mint.ts"
-import type { BinLiquidity, PoolState, Section, Verification } from "../domain/OnChain.ts"
-import { isCommonQuote, type Pool, type Timeframe, type TokenInfo } from "../domain/Pool.ts"
+import type { BinLiquidity, BinPoolState, PoolState, Section, TickPoolState, Verification } from "../domain/OnChain.ts"
+import { isCommonQuote, type Pool, type PoolKind, type Timeframe, type TokenInfo } from "../domain/Pool.ts"
 import type { ScreenFilter, ScreenResult, TokenReport } from "../domain/Report.ts"
 import { compareHits, detectSignals, type RadarResult } from "../domain/Radar.ts"
 import { isDevHeavy, mintRisks, verifyPool } from "../domain/Risk.ts"
@@ -18,8 +18,9 @@ import {
   decodePoolState,
   POOL_STATE_SLICE
 } from "../solana/DlmmAccounts.ts"
+import { decodeProPoolState, PRO_POOL_STATE_SLICE } from "../solana/DlmmProAccounts.ts"
 import { decodeMint } from "../solana/Mints.ts"
-import { DLMM_PROGRAM } from "../solana/programs.ts"
+import { DLMM_PRO_PROGRAM, DLMM_PROGRAM } from "../solana/programs.ts"
 import { SolanaRpc } from "../solana/Rpc.ts"
 import { canScanAllHolders, readHolders, readLabelHoldings, readLargestWalletPct } from "../wallets/holders.ts"
 import { Labels } from "../wallets/Labels.ts"
@@ -67,14 +68,36 @@ const readMints = Effect.fn("readMints")(function*(addresses: ReadonlyArray<Addr
   }))
 })
 
-const readPoolStates = Effect.fn("readPoolStates")(function*(addresses: ReadonlyArray<Address>) {
+interface PoolReader<S extends PoolState> {
+  readonly program: Address
+  readonly slice: { readonly offset: number; readonly length: number }
+  readonly decode: (address: Address, data: Uint8Array, slot: number) => S | null
+}
+
+const BIN_POOL: PoolReader<BinPoolState> = { program: DLMM_PROGRAM, slice: POOL_STATE_SLICE, decode: decodePoolState }
+const TICK_POOL: PoolReader<TickPoolState> = { program: DLMM_PRO_PROGRAM, slice: PRO_POOL_STATE_SLICE, decode: decodeProPoolState }
+
+const readStates = Effect.fn("readStates")(function*<S extends PoolState>(
+  addresses: ReadonlyArray<Address>,
+  { decode, program, slice }: PoolReader<S>
+) {
+  if (addresses.length === 0) return []
   const rpc = yield* SolanaRpc
-  const { slot, value } = yield* rpc.accounts(addresses, POOL_STATE_SLICE)
-  return new Map(addresses.flatMap((address, i): ReadonlyArray<readonly [Address, PoolState]> => {
+  const { slot, value } = yield* rpc.accounts(addresses, slice)
+  return addresses.flatMap((address, i): ReadonlyArray<S> => {
     const account = value[i]
-    const state = account?.owner === DLMM_PROGRAM ? decodePoolState(address, account.data, slot) : null
-    return state === null ? [] : [[address, state]]
-  }))
+    const state = account?.owner === program ? decode(address, account.data, slot) : null
+    return state === null ? [] : [state]
+  })
+})
+
+const readPoolStates = Effect.fn("readPoolStates")(function*(pools: ReadonlyArray<Pool>) {
+  const addressesOf = (kind: PoolKind) => pools.filter((pool) => pool.kind === kind).map(({ address }) => address)
+  const [bins, ticks] = yield* Effect.all([
+    readStates(addressesOf("dlmm"), BIN_POOL),
+    readStates(addressesOf("dlmm_pro"), TICK_POOL)
+  ], { concurrency: 2 })
+  return new Map([...bins, ...ticks].map((state): readonly [Address, PoolState] => [state.address, state]))
 })
 
 const mintsToCheck = ({ base, quote }: Pool): ReadonlyArray<Address> =>
@@ -85,7 +108,7 @@ const readAssessor = Effect.fn("readAssessor")(function*(pools: ReadonlyArray<Po
   const now = yield* Clock.currentTimeMillis
   const [mints, states] = yield* Effect.all([
     section(readMints([...new Set(pools.flatMap(mintsToCheck))])),
-    section(readPoolStates(pools.map(({ address }) => address)))
+    section(readPoolStates(pools))
   ], { concurrency: 2 })
 
   const verify = (pool: Pool): Verification => {
@@ -158,8 +181,7 @@ const withHolderEvidence = (pool: Pool, mint: Address, holders: Section<HolderRe
 
 const readBins = Effect.fn("readBins")(function*(pool: Pool) {
   const rpc = yield* SolanaRpc
-  const states = yield* readPoolStates([pool.address])
-  const state = states.get(pool.address)
+  const [state] = yield* readStates([pool.address], BIN_POOL)
   if (state === undefined) {
     return yield* new SourceError({ source: "solana", reason: "invalid-data", words: words("Akun pool tidak terbaca.", "Pool account could not be read.") })
   }
@@ -250,6 +272,12 @@ const buildReport = Effect.fn("buildReport")(function*(address: Address, cache: 
     assessed.find(({ pool }) => pool.address === requested?.address) ?? assessed[0] ?? null
   const readPool = (focus: PoolAssessment | null) => {
     const noPool = Effect.succeed(unavailable(words("Token ini belum punya pool Meteora DLMM.", "This token has no Meteora DLMM pool yet.")))
+    if (focus?.pool.kind === "dlmm_pro") {
+      return Effect.succeed({
+        bins: unavailable(words("Peta likuiditas DLMM Pro belum didukung.", "The liquidity map is not supported for DLMM Pro yet.")),
+        lps: unavailable(words("Daftar LP DLMM Pro belum didukung.", "The LP list is not supported for DLMM Pro yet."))
+      })
+    }
     return Effect.all({
       bins: focus === null ? noPool : section(readBins(focus.pool)),
       lps: focus === null ? noPool : section(readLiquidityProviders(focus.pool.address, labels.status === "ok" ? labels.data : new Map()))
@@ -320,7 +348,7 @@ export class Binar extends Context.Service<Binar, {
   /** Menerima alamat mint token atau alamat pool DLMM. */
   readonly inspect: (address: Address) => Effect.Effect<TokenReport, SourceError | UserInputError>
   /** Harga dan volume satu pool. */
-  readonly chart: (pool: Address, timeframe: Timeframe) => Effect.Effect<PoolCandles, SourceError>
+  readonly chart: (pool: Pick<Pool, "address" | "kind">, timeframe: Timeframe) => Effect.Effect<PoolCandles, SourceError>
 }>()("binar/app/Binar") {
   static readonly layerWithoutSources = Layer.effect(
     Binar,
@@ -362,8 +390,8 @@ export class Binar extends Context.Service<Binar, {
       )
       const candles = yield* Cache.makeWith(
         (key: string) => {
-          const [pool, timeframe] = key.split(":") as [Address, Timeframe]
-          return Effect.flatMap(Meteora, (meteora) => meteora.candles(pool, timeframe)).pipe(Effect.provideContext(sources))
+          const [kind, address, timeframe] = key.split(":") as [PoolKind, Address, Timeframe]
+          return Effect.flatMap(Meteora, (meteora) => meteora.candles({ kind, address }, timeframe)).pipe(Effect.provideContext(sources))
         },
         { capacity: 128, timeToLive: onlySuccess(CHART_TTL) }
       )
@@ -372,10 +400,10 @@ export class Binar extends Context.Service<Binar, {
         screen,
         radar: runRadar(screen(RADAR_FILTER)).pipe(Effect.provideContext(sources)),
         inspect: (address) => Cache.get(reports, address),
-        chart: (pool, timeframe) =>
+        chart: ({ address, kind }, timeframe) =>
           Effect.all([
-            Cache.get(candles, `${pool}:${timeframe}`),
-            Effect.orElseSucceed(Cache.get(candles, `${SOL_USDC_POOL}:${timeframe}`), () => [])
+            Cache.get(candles, `${kind}:${address}:${timeframe}`),
+            Effect.orElseSucceed(Cache.get(candles, `dlmm:${SOL_USDC_POOL}:${timeframe}`), () => [])
           ], { concurrency: 2 }).pipe(Effect.map(([own, sol]) => ({ candles: own, solUsd: closesAt(own, sol) })))
       })
     })

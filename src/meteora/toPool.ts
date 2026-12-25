@@ -30,13 +30,21 @@ const toToken = (wire: WireToken, now: number): TokenInfo => ({
 })
 
 const toPace = (wire: WireDlmmPool): ReadonlyArray<PaceWindow> =>
-  PACE_TIMEFRAMES.map((timeframe) => ({
-    timeframe,
-    hours: HOURS[timeframe],
-    fee: wire.fees[timeframe],
-    volume: wire.volume[timeframe],
-    feeTvlPct: wire.fee_tvl_ratio[timeframe]
-  }))
+  PACE_TIMEFRAMES.map((timeframe) => {
+    const total = wire.fees[timeframe]
+    const fee = Math.max(0, total - (wire.limit_order_fees?.[timeframe] ?? 0))
+    return {
+      timeframe,
+      hours: HOURS[timeframe],
+      fee,
+      volume: wire.volume[timeframe],
+      feeTvlPct: total > 0 ? wire.fee_tvl_ratio[timeframe] * (fee / total) : 0
+    }
+  })
+
+/** `fee` DLMM Pro ikut menghitung jatah limit order, tapi `fee_tvl_ratio` hanya jatah LP. */
+const lpFee = (wire: WireDiscoveryPool): number =>
+  wire.pool_type === "dlmm" ? wire.fee : Math.min(wire.fee, (wire.fee_tvl_ratio / 100) * wire.tvl)
 
 const invert = (price: number): number => (price > 0 ? 1 / price : 0)
 
@@ -49,7 +57,7 @@ export const toWindow = (wire: WireDiscoveryPool, timeframe: Timeframe): PoolWin
     timeframe,
     volume: wire.volume,
     volumeChangePct: wire.volume_change_pct,
-    fee: wire.fee,
+    fee: lpFee(wire),
     feeChangePct: wire.fee_change_pct,
     feeTvlPct: wire.fee_tvl_ratio,
     feeActiveTvlPct: wire.fee_active_tvl_ratio,
@@ -78,13 +86,16 @@ export const toPool = (wire: WireDiscoveryPool, pace: WireDlmmPool | undefined, 
   const baseIsX = isBaseTokenX(wire.token_x.address, wire.token_y.address)
   const orient = baseIsX ? (price: number) => price : invert
   const [base, quote] = baseIsX ? [wire.token_x, wire.token_y] : [wire.token_y, wire.token_x]
+  const day = toWindow(wire, "24h")
+  const windows = pace === undefined ? [] : toPace(pace)
   return {
     address: wire.pool_address,
+    kind: wire.pool_type,
     name: `${base.symbol.trim()}/${quote.symbol.trim()}`,
     base: toToken(base, now),
     quote: toToken(quote, now),
     baseIsX,
-    binStep: wire.dlmm_params.bin_step,
+    step: wire.pool_type === "dlmm" ? wire.dlmm_params.bin_step : wire.dlmm_pro_params.tick_spacing,
     baseFeePct: wire.fee_pct ?? 0,
     variableFeePct: wire.dynamic_fee_pct,
     createdAt: wire.pool_created_at ?? 0,
@@ -99,7 +110,7 @@ export const toPool = (wire: WireDiscoveryPool, pace: WireDlmmPool | undefined, 
     activePositionsPct: wire.active_positions_pct,
     permanentLockPct: wire.permanent_lock_liquidity_pct,
     vestingLockPct: wire.vesting_lock_liquidity_pct,
-    day: toWindow(wire, "24h"),
-    pace: pace === undefined ? [] : toPace(pace)
+    day: wire.pool_type === "dlmm" ? day : { ...day, fee: windows.find(({ timeframe }) => timeframe === "24h")?.fee ?? day.fee },
+    pace: windows
   }
 }

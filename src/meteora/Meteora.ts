@@ -3,11 +3,11 @@ import { Clock, Context, Effect, Layer, Semaphore } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { CANDLE_MS, type Candle, joinCandles } from "../domain/Chart.ts"
 import type { SourceError } from "../domain/Errors.ts"
-import type { Pool, PoolWindow, Timeframe } from "../domain/Pool.ts"
+import type { Pool, PoolKind, PoolWindow, Timeframe } from "../domain/Pool.ts"
 import type { ScreenFilter } from "../domain/Report.ts"
 import type { LpRecord } from "../domain/Wallet.ts"
 import { requestJson } from "../http.ts"
-import { DLMM, ohlcvParams, toCandles } from "./ohlcv.ts"
+import { DATA_API, ohlcvParams, toCandles } from "./ohlcv.ts"
 import { toPool, toWindow } from "./toPool.ts"
 import { DiscoveryPage, DlmmPage, OhlcvPage, PortfolioTotal } from "./Wire.ts"
 
@@ -40,7 +40,7 @@ export class Meteora extends Context.Service<Meteora, {
   ) => Effect.Effect<ReadonlyMap<Address, PoolWindow>, SourceError>
   readonly poolsOf: (mint: Address) => Effect.Effect<PoolPage, SourceError>
   readonly pool: (address: Address) => Effect.Effect<Pool | null, SourceError>
-  readonly candles: (pool: Address, timeframe: Timeframe) => Effect.Effect<ReadonlyArray<Candle>, SourceError>
+  readonly candles: (pool: Pick<Pool, "address" | "kind">, timeframe: Timeframe) => Effect.Effect<ReadonlyArray<Candle>, SourceError>
   readonly lpRecord: (wallet: Address) => Effect.Effect<LpRecord, SourceError>
 }>()("binar/meteora/Meteora") {
   static readonly layer = Layer.effect(
@@ -68,21 +68,26 @@ export class Meteora extends Context.Service<Meteora, {
           category: "all",
           timeframe,
           page_size: String(limit),
-          filter_by: `pool_type=dlmm && ${filter}`,
+          filter_by: `pool_type=[dlmm,dlmm_pro] && ${filter}`,
           sort_by: sort
         }, DiscoveryPage)
 
-      const paces = ({ filter, limit, sort }: Query) =>
-        get("Meteora DLMM", `${DLMM}/pools`, {
+      const paces = (kind: PoolKind, { filter, limit, sort }: Query) =>
+        get(kind === "dlmm" ? "Meteora DLMM" : "Meteora DLMM Pro", `${DATA_API[kind]}/pools`, {
           page_size: String(limit),
           filter_by: filter,
           sort_by: sort
         }, DlmmPage)
 
       const findPools = Effect.fnUntraced(function*(query: Query) {
-        const [page, pace] = yield* Effect.all([discover(query), paces(query)], { concurrency: 2 })
+        const [page, pace, proPace] = yield* Effect.all([
+          discover(query),
+          paces("dlmm", query),
+          // API ini belum resmi, jadi gangguannya tidak boleh menjatuhkan seluruh daftar.
+          Effect.orElseSucceed(paces("dlmm_pro", query), () => ({ data: [] }))
+        ], { concurrency: 3 })
         const now = yield* Clock.currentTimeMillis
-        const paceByPool = new Map(pace.data.map((entry) => [entry.address, entry]))
+        const paceByPool = new Map([...pace.data, ...proPace.data].map((entry) => [entry.address, entry]))
         return {
           matched: page.total,
           pools: page.data.map((wire) => toPool(wire, paceByPool.get(wire.pool_address), now))
@@ -125,20 +130,20 @@ export class Meteora extends Context.Service<Meteora, {
         )
       )
 
-      const candles = Effect.fn("Meteora.candles")(function*(pool: Address, timeframe: Timeframe) {
+      const candles = Effect.fn("Meteora.candles")(function*({ address, kind }: Pick<Pool, "address" | "kind">, timeframe: Timeframe) {
         const now = yield* Clock.currentTimeMillis
         const pageMs = CANDLES_PER_PAGE * CANDLE_MS[timeframe]
         const pages = yield* Effect.forEach(
           Array.from({ length: CANDLE_PAGES }, (_, i) => now - i * pageMs),
           (end) =>
-            get("Meteora OHLCV", `${DLMM}/pools/${pool}/ohlcv`, ohlcvParams(timeframe, end, CANDLES_PER_PAGE), OhlcvPage),
+            get("Meteora OHLCV", `${DATA_API[kind]}/pools/${address}/ohlcv`, ohlcvParams(timeframe, end, CANDLES_PER_PAGE), OhlcvPage),
           { concurrency: CANDLE_PAGES }
         )
         return joinCandles(pages.map(({ data }) => toCandles(data)))
       })
 
       const lpRecord = Effect.fn("Meteora.lpRecord")((wallet: Address) =>
-        get("Meteora Portfolio", `${DLMM}/portfolio/total`, { user: wallet }, PortfolioTotal).pipe(
+        get("Meteora Portfolio", `${DATA_API.dlmm}/portfolio/total`, { user: wallet }, PortfolioTotal).pipe(
           Effect.map((total): LpRecord => ({
             closedPositions: total.totalClosedPositions,
             pnlSol: total.totalPnlSol ?? 0,

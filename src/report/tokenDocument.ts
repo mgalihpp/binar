@@ -7,7 +7,7 @@ import { age, compact, percent, price, usd } from "./format.ts"
 import { ICON } from "./icons.ts"
 import { accountUrl, tokenLinks, xUrl } from "./links.ts"
 import { netCell, poolDetail, riskItems, verdictCell } from "./poolBlocks.ts"
-import { ESTIMATE_NOTE, explainVerdict, LABEL_NOTE, resultLabel, tokenVerdict, verdictLabel, VERDICTS } from "./summary.ts"
+import { ESTIMATE_NOTE, explainVerdict, LABEL_NOTE, poolTitle, resultLabel, stepLabel, tokenVerdict, verdictLabel, VERDICTS } from "./summary.ts"
 import { say, tell } from "./language.ts"
 
 const whenOk = <A>(result: Section<A>, render: (data: A) => ReadonlyArray<Block>): ReadonlyArray<Block> =>
@@ -56,7 +56,7 @@ const conclusion = (report: TokenReport): ReadonlyArray<Block> => {
     {
       kind: "facts",
       facts: [
-        [`${ICON.best} ${focusLabel(report)}`, focus === null ? text(say("tidak ada", "none"), "muted") : text(`${focus.pool.name}, bin step ${focus.pool.binStep}, ${say("skor", "score")} ${focus.score.toFixed(0)}`)],
+        [`${ICON.best} ${focusLabel(report)}`, focus === null ? text(say("tidak ada", "none"), "muted") : text(`${poolTitle(focus.pool)}, ${stepLabel(focus.pool).toLowerCase()}, ${say("skor", "score")} ${focus.score.toFixed(0)}`)],
         ...(focus === null ? [] : [[`${ICON.yield} ${resultLabel(focus, report.generatedAt)}`, netCell(focus)] as const]),
         ...insiderFacts(report)
       ]
@@ -196,7 +196,7 @@ const poolBlocks = ({ focus, generatedAt, poolCount, pools }: TokenReport): Read
     kind: "table",
     columns: [
       { title: "Pool", align: "left" },
-      { title: "Bin", align: "right" },
+      { title: "Bin/tick", align: "right" },
       { title: say("Skor", "Score"), align: "right" },
       { title: say("Hasil LP", "LP return"), align: "right" },
       { title: "Verdict", align: "left", wideOnly: true },
@@ -205,8 +205,8 @@ const poolBlocks = ({ focus, generatedAt, poolCount, pools }: TokenReport): Read
       { title: say("Alamat pool", "Pool address"), align: "left" }
     ],
     rows: pools.map((assessment) => [
-      text(assessment.pool.name),
-      text(String(assessment.pool.binStep)),
+      text(poolTitle(assessment.pool)),
+      text(String(assessment.pool.step)),
       text(assessment.score.toFixed(0)),
       netCell(assessment),
       verdictCell(assessment),

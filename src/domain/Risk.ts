@@ -1,6 +1,6 @@
 import type { LpEstimate } from "./LpEstimate.ts"
 import type { MintFacts } from "./Mint.ts"
-import type { PoolState, Verification } from "./OnChain.ts"
+import type { BinPoolState, PoolState, Verification } from "./OnChain.ts"
 import { netFlowPct, type Pool, type TokenInfo } from "./Pool.ts"
 import { type Words, words } from "./Words.ts"
 
@@ -74,6 +74,10 @@ const MAX_DEV_PCT = 15
 export const isDevHeavy = ({ base }: Pool): boolean => !base.isVerified && base.devBalancePct >= MAX_DEV_PCT
 
 const POOL_RULES: ReadonlyArray<Rule<PoolSubject>> = [
+  [({ pool }) => pool.kind === "dlmm_pro", () => warn(words(
+    "DLMM Pro masih beta tertutup: buka posisi di web Meteora perlu wallet yang masuk whitelist",
+    "DLMM Pro is in private beta: opening a position on Meteora's site needs a whitelisted wallet"
+  ))],
   [({ pool }) => pool.isBlacklisted, () => block(words("Pool masuk daftar hitam Meteora", "Pool is blacklisted by Meteora"))],
   [({ pool }) => drawdownPct(pool) >= 80, ({ pool }) => block(fellFromHigh(pool))],
   [
@@ -140,15 +144,15 @@ export const poolRisks = (
 
 const MAX_PRICE_GAP_PCT = 5
 
-/** Harga di indeks Meteora dibandingkan dengan harga bin aktif di akun pool. */
+/** Harga di indeks Meteora dibandingkan dengan harga di akun pool. */
 export const verifyPool = (pool: Pool, state: PoolState): Verification => {
   const [mintX, mintY] = pool.baseIsX ? [pool.base, pool.quote] : [pool.quote, pool.base]
-  const onChainPrice = binPrice(state, pool)
+  const onChainPrice = state.kind === "dlmm" ? binPrice(state, pool) : quotePerBase(state.sqrtPrice ** 2, pool)
   const priceGapPct = pool.price > 0 ? Math.abs(onChainPrice / pool.price - 1) * 100 : Number.POSITIVE_INFINITY
   const problems = [
     ...(state.mintX === mintX.address && state.mintY === mintY.address ? [] : [words("Isi token pool di chain berbeda", "Pool tokens differ on-chain")]),
     ...(state.enabled ? [] : [words("Pool dinonaktifkan di chain", "Pool is disabled on-chain")]),
-    ...(priceGapPct <= Math.max(MAX_PRICE_GAP_PCT, pool.binStep / 25)
+    ...(priceGapPct <= Math.max(MAX_PRICE_GAP_PCT, pool.step / 25)
       ? []
       : [words(
         `Harga di chain beda ${priceGapPct.toFixed(1)}% dari indeks`,
@@ -160,13 +164,15 @@ export const verifyPool = (pool: Pool, state: PoolState): Verification => {
     : { kind: "mismatch", slot: state.slot, problems }
 }
 
-/** Jumlah quote per satu base pada bin aktif. */
-export const binPrice = (
-  state: Pick<PoolState, "activeBin" | "binStep">,
-  pool: Pick<Pool, "base" | "baseIsX" | "quote">
-): number => {
+type Pair = Pick<Pool, "base" | "baseIsX" | "quote">
+
+/** `rawYPerX` adalah harga dalam satuan terkecil kedua token, seperti yang disimpan di chain. */
+const quotePerBase = (rawYPerX: number, pool: Pair): number => {
   const [x, y] = pool.baseIsX ? [pool.base, pool.quote] : [pool.quote, pool.base]
-  const yPerX = (1 + state.binStep / 10_000) ** state.activeBin * 10 ** (x.decimals - y.decimals)
-    * (y.uiMultiplier / x.uiMultiplier)
+  const yPerX = rawYPerX * 10 ** (x.decimals - y.decimals) * (y.uiMultiplier / x.uiMultiplier)
   return pool.baseIsX ? yPerX : 1 / yPerX
 }
+
+/** Jumlah quote per satu base pada bin aktif. */
+export const binPrice = ({ activeBin, binStep }: Pick<BinPoolState, "activeBin" | "binStep">, pool: Pair): number =>
+  quotePerBase((1 + binStep / 10_000) ** activeBin, pool)

@@ -3,7 +3,7 @@ import type { PoolAssessment, Verdict } from "../../domain/Assessment.ts"
 import type { Section } from "../../domain/OnChain.ts"
 import type { Risk } from "../../domain/Risk.ts"
 import type { TokenReport } from "../../domain/Report.ts"
-import type { TokenInfo } from "../../domain/Pool.ts"
+import type { Pool, TokenInfo } from "../../domain/Pool.ts"
 import type { OnChainIdentity, WalletLabel } from "../../domain/Wallet.ts"
 import { age, compact, percent, price, signedPercent, timeframeLabel, usd, withUnit } from "../../report/format.ts"
 import { poolLinks, tokenLinks, xUrl } from "../../report/links.ts"
@@ -12,9 +12,11 @@ import {
   describeVerification,
   explainVerdict,
   groupLabel,
+  kindLabel,
   netResult,
   reasons,
   resultLabel,
+  stepName,
   tokenVerdict,
   totalFeePct,
   verdictLabel,
@@ -44,7 +46,7 @@ const SiteIcon = ({ name, src }: { name: string; src: string }) => {
     : <img className="site-icon" src={src} alt="" referrerPolicy="no-referrer" onError={() => setHasFailed(true)} />
 }
 
-const Links = ({ mint, pool }: { mint: string; pool: string | null }) => (
+const Links = ({ mint, pool }: { mint: string; pool: Pool | null }) => (
   <nav className="links" aria-label={say("Tautan luar", "External links")}>
     {[...(pool === null ? [] : poolLinks(pool)), ...tokenLinks(mint)].map(({ href, icon, label }) => (
       <a key={label} href={href} target="_blank" rel="noreferrer noopener" aria-label={label} title={label}><SiteIcon name={label} src={icon} /></a>
@@ -54,7 +56,7 @@ const Links = ({ mint, pool }: { mint: string; pool: string | null }) => (
 
 const LinksSkeleton = () => (
   <div className="links" aria-hidden="true">
-    {[...poolLinks(""), ...tokenLinks("")].map(({ label }) => <span key={label} className="bone" />)}
+    {[...poolLinks({ address: "" as Pool["address"], kind: "dlmm" }), ...tokenLinks("")].map(({ label }) => <span key={label} className="bone" />)}
   </div>
 )
 
@@ -142,7 +144,7 @@ const PoolOverview = ({ assessment, bins: liquidity, now }: PoolOverviewProps) =
     <>
       <PoolChart pool={pool} now={now} />
       <Card title={say("Alasan", "Reasons")}><Reasons assessment={assessment} /></Card>
-      <Card title={say("Likuiditas per bin", "Liquidity per bin")}>
+      <Card title={pool.kind === "dlmm" ? say("Likuiditas per bin", "Liquidity per bin") : say("Likuiditas per tick", "Liquidity per tick")}>
         {liquidity === "loading" ? <LiquiditySkeleton /> : <WhenOk section={liquidity}>{(data) => <LiquidityChart liquidity={data} pool={pool} />}</WhenOk>}
       </Card>
       <Card title={resultLabel(assessment, now)}>
@@ -154,7 +156,7 @@ const PoolOverview = ({ assessment, bins: liquidity, now }: PoolOverviewProps) =
               [say("Dari perubahan nilai posisi", "From position value change"), signedPercent(estimate.valueChangePct), toneOf(estimate.valueChangePct)],
               [say("Dibanding hold", "Versus holding"), signedPercent(estimate.divergencePct), toneOf(estimate.divergencePct)],
               [say("Rentang harga", "Price range"), `${price(estimate.rangeLow)} ${say("sampai", "to")} ${price(estimate.rangeHigh)}`],
-              [say("Bin untuk menutupnya", "Bins to cover it"), bins === null ? say("tidak tersedia", "unavailable") : String(bins)]
+              ...(bins === null ? [] : [[say("Bin untuk menutupnya", "Bins to cover it"), String(bins)] as const])
             ]}
           />
         )}
@@ -177,7 +179,8 @@ const PoolOverview = ({ assessment, bins: liquidity, now }: PoolOverviewProps) =
             [say("Alamat pool", "Pool address"), <CopyAddress address={pool.address} label={say("alamat pool", "pool address")} />],
             [say("Harga", "Price"), `${price(pool.price)} ${pool.quote.symbol}`],
             [say("Fee swap sekarang", "Current swap fee"), totalFeePct(assessment)],
-            ["Bin step", String(pool.binStep)],
+            [say("Jenis pool", "Pool type"), kindLabel(pool)],
+            [stepName(pool), String(pool.step)],
             [say("Umur pool", "Pool age"), age(pool.createdAt, now)],
             ["TVL", usd(pool.tvl)],
             [say("TVL aktif", "Active TVL"), usd(pool.activeTvl)],
@@ -414,7 +417,7 @@ export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPage
             risks={[...(report?.mintRisks ?? []), ...(assessment?.risks ?? [])]}
           />
         )}
-      {mint === null ? <LinksSkeleton /> : <Links mint={mint} pool={assessment?.pool.address ?? null} />}
+      {mint === null ? <LinksSkeleton /> : <Links mint={mint} pool={assessment?.pool ?? null} />}
       {report === null ? <InsidersSkeleton /> : <Insiders report={report} lps={lps} />}
 
       <div ref={tabList} className="tabs" role="tablist">
