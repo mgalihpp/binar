@@ -2,7 +2,19 @@ import { useLayoutEffect, useRef } from "react"
 
 const GLIDE = { duration: 380, easing: "cubic-bezier(.2, .8, .2, 1)" } as const
 
+const EXIT = { duration: 220, easing: "cubic-bezier(.4, 0, 1, 1)", fill: "forwards" } as const
+
+/** Mulai lebar ini laporan tampil sebagai dialog di atas daftar. Sama dengan batas di styles.css. */
+export const WIDE = "(min-width: 1100px)"
+
 export const prefersReducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches
+
+/** Menutup dialog setelah gerakan keluarnya selesai. */
+export const dismiss = (dialog: HTMLDialogElement, exit: PropertyIndexedKeyframes): void => {
+  if (prefersReducedMotion()) return dialog.close()
+  dialog.animate({ opacity: 0 }, { ...EXIT, pseudoElement: "::backdrop" })
+  void dialog.animate(exit, EXIT).finished.then(() => dialog.close())
+}
 
 /**
  * Baris meluncur dari peringkat lamanya ke peringkat baru. Yang bergerak hanya gambarnya:

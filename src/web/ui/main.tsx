@@ -4,7 +4,9 @@ import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { RadarResult } from "../../domain/Radar.ts"
 import type { ScreenResult, TokenReport } from "../../domain/Report.ts"
 import { useHold, useRemote, useRoute } from "./data.ts"
+import { DetailDialog } from "./DetailDialog.tsx"
 import icon from "./icon.svg"
+import { WIDE } from "./motion.ts"
 import { Icon, ProgressLine } from "./parts.tsx"
 import { RadarPage } from "./RadarPage.tsx"
 import { SearchSheet } from "./SearchSheet.tsx"
@@ -13,11 +15,20 @@ import { TokenPage } from "./TokenPage.tsx"
 import { say } from "../../report/language.ts"
 import { LanguageSwitch, useLanguage } from "./language.tsx"
 
-const TokenRoute = ({ address, ...props }: { address: string } & Omit<ComponentProps<typeof TokenPage>, "remote" | "chosen" | "onChoose">) => {
+const TokenRoute = ({ address, onBack, ...props }: { address: string } & Omit<ComponentProps<typeof TokenPage>, "remote" | "chosen" | "onChoose">) => {
   const hold = useHold()
   const [chosen, choose] = useState(address)
   const remote = useRemote<TokenReport>(`/api/token/${encodeURIComponent(chosen)}`, hold)
-  return <aside className="detail-pane" aria-label={say("Laporan token", "Token report")} {...hold.handlers}><ProgressLine isActive={remote.isLoading || remote.isRefreshing} /><TokenPage remote={remote} chosen={chosen} onChoose={choose} {...props} /></aside>
+  return (
+    <DetailDialog label={say("Laporan token", "Token report")} hold={hold} onClose={onBack}>
+      {(close) => (
+        <>
+          <ProgressLine isActive={remote.isLoading || remote.isRefreshing} />
+          <TokenPage remote={remote} chosen={chosen} onChoose={choose} onBack={close} {...props} />
+        </>
+      )}
+    </DetailDialog>
+  )
 }
 
 const App = () => {
@@ -41,7 +52,7 @@ const App = () => {
   useLayoutEffect(() => {
     if (shownRoute.current === route) return
     shownRoute.current = route
-    if (!matchMedia("(min-width: 1100px)").matches) scrollTo(0, route.page === "token" ? 0 : listScroll.current)
+    if (!matchMedia(WIDE).matches) scrollTo(0, route.page === "token" ? 0 : listScroll.current)
   }, [route])
 
   const open = (page: "screen" | "radar") => {

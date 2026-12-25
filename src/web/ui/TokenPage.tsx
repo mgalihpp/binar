@@ -313,7 +313,7 @@ const LpTab = ({ name, section }: { name: string; section: TokenReport["lps"] })
 
 const TokenHead = ({ isLoading, mint, onBack, token }: { isLoading: boolean; mint: string | null; token: TokenInfo | null; onBack: () => void }) => (
   <div className="token-head">
-    <button type="button" className="round back" aria-label={say("Tutup laporan", "Close report")} onClick={onBack}><Icon name="back" /></button>
+    <button type="button" className="round back" aria-label={say("Tutup laporan", "Close report")} onClick={onBack}><Icon name="back" /><Icon name="close" /></button>
     {token === null ? <i className={`token-icon${isLoading ? " bone" : ""}`} /> : <TokenIcon token={token} />}
     <span className="stack">
       <h1>{token?.symbol ?? (isLoading ? <Bone>TOKEN</Bone> : "Token")}</h1>
@@ -377,8 +377,8 @@ export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPage
     const [bar, content] = [tabList.current, panel.current]
     if (bar === null || content === null) return
     const gap = parseFloat(getComputedStyle(bar).marginBottom)
-    // Yang bergulir adalah panel laporan di layar lebar dan halaman di layar sempit; yang lain diam saja.
-    for (const scroller of [bar.closest(".detail-pane"), window]) {
+    // Yang bergulir adalah dialog laporan di layar lebar dan halaman di layar sempit; yang lain diam saja.
+    for (const scroller of [bar.closest("dialog"), window]) {
       scroller?.scrollBy(0, Math.min(0, content.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - gap))
     }
   }, [tab])

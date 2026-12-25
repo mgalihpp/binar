@@ -43,7 +43,11 @@ export const Menu = <K extends string>({ children, className, label, onChoose, o
   }
   const move = (event: KeyboardEvent) => {
     if (!isOpen) return
-    if (event.key === "Escape") return close()
+    if (event.key === "Escape") {
+      // Hanya menunya yang tertutup, bukan dialog tempatnya berada.
+      event.preventDefault()
+      return close()
+    }
     const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0
     if (step === 0) return
     event.preventDefault()

@@ -1,10 +1,9 @@
 import { type PointerEvent, type ReactNode, type TouchEvent, useEffect, useRef } from "react"
 import { Icon } from "./parts.tsx"
 import { say } from "../../report/language.ts"
-import { prefersReducedMotion } from "./motion.ts"
+import { dismiss } from "./motion.ts"
 
 const DISMISS_PX = 110
-const EXIT = { duration: 220, easing: "cubic-bezier(.4, 0, 1, 1)" } as const
 
 /** Layar HP yang tersisa di atas keyboard selalu lebih pendek dari ini. */
 const COMPACT_PX = 560
@@ -59,10 +58,8 @@ export const Sheet = ({ children, className = "", onClose, title }: SheetProps) 
   const close = () => {
     const element = dialog.current
     if (element === null) return
-    if (prefersReducedMotion()) return element.close()
     const isCentered = matchMedia("(min-width: 700px)").matches
-    element.animate({ opacity: 0 }, { ...EXIT, fill: "forwards", pseudoElement: "::backdrop" })
-    void element.animate(isCentered ? { opacity: 0, scale: 0.97 } : { translate: "0 100%" }, { ...EXIT, fill: "forwards" }).finished.then(() => element.close())
+    dismiss(element, isCentered ? { opacity: 0, scale: 0.97 } : { translate: "0 100%" })
   }
   const move = (offset: number) => dialog.current?.style.setProperty("translate", `0 ${Math.max(0, offset)}px`)
   const endDrag = (event: PointerEvent) => {
