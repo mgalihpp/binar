@@ -13,7 +13,7 @@
 ![Solana](https://img.shields.io/badge/Solana-9945ff?style=flat-square&logo=solana&logoColor=white)
 ![Telegram](https://img.shields.io/badge/Telegram_Bot-26a5e4?style=flat-square&logo=telegram&logoColor=white)
 
-<img src="docs/desktop.webp" alt="Pool list and token report on desktop" />
+<img src="docs/desktop.webp" alt="Pool list on desktop" />
 
 <img src="docs/mobile-screening.webp" width="32%" alt="Screening on mobile" />
 <img src="docs/mobile-laporan.webp" width="32%" alt="Token report on mobile" />
