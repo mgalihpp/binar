@@ -1,5 +1,8 @@
 import { type PointerEvent, useCallback, useEffect, useState } from "react"
+import type { Candle } from "../../domain/Chart.ts"
+import type { Timeframe } from "../../domain/Pool.ts"
 import { type Words, words } from "../../domain/Words.ts"
+import { DLMM, ohlcvParams, toCandles } from "../../meteora/ohlcv.ts"
 
 const REFRESH_MS = 60_000
 
@@ -112,6 +115,47 @@ export const useRemote = <A>(url: string, hold: Hold): Remote<A> => {
 
   const isCurrent = state.url === url
   return { data: isCurrent ? state.data : null, error: isCurrent ? state.error : null, isLoading, isRefreshing, reload }
+}
+
+const LIVE_MS = 5_000
+/** Cukup untuk menyambung riwayat dari server, yang bisa tertinggal beberapa menit. */
+const LIVE_CANDLES = 3
+
+interface LiveCandles {
+  readonly candles: ReadonlyArray<Candle>
+  /** False bila pengambilan terakhir gagal; candle sebelumnya tetap dipakai supaya harga tidak mundur. */
+  readonly isLive: boolean
+}
+const NOT_LIVE: LiveCandles = { candles: [], isLive: false }
+
+/** Candle terbaru, langsung dari Meteora supaya tidak tertahan cache server. */
+export const useLiveCandles = (pool: string, timeframe: Timeframe): LiveCandles => {
+  const key = `${pool}:${timeframe}`
+  const [live, setLive] = useState({ ...NOT_LIVE, key })
+  useEffect(() => {
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const read = async () => {
+      if (document.visibilityState === "visible") {
+        try {
+          const params = new URLSearchParams(ohlcvParams(timeframe, Date.now(), LIVE_CANDLES))
+          const response = await fetch(`${DLMM}/pools/${pool}/ohlcv?${params}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(LIVE_MS)]) })
+          if (!response.ok) throw new Error(String(response.status))
+          const candles = toCandles((await response.json()).data)
+          if (!controller.signal.aborted) setLive({ key, candles, isLive: true })
+        } catch {
+          if (!controller.signal.aborted) setLive((current) => ({ ...current, isLive: false }))
+        }
+      }
+      if (!controller.signal.aborted) timer = setTimeout(read, LIVE_MS)
+    }
+    void read()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [key, pool, timeframe])
+  return live.key === key ? live : NOT_LIVE
 }
 
 export type Route = { readonly page: "screen" } | { readonly page: "radar" } | { readonly page: "token"; readonly address: string }

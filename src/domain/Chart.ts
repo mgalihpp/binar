@@ -27,7 +27,7 @@ export interface PoolCandles {
   readonly solUsd: ReadonlyArray<number> | null
 }
 
-/** Menyatukan potongan riwayat yang batasnya bisa saling tumpang tindih. */
+/** Menyatukan potongan riwayat. Bila waktunya sama, potongan yang belakangan yang dipakai. */
 export const joinCandles = (pages: ReadonlyArray<ReadonlyArray<Candle>>): ReadonlyArray<Candle> =>
   [...new Map(pages.flat().map((candle) => [candle.openedAt, candle])).values()].toSorted((a, b) => a.openedAt - b.openedAt)
 
