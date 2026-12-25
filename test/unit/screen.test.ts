@@ -51,6 +51,7 @@ const screenDev = async (devBalancePct: number, walletAmount: number | "rpc-gaga
     pulses: () => unused,
     poolsOf: () => unused,
     pool: () => unused,
+    candles: () => unused,
     lpRecord: () => unused
   })
   const layer = Binar.layerWithoutSources.pipe(Layer.provide([

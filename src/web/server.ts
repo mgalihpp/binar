@@ -34,7 +34,8 @@ export const runWeb = Effect.gen(function*() {
           "/radar": page,
           "/api/screen": { GET: (request) => respond(request, api.screen(request.url)) },
           "/api/radar": { GET: (request) => respond(request, api.radar) },
-          "/api/token/:address": { GET: (request) => respond(request, api.token(request.params.address)) }
+          "/api/token/:address": { GET: (request) => respond(request, api.token(request.params.address)) },
+          "/api/chart/:address": { GET: (request) => respond(request, api.chart(request.params.address, request.url)) }
         },
         fetch: () => new Response("Tidak ditemukan", { status: 404 })
       })

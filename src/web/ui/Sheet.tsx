@@ -1,10 +1,37 @@
-import { type PointerEvent, type ReactNode, useEffect, useRef } from "react"
+import { type PointerEvent, type ReactNode, type TouchEvent, useEffect, useRef } from "react"
 import { Icon } from "./parts.tsx"
 import { say } from "../../report/language.ts"
 import { prefersReducedMotion } from "./motion.ts"
 
 const DISMISS_PX = 110
 const EXIT = { duration: 220, easing: "cubic-bezier(.4, 0, 1, 1)" } as const
+
+/** Keyboard HP menutupi halaman tanpa mengecilkannya, jadi panel diberi tahu bagian layar yang masih terlihat. */
+const followKeyboard = (sheet: HTMLElement): (() => void) => {
+  const viewport = window.visualViewport
+  if (viewport === null) return () => {}
+  const fit = () => {
+    const isZoomed = viewport.scale > 1.01
+    const covered = isZoomed ? 0 : Math.max(0, innerHeight - viewport.height - viewport.offsetTop)
+    sheet.style.setProperty("--covered", `${covered}px`)
+    sheet.style.setProperty("--visible", isZoomed ? "100dvh" : `${viewport.height}px`)
+    const focused = document.activeElement
+    if (covered > 0 && focused !== null && sheet.contains(focused)) focused.scrollIntoView({ block: "nearest" })
+  }
+  fit()
+  viewport.addEventListener("resize", fit)
+  viewport.addEventListener("scroll", fit)
+  return () => {
+    viewport.removeEventListener("resize", fit)
+    viewport.removeEventListener("scroll", fit)
+  }
+}
+
+/** Menggeser isi panel menutup keyboard, seperti di aplikasi biasa. */
+const dismissKeyboard = ({ target }: TouchEvent) => {
+  const focused = document.activeElement
+  if (focused instanceof HTMLInputElement && focused !== target) focused.blur()
+}
 
 interface SheetProps {
   readonly title: string
@@ -21,6 +48,7 @@ export const Sheet = ({ children, className = "", onClose, title }: SheetProps) 
     dialog.current?.showModal()
     // showModal memfokuskan tombol pertama, padahal pencarian harus langsung bisa diketik.
     dialog.current?.querySelector<HTMLInputElement>("input[type=search]")?.focus()
+    return dialog.current === null ? undefined : followKeyboard(dialog.current)
   }, [])
 
   const close = () => {
@@ -49,6 +77,7 @@ export const Sheet = ({ children, className = "", onClose, title }: SheetProps) 
       className={`sheet ${className}`}
       aria-label={title}
       onClose={onClose}
+      onTouchMove={dismissKeyboard}
       onCancel={(event) => {
         event.preventDefault()
         close()

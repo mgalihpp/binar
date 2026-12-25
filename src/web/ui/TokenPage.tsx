@@ -6,7 +6,7 @@ import type { TokenReport } from "../../domain/Report.ts"
 import type { TokenInfo } from "../../domain/Pool.ts"
 import type { OnChainIdentity, WalletLabel } from "../../domain/Wallet.ts"
 import { age, compact, percent, price, signedPercent, timeframeLabel, usd, withUnit } from "../../report/format.ts"
-import { METEORA_ICON, poolUrl, tokenLinks, xUrl } from "../../report/links.ts"
+import { poolLinks, tokenLinks, xUrl } from "../../report/links.ts"
 import {
   binsInRange,
   describeVerification,
@@ -21,6 +21,7 @@ import {
   VERDICTS
 } from "../../report/summary.ts"
 import { LiquidityChart, LiquiditySkeleton, Sparkline } from "./charts.tsx"
+import { PoolChart, PoolChartSkeleton } from "./PoolChart.tsx"
 import type { Remote } from "./data.ts"
 import { PullToRefresh } from "./PullToRefresh.tsx"
 import { Bone, Card, CopyAddress, Facts, Icon, Live, Notice, TokenIcon, toneOf } from "./parts.tsx"
@@ -45,7 +46,7 @@ const SiteIcon = ({ name, src }: { name: string; src: string }) => {
 
 const Links = ({ mint, pool }: { mint: string; pool: string | null }) => (
   <nav className="links" aria-label={say("Tautan luar", "External links")}>
-    {[...(pool === null ? [] : [{ label: "Meteora", href: poolUrl(pool), icon: METEORA_ICON }]), ...tokenLinks(mint)].map(({ href, icon, label }) => (
+    {[...(pool === null ? [] : poolLinks(pool)), ...tokenLinks(mint)].map(({ href, icon, label }) => (
       <a key={label} href={href} target="_blank" rel="noreferrer noopener" aria-label={label} title={label}><SiteIcon name={label} src={icon} /></a>
     ))}
   </nav>
@@ -53,7 +54,7 @@ const Links = ({ mint, pool }: { mint: string; pool: string | null }) => (
 
 const LinksSkeleton = () => (
   <div className="links" aria-hidden="true">
-    {["Meteora", ...tokenLinks("").map(({ label }) => label)].map((label) => <span key={label} className="bone" />)}
+    {[...poolLinks(""), ...tokenLinks("")].map(({ label }) => <span key={label} className="bone" />)}
   </div>
 )
 
@@ -139,6 +140,7 @@ const PoolOverview = ({ assessment, bins: liquidity, now }: PoolOverviewProps) =
   const verification = describeVerification(assessment.verification)
   return (
     <>
+      <PoolChart pool={pool} now={now} />
       <Card title={say("Alasan", "Reasons")}><Reasons assessment={assessment} /></Card>
       <Card title={say("Likuiditas per bin", "Liquidity per bin")}>
         {liquidity === "loading" ? <LiquiditySkeleton /> : <WhenOk section={liquidity}>{(data) => <LiquidityChart liquidity={data} pool={pool} />}</WhenOk>}
@@ -430,7 +432,7 @@ export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPage
             )}
             {assessment !== undefined
               ? <PoolOverview key={assessment.pool.address} assessment={assessment} now={now} bins={ofPool("bins")} />
-              : report === null ? <ReasonsSkeleton /> : null}
+              : report === null ? <><PoolChartSkeleton /><ReasonsSkeleton /></> : null}
             {report === null ? null : <Safety report={report} />}
           </>
         ) : null}

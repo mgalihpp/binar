@@ -2,10 +2,14 @@ export const poolUrl = (address: string): string => `https://app.meteora.ag/dlmm
 export const accountUrl = (address: string): string => `https://solscan.io/account/${address}`
 export const xUrl = (handle: string): string => `https://x.com/${encodeURIComponent(handle)}`
 
-/** Ikon resmi tiap situs, hanya dipakai di web. */
-export const METEORA_ICON = "https://app.meteora.ag/icons/v2.svg"
 /** Solscan dan GMGN sering menolak permintaan ikon dari situs lain, jadi ikonnya diambil dari layanan favicon. */
 const favicon = (domain: string): string => `https://www.google.com/s2/favicons?domain=${domain}&sz=64`
+
+/** Ikon hanya dipakai di web. */
+export const poolLinks = (pool: string) => [
+  { label: "Meteora", href: poolUrl(pool), icon: "https://app.meteora.ag/icons/v2.svg" },
+  { label: "HawkFi", href: `https://www.hawkfi.ag/meteora/${pool}`, icon: favicon("hawkfi.ag") }
+]
 
 export const tokenLinks = (mint: string) => [
   { label: "Solscan", href: `https://solscan.io/token/${mint}`, icon: favicon("solscan.io") },

@@ -1,19 +1,23 @@
 import type { Address } from "@solana/addresses"
 import { Clock, Context, Effect, Layer, Semaphore } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
+import { CANDLE_MS, joinCandles, type PoolCandles } from "../domain/Chart.ts"
 import type { SourceError } from "../domain/Errors.ts"
 import type { Pool, PoolWindow, Timeframe } from "../domain/Pool.ts"
 import type { ScreenFilter } from "../domain/Report.ts"
 import type { LpRecord } from "../domain/Wallet.ts"
 import { requestJson } from "../http.ts"
 import { toPool, toWindow } from "./toPool.ts"
-import { DiscoveryPage, DlmmPage, PortfolioTotal } from "./Wire.ts"
+import { DiscoveryPage, DlmmPage, OhlcvPage, PortfolioTotal } from "./Wire.ts"
 
 const DISCOVERY = "https://pool-discovery-api.datapi.meteora.ag"
 const DLMM = "https://dlmm.datapi.meteora.ag"
 const MAX_PAGE_SIZE = 1000
 const TOKEN_POOL_LIMIT = 50
 const TIMEOUT_MS = 15_000
+/** Meteora menolak rentang yang lebih panjang dari ini, jadi riwayat diambil per potongan. */
+const CANDLES_PER_PAGE = 96
+const CANDLE_PAGES = 4
 
 export interface PoolPage {
   readonly matched: number
@@ -36,6 +40,7 @@ export class Meteora extends Context.Service<Meteora, {
   ) => Effect.Effect<ReadonlyMap<Address, PoolWindow>, SourceError>
   readonly poolsOf: (mint: Address) => Effect.Effect<PoolPage, SourceError>
   readonly pool: (address: Address) => Effect.Effect<Pool | null, SourceError>
+  readonly candles: (pool: Address, timeframe: Timeframe) => Effect.Effect<PoolCandles, SourceError>
   readonly lpRecord: (wallet: Address) => Effect.Effect<LpRecord, SourceError>
 }>()("binar/meteora/Meteora") {
   static readonly layer = Layer.effect(
@@ -120,6 +125,28 @@ export class Meteora extends Context.Service<Meteora, {
         )
       )
 
+      const candles = Effect.fn("Meteora.candles")(function*(pool: Address, timeframe: Timeframe) {
+        const now = yield* Clock.currentTimeMillis
+        const pageMs = CANDLES_PER_PAGE * CANDLE_MS[timeframe]
+        const pages = yield* Effect.forEach(
+          Array.from({ length: CANDLE_PAGES }, (_, i) => now - i * pageMs),
+          (end) =>
+            get("Meteora OHLCV", `${DLMM}/pools/${pool}/ohlcv`, {
+              timeframe,
+              start_time: String(Math.floor((end - pageMs) / 1000)),
+              end_time: String(Math.floor(end / 1000))
+            }, OhlcvPage),
+          { concurrency: CANDLE_PAGES }
+        )
+        return {
+          candles: joinCandles(pages.map(({ data }) =>
+            data
+              .filter(({ low }) => low > 0)
+              .map(({ close, high, low, open, timestamp, volume }) => ({ openedAt: timestamp * 1000, open, high, low, close, volumeUsd: volume }))
+          ))
+        }
+      })
+
       const lpRecord = Effect.fn("Meteora.lpRecord")((wallet: Address) =>
         get("Meteora Portfolio", `${DLMM}/portfolio/total`, { user: wallet }, PortfolioTotal).pipe(
           Effect.map((total): LpRecord => ({
@@ -131,7 +158,7 @@ export class Meteora extends Context.Service<Meteora, {
         )
       )
 
-      return Meteora.of({ screen, pulses, poolsOf, pool, lpRecord })
+      return Meteora.of({ screen, pulses, poolsOf, pool, candles, lpRecord })
     })
   ).pipe(Layer.provide(FetchHttpClient.layer))
 }

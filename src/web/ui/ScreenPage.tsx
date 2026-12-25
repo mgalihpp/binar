@@ -10,7 +10,7 @@ import { PullToRefresh } from "./PullToRefresh.tsx"
 import { Bone, Icon, Notice, PageHead, PoolIcons, toneOf, VerdictBadge } from "./parts.tsx"
 import { words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
-import { Menu } from "./Menu.tsx"
+import { Choice, Menu } from "./Menu.tsx"
 import { useGlide } from "./motion.ts"
 
 const hourFee = ({ pool }: PoolAssessment): number =>
@@ -34,11 +34,6 @@ const VERDICT_TABS: ReadonlyArray<VerdictTab> = ["semua", "layak", "pantau", "le
 const PAGE_SIZE = 40
 const tabLabel = (tab: VerdictTab): string => (tab === "semua" ? say("Semua", "All") : verdictLabel(tab))
 const tabTone = (tab: VerdictTab): string => (tab === "semua" ? "all" : VERDICTS[tab].tone)
-
-/** Satu baris pilihan di menu: centang menandai yang aktif. */
-const Choice = ({ children, isActive }: { children: ReactNode; isActive: boolean }) => (
-  <>{children}{isActive ? <Icon name="check" /> : <span />}</>
-)
 
 interface PoolRowProps {
   readonly assessment: PoolAssessment
