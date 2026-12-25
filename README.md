@@ -4,7 +4,7 @@
 
 # Binar
 
-**Screener pool Meteora DLMM di Solana: siapa yang ada di dalamnya, seberapa besar risikonya, dan layak atau tidak.**
+**Screener pool Meteora DLMM dan DLMM Pro di Solana: siapa yang ada di dalamnya, seberapa besar risikonya, dan layak atau tidak.**
 
 ![Bun](https://img.shields.io/badge/Bun-14151a?style=flat-square&logo=bun&logoColor=fbf0df)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?style=flat-square&logo=typescript&logoColor=white)
@@ -13,7 +13,7 @@
 ![Solana](https://img.shields.io/badge/Solana-9945ff?style=flat-square&logo=solana&logoColor=white)
 ![Telegram](https://img.shields.io/badge/Telegram_Bot-26a5e4?style=flat-square&logo=telegram&logoColor=white)
 
-<img src="docs/desktop.webp" alt="Daftar pool dan laporan token di desktop" />
+<img src="docs/desktop.webp" alt="Daftar pool DLMM dan DLMM Pro dengan laporan token di desktop" />
 
 <img src="docs/mobile-screening.webp" width="32%" alt="Screening di HP" />
 <img src="docs/mobile-laporan.webp" width="32%" alt="Laporan token di HP" />
@@ -21,18 +21,37 @@
 
 </div>
 
-## Tujuan
+Sebelum membuka LP, kamu perlu tahu pool mana yang menghasilkan dan apa risikonya. Binar menjawabnya dengan data asli dari Meteora dan Solana. Binar hanya membaca data. Private key tidak pernah diminta, dan Binar tidak bisa bertransaksi.
 
-Sebelum membuka LP, kamu perlu tahu pool mana yang menghasilkan dan apa risikonya. Binar mengumpulkan jawabannya di satu tempat, dengan data asli dari Meteora dan Solana. Binar hanya membaca: tidak minta private key dan tidak bisa bertransaksi.
+[Fitur](#fitur) · [DLMM Pro](#dlmm-pro) · [Mulai](#mulai) · [Deploy](#deploy-web-ke-vercel) · [Batasan](#yang-perlu-diketahui)
 
 ## Fitur
 
-- **Screening:** pool diberi skor dari 21 kriteria, lalu dicocokkan dengan akun aslinya di Solana.
-- **Laporan token:** KOL, smart LP, whale, keamanan kontrak, dan likuiditas per bin. Cukup tempel alamat token atau pool.
-- **Chart pool:** candlestick market cap atau harga dengan bar volume, yang bisa di-zoom dan digeser, dari candle 5 menit sampai 24 jam. Candle terbaru diperbarui tiap 5 detik.
-- **Radar:** pool yang volumenya melonjak, ramai dibuka LP, atau baru lahir dan langsung ramai.
-- **Alert Telegram:** kabar otomatis saat radar menemukan sesuatu.
-- **Web, terminal, dan Telegram** dengan data yang sama, dalam bahasa Indonesia dan Inggris.
+| Fitur | Isinya |
+| --- | --- |
+| Screening | Skor tiap pool DLMM dan DLMM Pro dari 21 kriteria. Setiap pool dicocokkan dengan akun aslinya di Solana. |
+| Laporan token | KOL, smart LP, whale, keamanan kontrak, dan likuiditas per bin. Tempel alamat token atau pool untuk membukanya. |
+| Chart pool | Candle market cap atau harga beserta volume, dengan candle 5 menit sampai 24 jam. Candle terbaru diperbarui tiap 5 detik. |
+| Radar | Pool yang volumenya melonjak, ramai dibuka LP, atau baru lahir dan langsung ramai. |
+| Alert Telegram | Pesan otomatis saat ada pool yang masuk radar. |
+
+Web, terminal, dan bot Telegram memakai data yang sama, dalam bahasa Indonesia dan Inggris. Web mengambil data baru tiap menit, juga saat tab-nya di background.
+
+## DLMM Pro
+
+[DLMM Pro](https://docs.meteora.ag/core-products/dlmm-pro/what-is-dlmm-pro) adalah AMM Meteora yang memakai tick, bukan bin. Pool-nya tampil di daftar yang sama dengan pool DLMM biasa.
+
+| | DLMM | DLMM Pro |
+| --- | --- | --- |
+| Tanda di web | Tanpa tag | Tag emas "Pro" |
+| Jarak harga | Bin step | Tick spacing |
+| Skor, risiko, dan chart | Ada | Ada |
+| Radar dan alert | Ada | Ada |
+| Peta likuiditas dan daftar LP | Ada | Belum ada |
+
+- Pilih "Jenis pool" di filter untuk melihat salah satu jenis saja.
+- Sebagian fee di pool Pro masuk ke limit order. Binar mengurangi bagian itu, jadi skor dan hasil LP hanya menghitung fee untuk LP.
+- DLMM Pro masih beta tertutup. Membuka posisi di web Meteora perlu wallet yang masuk whitelist.
 
 ## Mulai
 
@@ -73,6 +92,7 @@ Web ini tidak punya login. Nyalakan Deployment Protection atau batasi request le
 - Label KOL berasal dari Jupiter, jadi KOL yang belum dilabeli tidak muncul. Saldonya dibaca ulang dari Solana.
 - Token dengan lebih dari 50 ribu holder butuh RPC berkunci di `SOLANA_RPC_URL`.
 - Alert hanya jalan selama bot menyala.
+- API data DLMM Pro belum ada di dokumentasi Meteora, jadi bisa berubah tanpa pemberitahuan.
 
 <details>
 <summary>Menambah label wallet sendiri</summary>
