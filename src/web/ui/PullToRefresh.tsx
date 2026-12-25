@@ -38,7 +38,7 @@ export const PullToRefresh = ({ isLoading, onRefresh }: PullToRefreshProps) => {
     const begin = (event: TouchEvent) => {
       const touch = event.touches[0]
       const isVisible = page.getClientRects().length > 0
-      const canPull = event.touches.length === 1 && isVisible && scrollY <= 0 && document.querySelector("dialog[open]") === null
+      const canPull = event.touches.length === 1 && isVisible && scrollY <= 0 && document.querySelector("dialog:modal") === null
       start = canPull && touch !== undefined ? { x: touch.clientX, y: touch.clientY } : null
     }
     const move = (event: TouchEvent) => {
