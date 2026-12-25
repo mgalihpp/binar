@@ -7,11 +7,11 @@ import type { Pool, PoolWindow, Timeframe } from "../domain/Pool.ts"
 import type { ScreenFilter } from "../domain/Report.ts"
 import type { LpRecord } from "../domain/Wallet.ts"
 import { requestJson } from "../http.ts"
+import { DLMM, ohlcvParams, toCandles } from "./ohlcv.ts"
 import { toPool, toWindow } from "./toPool.ts"
 import { DiscoveryPage, DlmmPage, OhlcvPage, PortfolioTotal } from "./Wire.ts"
 
 const DISCOVERY = "https://pool-discovery-api.datapi.meteora.ag"
-const DLMM = "https://dlmm.datapi.meteora.ag"
 const MAX_PAGE_SIZE = 1000
 const TOKEN_POOL_LIMIT = 50
 const TIMEOUT_MS = 15_000
@@ -131,18 +131,10 @@ export class Meteora extends Context.Service<Meteora, {
         const pages = yield* Effect.forEach(
           Array.from({ length: CANDLE_PAGES }, (_, i) => now - i * pageMs),
           (end) =>
-            get("Meteora OHLCV", `${DLMM}/pools/${pool}/ohlcv`, {
-              timeframe,
-              start_time: String(Math.floor((end - pageMs) / 1000)),
-              end_time: String(Math.floor(end / 1000))
-            }, OhlcvPage),
+            get("Meteora OHLCV", `${DLMM}/pools/${pool}/ohlcv`, ohlcvParams(timeframe, end, CANDLES_PER_PAGE), OhlcvPage),
           { concurrency: CANDLE_PAGES }
         )
-        return joinCandles(pages.map(({ data }) =>
-          data
-            .filter(({ low }) => low > 0)
-            .map(({ close, high, low, open, timestamp, volume }) => ({ openedAt: timestamp * 1000, open, high, low, close, volumeUsd: volume }))
-        ))
+        return joinCandles(pages.map(({ data }) => toCandles(data)))
       })
 
       const lpRecord = Effect.fn("Meteora.lpRecord")((wallet: Address) =>

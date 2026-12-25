@@ -1,10 +1,10 @@
 import { CandlestickSeries, ColorType, createChart, HistogramSeries, type IChartApi, type ISeriesApi, TickMarkType, type Time, type UTCTimestamp } from "lightweight-charts"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
-import { type Candle, orientCandle, type PoolCandles, scaleCandle } from "../../domain/Chart.ts"
+import { type Candle, joinCandles, orientCandle, type PoolCandles, scaleCandle } from "../../domain/Chart.ts"
 import { isCommonQuote, type Pool, SOL_MINT, type Timeframe, TIMEFRAMES } from "../../domain/Pool.ts"
 import { price, signedPercent, timeframeLabel, usd } from "../../report/format.ts"
 import { currentLanguage, say, tell } from "../../report/language.ts"
-import { useHold, useRemote, useSavedChoice } from "./data.ts"
+import { useHold, useLiveCandles, useRemote, useSavedChoice } from "./data.ts"
 import { Choice, Menu } from "./Menu.tsx"
 import { Bone, Icon, toneOf } from "./parts.tsx"
 
@@ -48,7 +48,7 @@ const toMeasure = ({ candles, solUsd }: PoolCandles, pool: Pool, measure: Measur
   if (measure === "price") return prices
   const supply = pool.base.marketCap / pool.base.priceUsd
   if (pool.quote.address !== SOL_MINT) return prices.map((candle) => scaleCandle(candle, supply * pool.quote.priceUsd))
-  return solUsd === null ? null : prices.map((candle, i) => scaleCandle(candle, supply * (solUsd[i] ?? pool.quote.priceUsd)))
+  return solUsd === null ? null : prices.map((candle, i) => scaleCandle(candle, supply * (solUsd[i] ?? solUsd.at(-1) ?? pool.quote.priceUsd)))
 }
 
 interface Handles {
@@ -151,11 +151,11 @@ const ChartBones = () => (
   </>
 )
 
-const Frame = ({ children, onZoom }: { children: ReactNode; onZoom: ((factor: number) => void) | null }) => (
+const Frame = ({ children, isLive, onZoom }: { children: ReactNode; isLive: boolean; onZoom: ((factor: number) => void) | null }) => (
   <section className="card">
     <figure className="chart">
       <div className="chart-head">
-        <h2>Chart</h2>
+        <h2>Chart{isLive ? <span className="live-mark"><i />Live</span> : null}</h2>
         <button type="button" className="round" aria-label={say("Perkecil chart", "Zoom out")} disabled={onZoom === null} onClick={() => onZoom?.(ZOOM_STEP)}><Icon name="minus" /></button>
         <button type="button" className="round" aria-label={say("Perbesar chart", "Zoom in")} disabled={onZoom === null} onClick={() => onZoom?.(1 / ZOOM_STEP)}><Icon name="plus" /></button>
       </div>
@@ -165,7 +165,7 @@ const Frame = ({ children, onZoom }: { children: ReactNode; onZoom: ((factor: nu
 )
 
 export const PoolChartSkeleton = () => (
-  <Frame onZoom={null}>
+  <Frame isLive={false} onZoom={null}>
     <div className="chart-bar" aria-hidden="true"><span className="menu-trigger"><Bone>Market cap</Bone></span><span className="menu-trigger"><Bone>{timeframeLabel("30m")}</Bone></span></div>
     <ChartBones />
   </Frame>
@@ -178,7 +178,11 @@ export const PoolChart = ({ now, pool }: { pool: Pool; now: number }) => {
   const measures = measuresOf(pool)
   const [preferred, setMeasure] = useSavedChoice<Measure>("chartMeasure", MEASURE_KEYS, "marketCap")
   const measure = measures.includes(preferred) ? preferred : "price"
-  const candles = useMemo(() => (data === null ? null : toMeasure(data, pool, measure)), [data, pool, measure])
+  const live = useLiveCandles(pool.address, timeframe)
+  const candles = useMemo(
+    () => (data === null ? null : toMeasure({ ...data, candles: joinCandles([data.candles, live.candles]) }, pool, measure)),
+    [data, live.candles, pool, measure]
+  )
   const [pickedAt, setPickedAt] = useState<number | null>(null)
   const [chart, setChart] = useState<IChartApi | null>(null)
   const shown = candles?.find(({ openedAt }) => openedAt === pickedAt) ?? candles?.at(-1)
@@ -192,7 +196,7 @@ export const PoolChart = ({ now, pool }: { pool: Pool; now: number }) => {
   }
 
   return (
-    <Frame onZoom={chart === null ? null : zoom}>
+    <Frame isLive={live.isLive && candles !== null} onZoom={chart === null ? null : zoom}>
       <div {...hold.handlers}>
         <div className="chart-bar">
           <Menu

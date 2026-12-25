@@ -188,6 +188,9 @@ div.hit, li.pool-row { pointer-events: none; }
 .chart figcaption > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chart figcaption b { color: var(--text); font-weight: 600; }
 .chart-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; } .chart-head h2 { flex: 1; margin: 0; }
+.live-mark { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.live-mark i { width: 7px; height: 7px; border-radius: 50%; background: var(--good); animation: live-pulse 2s ease-in-out infinite; }
+@keyframes live-pulse { 50% { opacity: .35; } }
 .chart-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
 .chart-head .round { border-radius: 14px; } .chart-head .round:disabled .icon { animation: none; opacity: .4; }
 .chart-bar .menu-trigger { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 12px 0 14px; border-radius: 14px; background: var(--surface-2); font-size: 15px; font-weight: 600; }
