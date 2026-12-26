@@ -39,7 +39,7 @@ const TokenRoute = ({ address, onBack, ...props }: { address: string } & Omit<Co
 
 const App = () => {
   useLanguage()
-  const [route, go] = useRoute()
+  const { go, route, showTab } = useRoute()
   const listHold = useHold()
   const [listPage, setListPage] = useState<"screen" | "radar">(route.page === "radar" ? "radar" : "screen")
   const [isSearching, setIsSearching] = useState(false)
@@ -70,8 +70,10 @@ const App = () => {
 
   // Di layar sempit daftar dan laporan bergantian memakai scroll halaman yang sama.
   useLayoutEffect(() => {
-    if (shownRoute.current === route) return
+    const shown = shownRoute.current
     shownRoute.current = route
+    const isSameReport = shown.page === "token" && route.page === "token" && shown.address === route.address
+    if (shown === route || isSameReport) return
     if (!matchMedia(WIDE).matches) scrollTo(0, route.page === "token" ? 0 : listScroll.current)
   }, [route])
 
@@ -88,7 +90,7 @@ const App = () => {
   const inspect = (address: string) => {
     if (route.page !== "token") listScroll.current = scrollY
     setListPage(list)
-    go({ page: "token", address })
+    go({ page: "token", address, tab: "overview" })
   }
   const select = ({ pool }: PoolAssessment) => inspect(pool.address)
   // Hanya pool yang diklik dari daftar yang boleh tampil duluan; alamat token menunggu laporannya selesai.
@@ -120,7 +122,7 @@ const App = () => {
           : <ScreenPage remote={screen} selected={route.page === "token" ? route.address : null} onSelect={select} />}
       </main>
       {route.page === "token"
-        ? <TokenRoute key={route.address} address={route.address} known={known} onBack={() => open(listPage)} />
+        ? <TokenRoute key={route.address} address={route.address} tab={route.tab} onTab={showTab} alert={route.alert} known={known} onBack={() => open(listPage)} />
         : null}
       <div className="dock">
         <nav className="tabbar" aria-label={say("Halaman", "Pages")}>{tabs}</nav>

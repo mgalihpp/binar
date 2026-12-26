@@ -7,7 +7,7 @@ import { say } from "../../report/language.ts"
 import { sideLabel, traderName } from "../../report/trades.ts"
 import { playSound } from "./alertSound.ts"
 import { addHistory, alertState, syncRules, useAlerts } from "./alertStore.ts"
-import { LIVE_MS, visitToken } from "./data.ts"
+import { LIVE_MS, visitAlert } from "./data.ts"
 import icon from "./icon.svg"
 import { Elapsed, Icon, TokenIcon } from "./parts.tsx"
 import { KindBadges, sideTone } from "./trader.tsx"
@@ -24,7 +24,12 @@ const notify = (alerts: ReadonlyArray<TradeAlert>): void => {
   if (!("Notification" in window) || Notification.permission !== "granted") return
   const others = alerts.length === 1 ? "" : say(`, dan ${alerts.length - 1} trade lain`, `, and ${alerts.length - 1} more`)
   try {
-    new Notification(titleOf(first), { body: `${traderName(first.trade.trader)}${others}`, icon })
+    const notification = new Notification(titleOf(first), { body: `${traderName(first.trade.trader)}${others}`, icon })
+    notification.onclick = () => {
+      window.focus()
+      notification.close()
+      visitAlert(first)
+    }
   } catch {
     // Chrome di Android hanya menerima notifikasi dari service worker; alert di halaman tetap muncul.
   }
@@ -55,10 +60,10 @@ const Toast = ({ onClose, seconds, shown: { alert, shownAt } }: { shown: Shown; 
     const timer = setTimeout(() => close.current(), shownAt + seconds * 1000 - Date.now())
     return () => clearTimeout(timer)
   }, [seconds, shownAt])
-  const { icon, mint, symbol, trade } = alert
+  const { icon, symbol, trade } = alert
   return (
     <li className="toast">
-      <button type="button" className="toast-main" onClick={() => { onClose(); visitToken(mint) }}>
+      <button type="button" className="toast-main" onClick={() => { onClose(); visitAlert(alert) }}>
         <span className="toast-icon">
           <TokenIcon token={{ icon, symbol }} />
           <span className={sideTone(trade.side)}><Icon name={trade.side === "buy" ? "ascending" : "descending"} /></span>

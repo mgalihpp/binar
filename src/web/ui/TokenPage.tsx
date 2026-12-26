@@ -24,13 +24,15 @@ import {
 } from "../../report/summary.ts"
 import { LiquidityChart, LiquiditySkeleton, Sparkline } from "./charts.tsx"
 import { PoolChart, PoolChartSkeleton } from "./PoolChart.tsx"
-import type { Remote } from "./data.ts"
+import type { Remote, TokenTab } from "./data.ts"
 import { PullToRefresh } from "./PullToRefresh.tsx"
 import { Bone, Card, CopyAddress, Facts, Icon, Live, Notice, TokenBadges, TokenIcon, toneOf } from "./parts.tsx"
 import { words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
 import { PoolPicker } from "./PoolPicker.tsx"
 import { TradesTab } from "./TradesTab.tsx"
+import type { Trader } from "../../domain/Trade.ts"
+import type { TradeAlert } from "../../domain/TradeAlert.ts"
 
 const WhenOk = <A,>({ children, section }: { section: Section<A>; children: (data: A) => ReactNode }) =>
   section.status === "ok" ? <>{children(section.data)}</> : <p className="unavailable">{say("Data tidak tersedia.", "Data unavailable.")} {tell(section.reason)}</p>
@@ -367,8 +369,7 @@ const VerdictSkeleton = () => (
   <div className="verdict-banner muted" aria-hidden="true"><b><Bone>{say("Pantau dulu", "Watch first")}</Bone></b><p><Bone>{say("Harga turun 45% dari puncak 24 jam.", "Price is down 45% from its 24h high.")}</Bone></p></div>
 )
 
-const TABS = { overview: words("Ringkasan", "Overview"), trades: words("Trade", "Trades"), holders: words("Holder", "Holders"), lps: words("LP", "LPs") } as const
-type Tab = keyof typeof TABS
+const TABS = { overview: words("Ringkasan", "Overview"), trades: words("Trade", "Trades"), holders: words("Holder", "Holders"), lps: words("LP", "LPs") } as const satisfies Record<TokenTab, unknown>
 
 interface TokenPageProps {
   readonly remote: Remote<TokenReport>
@@ -377,18 +378,32 @@ interface TokenPageProps {
   readonly onChoose: (pool: string) => void
   /** Hasil screening token dari pool yang diklik. Tampil selagi holder dan LP dibaca. */
   readonly known: ReadonlyArray<PoolAssessment>
+  readonly tab: TokenTab
+  readonly onTab: (tab: TokenTab) => void
+  /** Alert yang membuka laporan ini. */
+  readonly alert: TradeAlert | undefined
   readonly onBack: () => void
 }
 
-export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPageProps) => {
+/** Alert sudah cukup untuk menampilkan trade dan wallet-nya selagi laporan token dibaca. */
+const tokenOf = ({ icon, mint, symbol, trade }: TradeAlert) =>
+  ({ mint, symbol, icon, priceUsd: trade.amount > 0 ? trade.valueUsd / trade.amount : 0 })
+
+export const TokenPage = ({ alert, chosen, known, onBack, onChoose, onTab, remote, tab }: TokenPageProps) => {
   const { error, isLoading, reload } = remote
   // Saat pindah pool, data token yang sama tetap tampil; hanya bagian milik pool yang dimuat ulang.
   const latest = useRef(remote.data)
   if (remote.data !== null) latest.current = remote.data
   const report = remote.data ?? latest.current
-  const [tab, setTab] = useState<Tab>("overview")
+  const [wallet, setWallet] = useState<Trader | null>(null)
   const tabList = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+
+  // Alert berikutnya untuk token yang sama datang ke laporan yang sudah terbuka.
+  useLayoutEffect(() => {
+    // Alert contoh tidak punya wallet sungguhan.
+    if (alert !== undefined && alert.trade.trader.address !== "") setWallet(alert.trade.trader)
+  }, [alert])
 
   // Isi tab baru mulai dari atas. Deretan tab tetap di tempatnya, jadi kepala laporan tidak melompat masuk.
   useLayoutEffect(() => {
@@ -410,6 +425,9 @@ export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPage
   const lps = ofPool("lps")
   const token = report === null ? known[0]?.pool.base ?? null : report.token
   const mint = report?.mint ?? token?.address ?? null
+  const traded = mint !== null && token !== null
+    ? { mint, symbol: token.symbol, icon: token.icon, priceUsd: token.priceUsd }
+    : alert !== undefined ? tokenOf(alert) : mint !== null ? { mint, symbol: "Token", icon: "", priceUsd: 0 } : null
   const now = report?.generatedAt ?? Date.now()
 
   if (report === null && error !== null) {
@@ -438,12 +456,12 @@ export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPage
       {report === null ? <InsidersSkeleton /> : <Insiders report={report} lps={lps} />}
 
       <div ref={tabList} className="tabs" role="tablist">
-        {(Object.keys(TABS) as ReadonlyArray<Tab>).map((key) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{tell(TABS[key])}</button>
+        {(Object.keys(TABS) as ReadonlyArray<TokenTab>).map((key) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => onTab(key)}>{tell(TABS[key])}</button>
         ))}
       </div>
       <div ref={panel} role="tabpanel" className="cards">
-        {tab === "trades" && mint !== null ? <TradesTab key={mint} token={{ mint, symbol: token?.symbol ?? "Token", icon: token?.icon ?? "", priceUsd: token?.priceUsd ?? 0 }} /> : null}
+        {tab === "trades" && traded !== null ? <TradesTab key={traded.mint} token={traded} opened={wallet} onOpen={setWallet} /> : null}
         {tab === "holders" ? report === null ? <WalletsSkeleton title={say("KOL dan top trader", "KOLs and top traders")} /> : <HolderTab report={report} /> : null}
         {tab === "lps" ? lps === "loading" ? <WalletsSkeleton title={`${say("LP di", "LPs in")} ${assessment?.pool.name ?? "pool"}`} /> : <LpTab name={assessment?.pool.name ?? "pool"} section={lps} /> : null}
         {tab === "overview" ? (

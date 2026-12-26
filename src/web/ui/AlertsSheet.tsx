@@ -1,13 +1,13 @@
 import { type ChangeEvent, type CSSProperties, type ReactNode, useRef, useState } from "react"
 import { type Trade, WATCHED_KINDS } from "../../domain/Trade.ts"
-import { type AlertRule, defaultRule, MAX_RULES, SIDES } from "../../domain/TradeAlert.ts"
+import { type AlertRule, defaultRule, MAX_RULES, SIDES, type TradeAlert } from "../../domain/TradeAlert.ts"
 import type { Words } from "../../domain/Words.ts"
 import { usd } from "../../report/format.ts"
 import { say, tell } from "../../report/language.ts"
 import { KIND_LABELS, sideLabel, traderName } from "../../report/trades.ts"
 import { loadCustomSound, MAX_SOUND_BYTES, playSound, saveCustomSound, type SoundKey, TONE_KEYS, toneName } from "./alertSound.ts"
 import { clearHistory, deleteRule, DURATIONS, type Position, POSITIONS, saveRule, setLook, useAlerts } from "./alertStore.ts"
-import { visitToken } from "./data.ts"
+import { visitAlert, visitToken } from "./data.ts"
 import { Elapsed, Icon, TokenIcon } from "./parts.tsx"
 import { Select } from "./Menu.tsx"
 import { Sheet } from "./Sheet.tsx"
@@ -30,7 +30,14 @@ const describeRule = ({ kinds, minUsd, sides }: AlertRule): string => {
   return `${side}, ${kind}, ≥ ${usd(minUsd)}`
 }
 
-const RuleForm = ({ initial, onDone }: { initial: AlertRule; onDone: () => void }) => {
+interface RuleFormProps {
+  readonly initial: AlertRule
+  readonly onDone: () => void
+  /** Tidak ada bila aturannya dibuka dari laporan token itu sendiri. */
+  readonly onVisit?: () => void
+}
+
+const RuleForm = ({ initial, onDone, onVisit }: RuleFormProps) => {
   const isSaved = useAlerts().rules.some(({ mint }) => mint === initial.mint)
   const [rule, setRule] = useState(initial)
   const [minimum, setMinimum] = useState(String(initial.minUsd))
@@ -53,6 +60,7 @@ const RuleForm = ({ initial, onDone }: { initial: AlertRule; onDone: () => void 
       }}
     >
       <div className="sheet-body">
+        {onVisit === undefined ? null : <button type="button" className="look-link token-link" onClick={onVisit}><TokenIcon token={rule} /><span className="stack"><b>{rule.symbol}</b><small>{say("Buka halaman pool", "Open pool page")}</small></span><Icon name="down" /></button>}
         <Switch isOn={rule.isOn} onChange={(isOn) => setRule({ ...rule, isOn })}><b>{say("Alert aktif", "Alert on")}</b></Switch>
         <h3>{say("Kabari saat ada yang", "Notify me when someone")}</h3>
         {SIDES.map((side) => <Switch key={side} isOn={rule.sides.includes(side)} onChange={(isIn) => setRule({ ...rule, sides: toggled(rule.sides, side, isIn) })}>{side === "buy" ? say("Beli", "Buys") : say("Jual", "Sells")}</Switch>)}
@@ -186,7 +194,7 @@ const LookForm = () => {
   )
 }
 
-const RuleList = ({ onEdit, onLook, onVisit }: { onEdit: (rule: AlertRule) => void; onLook: () => void; onVisit: (mint: string) => void }) => {
+const RuleList = ({ onEdit, onLook, onVisit }: { onEdit: (rule: AlertRule) => void; onLook: () => void; onVisit: (alert: TradeAlert) => void }) => {
   const { history, isShared, rules } = useAlerts()
   const [error, setError] = useState<Words | null>(null)
   return (
@@ -219,15 +227,18 @@ const RuleList = ({ onEdit, onLook, onVisit }: { onEdit: (rule: AlertRule) => vo
         ? <p className="muted">{say("Alert yang muncul akan tercatat di sini.", "Alerts you receive are listed here.")}</p>
         : (
           <ul className="history">
-            {history.map(({ icon, mint, symbol, trade }) => (
-              <li key={trade.id}>
-                <button type="button" onClick={() => onVisit(mint)}>
-                  <TokenIcon token={{ icon, symbol }} />
-                  <span className="stack"><b><span className={sideTone(trade.side)}>{sideLabel(trade.side)} {usd(trade.valueUsd)}</span> {symbol}</b><small>{traderName(trade.trader)}</small></span>
-                  <small><Elapsed since={trade.tradedAt} /></small>
-                </button>
-              </li>
-            ))}
+            {history.map((alert) => {
+              const { symbol, trade } = alert
+              return (
+                <li key={trade.id}>
+                  <button type="button" onClick={() => onVisit(alert)}>
+                    <TokenIcon token={alert} />
+                    <span className="stack"><b><span className={sideTone(trade.side)}>{sideLabel(trade.side)} {usd(trade.valueUsd)}</span> {symbol}</b><small>{traderName(trade.trader)}</small></span>
+                    <small><Elapsed since={trade.tradedAt} /></small>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         )}
     </div>
@@ -243,10 +254,14 @@ const AlertsSheet = ({ initial, onClose }: { initial: View; onClose: () => void 
   return (
     <Sheet title={titleOf(view)} className="alerts-sheet" onClose={onClose} {...(view.page === "list" ? {} : { onBack: back })}>
       {(close) => view.page === "rule"
-        ? <RuleForm initial={view.rule} onDone={initial.page === "rule" ? close : back} />
+        ? <RuleForm
+            initial={view.rule}
+            onDone={initial.page === "rule" ? close : back}
+            {...(initial.page === "rule" ? {} : { onVisit: () => { close(); visitToken(view.rule.mint) } })}
+          />
         : view.page === "look"
         ? <LookForm />
-        : <RuleList onEdit={(rule) => setView({ page: "rule", rule })} onLook={() => setView({ page: "look" })} onVisit={(mint) => { close(); visitToken(mint) }} />}
+        : <RuleList onEdit={(rule) => setView({ page: "rule", rule })} onLook={() => setView({ page: "look" })} onVisit={(alert) => { close(); visitAlert(alert) }} />}
     </Sheet>
   )
 }
