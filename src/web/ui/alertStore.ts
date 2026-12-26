@@ -83,12 +83,12 @@ export const useAlerts = (): AlertState =>
     return () => void listeners.delete(listener)
   }, alertState)
 
-/** Server sendiri menjadi acuan. Di Vercel alamat ini tidak ada, jadi aturan di browser yang dipakai. */
+/** Server sendiri menjadi acuan. Vercel menjawab 204 karena tidak menyimpan aturan, jadi aturan di browser yang dipakai. */
 export const syncRules = async (): Promise<void> => {
   try {
     const response = await fetch("/api/alerts")
-    if (response.ok) update({ rules: parseRules(await response.json()), isShared: true })
-    else if (response.status === 404) update({ isShared: false })
+    if (response.status === 204) update({ isShared: false })
+    else if (response.ok) update({ rules: parseRules(await response.json()), isShared: true })
   } catch {
     // Server sedang tidak terjangkau: aturan terakhir di browser tetap dipakai.
   }
