@@ -2,8 +2,7 @@ import type { PoolAssessment, Verdict } from "../../domain/Assessment.ts"
 import type { RadarHit } from "../../domain/Radar.ts"
 import { words, type Words } from "../../domain/Words.ts"
 
-export const DIRECTIONS = ["asc", "desc"] as const
-export type Direction = (typeof DIRECTIONS)[number]
+export type Direction = "asc" | "desc"
 
 interface Sort {
   readonly label: Words
@@ -42,7 +41,30 @@ export const SORTS = {
 export type SortKey = keyof typeof SORTS
 export const SORT_KEYS = Object.keys(SORTS) as ReadonlyArray<SortKey>
 
-export const flip = (direction: Direction): Direction => (direction === "asc" ? "desc" : "asc")
+/** Kriteria yang dipilih beserta arahnya. Kosong berarti urutan bawaan dari server. */
+export type Sorting<K extends string> = Readonly<Partial<Record<K, Direction>>>
+
+export const toggleSort = <K extends string>(sorting: Sorting<K>, key: K, first: Direction): Sorting<K> => {
+  if (sorting[key] === undefined) return { ...sorting, [key]: first }
+  const { [key]: _, ...rest } = sorting
+  return rest as Sorting<K>
+}
+
+export const flipSort = <K extends string>(sorting: Sorting<K>, key: K): Sorting<K> => ({ ...sorting, [key]: sorting[key] === "asc" ? "desc" : "asc" })
+
+/** Untuk judul kolom yang tombolnya hanya satu: tambah, balik arah, lalu lepas. */
+export const cycleSort = <K extends string>(sorting: Sorting<K>, key: K, first: Direction): Sorting<K> =>
+  sorting[key] === first ? flipSort(sorting, key) : toggleSort(sorting, key, first)
+
+/** Pilihan tersimpan bisa berasal dari versi lama, jadi yang tidak dikenal dibuang. */
+export const parseSorting = <K extends string>(saved: string | null, keys: ReadonlyArray<K>): Sorting<K> => {
+  try {
+    const entries = Object.entries(JSON.parse(saved ?? "{}") ?? {})
+    return Object.fromEntries(entries.filter(([key, direction]) => keys.includes(key as K) && (direction === "asc" || direction === "desc"))) as Sorting<K>
+  } catch {
+    return {} as Sorting<K>
+  }
+}
 
 const compareValues = (x: number | string | null, y: number | string | null, direction: Direction): number => {
   if (x === null || y === null) return Number(x === null) - Number(y === null)
@@ -57,8 +79,6 @@ interface RadarSort {
 }
 
 export const RADAR_SORTS = {
-  // Urutan asal dari `compareHits`, jadi nilainya tidak dibaca.
-  signal: { label: words("Sinyal", "Signals"), first: "desc", read: () => 0 },
   volume: { label: words("Volume", "Volume"), first: "desc", read: ({ pulse }) => pulse.volume },
   fee: { label: words("Fee", "Fees"), first: "desc", read: ({ pulse }) => pulse.fee },
   feeTvl: { label: words("Fee/TVL", "Fee/TVL"), first: "desc", read: ({ pulse }) => pulse.feeTvlPct },
@@ -74,14 +94,27 @@ export const RADAR_SORTS = {
 export type RadarSortKey = keyof typeof RADAR_SORTS
 export const RADAR_SORT_KEYS = Object.keys(RADAR_SORTS) as ReadonlyArray<RadarSortKey>
 
-export const sortHits = (hits: ReadonlyArray<RadarHit>, key: RadarSortKey, direction: Direction): ReadonlyArray<RadarHit> => {
-  if (key === "signal") return direction === "desc" ? hits : hits.toReversed()
-  const { read }: RadarSort = RADAR_SORTS[key]
-  return hits.toSorted((a, b) => compareValues(read(a), read(b), direction))
+type Reader<A> = { readonly read: (item: A) => number | string | null }
+
+/**
+ * Tiap kriteria memberi peringkat, lalu peringkatnya dijumlahkan, supaya persen dan dolar punya bobot yang sama
+ * dan yang bagus di semua kriteria naik ke atas. Peringkat yang sama tetap memakai urutan asal.
+ */
+const sortByRank = <A, K extends string>(items: ReadonlyArray<A>, sorts: Readonly<Record<K, Reader<A>>>, sorting: Sorting<K>): ReadonlyArray<A> => {
+  const totals = new Map(items.map((item) => [item, 0]))
+  for (const key of Object.keys(sorting) as Array<K>) {
+    const { read } = sorts[key]
+    const ranks = new Map<number | string | null, number>()
+    items.map(read).toSorted((x, y) => compareValues(x, y, sorting[key] ?? "desc")).forEach((value, i) => {
+      if (!ranks.has(value)) ranks.set(value, i)
+    })
+    for (const item of items) totals.set(item, (totals.get(item) ?? 0) + (ranks.get(read(item)) ?? 0))
+  }
+  return items.toSorted((a, b) => (totals.get(a) ?? 0) - (totals.get(b) ?? 0))
 }
 
-/** Nilai yang sama tetap memakai urutan asal, yaitu verdict lalu skor. */
-export const sortPools = (pools: ReadonlyArray<PoolAssessment>, key: SortKey, direction: Direction): ReadonlyArray<PoolAssessment> => {
-  const { read }: Sort = SORTS[key]
-  return pools.toSorted((a, b) => compareValues(read(a), read(b), direction))
-}
+export const sortHits = (hits: ReadonlyArray<RadarHit>, sorting: Sorting<RadarSortKey>): ReadonlyArray<RadarHit> =>
+  sortByRank(hits, RADAR_SORTS, sorting)
+
+export const sortPools = (pools: ReadonlyArray<PoolAssessment>, sorting: Sorting<SortKey>): ReadonlyArray<PoolAssessment> =>
+  sortByRank(pools, SORTS, sorting)

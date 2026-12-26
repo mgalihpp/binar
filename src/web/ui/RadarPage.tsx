@@ -3,11 +3,11 @@ import type { PoolAssessment } from "../../domain/Assessment.ts"
 import { groupHits, TOKEN_GROUPS, type RadarHit, type RadarResult, type SignalKind, type TokenGroup } from "../../domain/Radar.ts"
 import { compact, percent, usd } from "../../report/format.ts"
 import { netResult, resultLabel } from "../../report/summary.ts"
-import { type Remote, useSavedChoice } from "./data.ts"
+import { type Remote, useSavedChoice, useSavedSorting } from "./data.ts"
 import { FilterSheet } from "./filters.tsx"
 import { applyRadarFilters, countFilters, loadFilters, saveFilters } from "./poolFilters.ts"
 import { ListControls, VERDICT_TABS, type VerdictTab } from "./ListControls.tsx"
-import { DIRECTIONS, flip, RADAR_SORT_KEYS, RADAR_SORTS, type RadarSortKey, sortHits } from "./poolSort.ts"
+import { RADAR_SORT_KEYS, RADAR_SORTS, sortHits } from "./poolSort.ts"
 import { PullToRefresh } from "./PullToRefresh.tsx"
 import { AgeBadge, Bone, FeeBadge, Notice, PageHead, PoolIcons, PoolName, StepBadge, toneOf, VerdictBadge } from "./parts.tsx"
 import { type Words, words } from "../../domain/Words.ts"
@@ -81,23 +81,18 @@ const HitSkeleton = () => (
 export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; onSelect: (assessment: PoolAssessment) => void }) => {
   const { data, error, isLoading, reload } = remote
   const [verdict, setVerdict] = useSavedChoice("radarVerdict", VERDICT_TABS, "semua")
-  const [sort, setSort] = useSavedChoice("radarSort", RADAR_SORT_KEYS, "signal")
-  const [direction, setDirection] = useSavedChoice("radarDirection", DIRECTIONS, RADAR_SORTS[sort].first)
+  const { flip, reset, sorting, toggle } = useSavedSorting("radarSorting", RADAR_SORTS)
   const [filters, setFilters] = useState(() => loadFilters("binar.radarFilters"))
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const isFirstLoad = data === null && error === null
 
   const matching = useMemo(
-    () => (data === null ? [] : applyRadarFilters(sortHits(data.hits, sort, direction), filters, data.generatedAt)),
-    [data, direction, filters, sort]
+    () => (data === null ? [] : applyRadarFilters(sortHits(data.hits, sorting), filters, data.generatedAt)),
+    [data, filters, sorting]
   )
   const isShown = (tab: VerdictTab) => ({ assessment }: RadarHit) => tab === "semua" || assessment.verdict === tab
   const filterCount = countFilters(filters)
   const isNarrowed = filterCount > 0 || verdict !== "semua"
-  const chooseSort = (key: RadarSortKey) => {
-    setSort(key)
-    setDirection(key === sort ? flip(direction) : RADAR_SORTS[key].first)
-  }
   const change = (next: typeof filters) => {
     setFilters(next)
     saveFilters("binar.radarFilters", next)
@@ -112,9 +107,11 @@ export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; o
         onVerdict={setVerdict}
         sorts={RADAR_SORTS}
         sortKeys={RADAR_SORT_KEYS}
-        sort={sort}
-        direction={direction}
-        onSort={chooseSort}
+        sorting={sorting}
+        defaultSort={words("Sinyal", "Signals")}
+        onSort={toggle}
+        onFlipSort={flip}
+        onResetSort={reset}
         filterCount={filterCount}
         onFilter={() => setIsFilterOpen(true)}
       />
