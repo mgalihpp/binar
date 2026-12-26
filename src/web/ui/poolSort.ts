@@ -44,10 +44,16 @@ export const SORT_KEYS = Object.keys(SORTS) as ReadonlyArray<SortKey>
 
 export const flip = (direction: Direction): Direction => (direction === "asc" ? "desc" : "asc")
 
+const compareValues = (x: number | string | null, y: number | string | null, direction: Direction): number => {
+  if (x === null || y === null) return Number(x === null) - Number(y === null)
+  const order = typeof x === "string" || typeof y === "string" ? String(x).localeCompare(String(y)) : x - y
+  return direction === "asc" ? order : -order
+}
+
 interface RadarSort {
   readonly label: Words
   readonly first: Direction
-  readonly read: (hit: RadarHit) => number
+  readonly read: (hit: RadarHit) => number | null
 }
 
 export const RADAR_SORTS = {
@@ -56,6 +62,7 @@ export const RADAR_SORTS = {
   volume: { label: words("Volume", "Volume"), first: "desc", read: ({ pulse }) => pulse.volume },
   fee: { label: words("Fee", "Fees"), first: "desc", read: ({ pulse }) => pulse.fee },
   feeTvl: { label: words("Fee/TVL", "Fee/TVL"), first: "desc", read: ({ pulse }) => pulse.feeTvlPct },
+  lpReturn: { label: SORTS.net.label, first: "desc", read: ({ assessment }) => SORTS.net.read(assessment) },
   positions: { label: words("LP baru", "New LPs"), first: "desc", read: ({ pulse }) => pulse.positionsCreated },
   traders: { label: words("Trader", "Traders"), first: "desc", read: ({ pulse }) => pulse.uniqueTraders },
   net: { label: words("Setoran", "Net in"), first: "desc", read: ({ pulse }) => pulse.netDeposits },
@@ -69,18 +76,12 @@ export const RADAR_SORT_KEYS = Object.keys(RADAR_SORTS) as ReadonlyArray<RadarSo
 
 export const sortHits = (hits: ReadonlyArray<RadarHit>, key: RadarSortKey, direction: Direction): ReadonlyArray<RadarHit> => {
   if (key === "signal") return direction === "desc" ? hits : hits.toReversed()
-  const sign = direction === "asc" ? 1 : -1
   const { read }: RadarSort = RADAR_SORTS[key]
-  return hits.toSorted((a, b) => sign * (read(a) - read(b)))
+  return hits.toSorted((a, b) => compareValues(read(a), read(b), direction))
 }
 
 /** Nilai yang sama tetap memakai urutan asal, yaitu verdict lalu skor. */
 export const sortPools = (pools: ReadonlyArray<PoolAssessment>, key: SortKey, direction: Direction): ReadonlyArray<PoolAssessment> => {
-  const sign = direction === "asc" ? 1 : -1
   const { read }: Sort = SORTS[key]
-  return pools.toSorted((a, b) => {
-    const [x, y] = [read(a), read(b)]
-    if (x === null || y === null) return Number(x === null) - Number(y === null)
-    return sign * (typeof x === "string" || typeof y === "string" ? String(x).localeCompare(String(y)) : x - y)
-  })
+  return pools.toSorted((a, b) => compareValues(read(a), read(b), direction))
 }

@@ -47,3 +47,18 @@ test("filter radar menggabungkan rentang 30 menit dengan filter pool", () => {
   expect(filtered({ tvl: { min: "101", max: "" } })).toBe("")
   expect(hitNames(applyRadarFilters(hits, { ...NO_FILTERS, isBestPerToken: true }, capturedAt))).toBe("B")
 })
+
+test("hasil LP di radar bisa diurutkan dan difilter, dan pool tanpa estimasi tidak ikut lolos", () => {
+  const withReturn = (name: string, netPct: number | null): RadarHit => {
+    const source = hit(name, 1, 1)
+    if (base.estimate === null) throw new Error("fixture tanpa estimasi")
+    return { ...source, assessment: { ...source.assessment, estimate: netPct === null ? null : { ...base.estimate, netPct } } }
+  }
+  const returns = [withReturn("N", null), withReturn("L", -4), withReturn("H", 8), withReturn("Z", 0)]
+  const filtered = (min: string, max: string) => hitNames(applyRadarFilters(returns, { ...NO_FILTERS, ranges: { lpReturn: { min, max } } }, capturedAt))
+  expect(hitNames(sortHits(returns, "lpReturn", "desc"))).toBe("HZLN")
+  expect(hitNames(sortHits(returns, "lpReturn", "asc"))).toBe("LZHN")
+  expect(filtered("0", "")).toBe("HZ")
+  expect(filtered("", "0")).toBe("LZ")
+  expect(filtered("", "")).toBe("NLHZ")
+})
