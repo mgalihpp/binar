@@ -178,7 +178,7 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
       {visible.length === 0 && !isFirstLoad ? null : (
         <div className="pool-table">
           <div className="pool-head" role="group" aria-label={say("Urutkan", "Sort by")}>
-            {head("name", "", "Pool")}{head("verdict", "")}{head("score", "num")}{head("feeDay", "num")}{head("feeHour", "num hour", say("1 jam", "1h"))}
+            {head("name", "", "Pool")}{head("verdict", "")}{head("score", "num")}{head("feeDay", "num")}{head("feeHour", "num hour")}
             {head("net", "num")}{head("tvl", "num tvl")}{head("volume", "num volume")}{head("traders", "num traders")}{head("price", "trend")}
           </div>
           <ul ref={rows} aria-busy={isFirstLoad}>
