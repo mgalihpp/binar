@@ -6,7 +6,8 @@ import { type Words, words } from "../../domain/Words.ts"
 interface Range {
   readonly label: Words
   readonly hint: Words
-  readonly read: (assessment: PoolAssessment, now: number) => number
+  /** `null` berarti datanya tidak ada; pool itu tidak lolos rentang yang diisi. */
+  readonly read: (assessment: PoolAssessment, now: number) => number | null
 }
 
 const HOUR_MS = 3_600_000
@@ -16,6 +17,7 @@ const RANGES = {
   volume: { label: words("Volume 24 jam", "Volume 24h"), hint: words("USD", "USD"), read: ({ pool }) => pool.day.volume },
   marketCap: { label: words("Market cap", "Market cap"), hint: words("USD", "USD"), read: ({ pool }) => pool.base.marketCap },
   feeTvl: { label: words("Fee/TVL 24 jam", "Fee/TVL 24h"), hint: words("%", "%"), read: ({ pool }) => pool.day.feeTvlPct },
+  lpReturn: { label: words("Hasil LP", "LP return"), hint: words("%, maks 24 jam terakhir", "%, up to last 24h"), read: ({ estimate }) => estimate?.netPct ?? null },
   binStep: { label: words("Bin step / tick spacing", "Bin step / tick spacing"), hint: words("bps", "bps"), read: ({ pool }) => pool.step },
   baseFee: { label: words("Fee dasar", "Base fee"), hint: words("%", "%"), read: ({ pool }) => pool.baseFeePct },
   organic: { label: words("Skor organik", "Organic score"), hint: words("0 sampai 100", "0 to 100"), read: ({ pool }) => pool.base.organicScore },
@@ -67,8 +69,8 @@ export const loadFilters = (store: FilterStore): Filters => {
 }
 export const saveFilters = (store: FilterStore, filters: Filters): void => localStorage.setItem(store, JSON.stringify(filters))
 
-const isWithin = (value: number, { max, min }: { min: string; max: string }): boolean =>
-  (min === "" || value >= Number(min)) && (max === "" || value <= Number(max))
+const isWithin = (value: number | null, { max, min }: { min: string; max: string }): boolean =>
+  (min === "" || (value !== null && value >= Number(min))) && (max === "" || (value !== null && value <= Number(max)))
 
 /** `pools` harus sudah terurut, karena pool terbaik per token adalah yang pertama muncul. */
 export const applyFilters = (pools: ReadonlyArray<PoolAssessment>, filters: Filters, now: number): ReadonlyArray<PoolAssessment> => {

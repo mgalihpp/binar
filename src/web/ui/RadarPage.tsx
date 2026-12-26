@@ -1,14 +1,15 @@
 import { type ReactNode, useMemo, useState } from "react"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import { groupHits, TOKEN_GROUPS, type RadarHit, type RadarResult, type SignalKind, type TokenGroup } from "../../domain/Radar.ts"
-import { age, compact, percent, usd } from "../../report/format.ts"
+import { compact, percent, usd } from "../../report/format.ts"
+import { netResult, resultLabel } from "../../report/summary.ts"
 import { type Remote, useSavedChoice } from "./data.ts"
 import { FilterSheet } from "./filters.tsx"
 import { applyRadarFilters, countFilters, loadFilters, saveFilters } from "./poolFilters.ts"
 import { ListControls, VERDICT_TABS, type VerdictTab } from "./ListControls.tsx"
 import { DIRECTIONS, flip, RADAR_SORT_KEYS, RADAR_SORTS, type RadarSortKey, sortHits } from "./poolSort.ts"
 import { PullToRefresh } from "./PullToRefresh.tsx"
-import { Bone, FeeBadge, Notice, PageHead, PoolIcons, PoolName, StepBadge, toneOf, VerdictBadge } from "./parts.tsx"
+import { AgeBadge, Bone, FeeBadge, Notice, PageHead, PoolIcons, PoolName, StepBadge, toneOf, VerdictBadge } from "./parts.tsx"
 import { type Words, words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
 
@@ -26,20 +27,20 @@ const GROUPS: Record<TokenGroup, Words> = {
   stock: words("Saham token", "Tokenized stocks")
 }
 
-const factLabels = () => ["Volume", say("LP baru", "New LPs"), say("Trader", "Traders"), say("Setoran", "Net in"), "Fee/TVL", "TVL", say("Umur", "Age"), say("Skor", "Score")]
+const factLabels = () => ["Volume", say("LP baru", "New LPs"), say("Trader", "Traders"), say("Setoran", "Net in"), "Fee/TVL", say("Hasil LP", "LP return"), "TVL", say("Skor", "Score")]
 
 const HitFacts = ({ values }: { values: ReadonlyArray<ReactNode> }) => (
   <dl className="hit-facts">{factLabels().map((label, i) => <div key={label}><dt>{label}</dt><dd>{values[i]}</dd></div>)}</dl>
 )
 
 const HitCard = ({ hit: { assessment, pulse, signals }, now, onSelect }: { hit: RadarHit; now: number; onSelect: () => void }) => {
-  const { pool, score, verdict } = assessment
+  const { estimate, pool, score, verdict } = assessment
   return (
     <li>
       <button type="button" className="hit" onClick={onSelect}>
         <span className="who">
           <PoolIcons pool={pool} />
-          <span className="stack"><PoolName pool={pool} /><span className="sub"><StepBadge pool={pool} /><FeeBadge pool={pool} /></span></span>
+          <span className="stack"><PoolName pool={pool} /><span className="sub"><StepBadge pool={pool} /><FeeBadge pool={pool} /><AgeBadge pool={pool} now={now} /></span></span>
         </span>
         <span className="signals">
           {signals.map(({ kind, ratio }) => (
@@ -54,8 +55,8 @@ const HitCard = ({ hit: { assessment, pulse, signals }, now, onSelect }: { hit: 
             compact(pulse.uniqueTraders),
             <span className={toneOf(pulse.netDeposits)}>{usd(pulse.netDeposits)}</span>,
             percent(pulse.feeTvlPct),
+            <span className={toneOf(estimate?.netPct ?? 0)} title={resultLabel(assessment, now)}>{estimate === null ? "n/a" : netResult(assessment)}</span>,
             usd(pool.tvl),
-            age(pool.createdAt, now),
             score.toFixed(0)
           ]}
         />
@@ -69,7 +70,7 @@ const HitSkeleton = () => (
     <div className="hit">
       <span className="who">
         <span className="pool-icons"><i className="token-icon bone" /><i className="token-icon bone" /></span>
-        <span className="stack"><b className="name"><Bone>TOKEN/SOL</Bone></b><span className="sub"><span className="stat-badge bone">100</span><span className="stat-badge bone">0.25%</span></span></span>
+        <span className="stack"><b className="name"><Bone>TOKEN/SOL</Bone></b><span className="sub"><span className="stat-badge bone">100</span><span className="stat-badge bone">0.25%</span><span className="stat-badge bone">3h</span></span></span>
       </span>
       <span className="signals"><span className="signal bone">Volume 4.2x</span><span className="badge bone">{say("Pantau dulu", "Watch first")}</span></span>
       <HitFacts values={factLabels().map(() => <Bone>$2.4K</Bone>)} />
