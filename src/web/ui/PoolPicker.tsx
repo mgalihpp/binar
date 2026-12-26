@@ -7,7 +7,7 @@ const PoolLine = ({ assessment: { pool, score, verdict } }: { assessment: PoolAs
   <>
     <span className="who">
       <PoolIcons pool={pool} />
-      <span className="stack"><PoolName pool={pool} /><span className="sub"><StepBadge pool={pool} /><FeeBadge pool={pool} /><TvlBadge pool={pool} className="only-wide" /></span></span>
+      <span className="stack"><PoolName pool={pool} /><span className="sub"><StepBadge pool={pool} /><FeeBadge pool={pool} /><TvlBadge pool={pool} /></span></span>
     </span>
     <VerdictBadge verdict={verdict} />
     <b className="num">{score.toFixed(0)}</b>
