@@ -26,11 +26,9 @@
 
 ## Overview
 
-Binar helps you choose a Meteora DLMM pool before you open an LP position. Each pool gets a score, a list of risks, and a verdict. Pool data comes from Meteora and is checked against the actual accounts on Solana.
+Use Binar to check a Meteora DLMM pool before you open an LP position. It gives each pool a score, a list of risks, and a verdict. The pool data comes from Meteora, and Binar checks it against the actual accounts on Solana.
 
-You can use Binar on the web, in the terminal, or through a Telegram bot, in Indonesian or English.
-
-Binar only reads data. It never asks for a private key and never sends transactions.
+Binar runs on the web, in the terminal, and as a Telegram bot, in Indonesian or English. It only reads data. It never asks for your private key or sends transactions.
 
 ## Features
 
