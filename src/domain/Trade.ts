@@ -19,6 +19,15 @@ export interface Trade {
   readonly signature: string
 }
 
+/** Harga satu token saat trade itu terjadi. Null bila jumlah tokennya nol. */
+export const tradePrice = ({ amount, valueUsd }: Pick<Trade, "amount" | "valueUsd">): number | null => (amount > 0 ? valueUsd / amount : null)
+
+/** Suplai jarang berubah, jadi suplai sekarang dipakai untuk trade lama, sama seperti di grafik. */
+export const tradeMarketCap = (trade: Pick<Trade, "amount" | "valueUsd">, supply: number | null): number | null => {
+  const priceUsd = tradePrice(trade)
+  return priceUsd === null || supply === null ? null : priceUsd * supply
+}
+
 /** Hasil satu wallet pada satu token sejak pertama kali membelinya. */
 export interface TopTrader {
   readonly trader: Trader

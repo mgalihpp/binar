@@ -1,4 +1,5 @@
-import type { Trade, Trader } from "../../domain/Trade.ts"
+import { type Trade, type Trader, tradeMarketCap, tradePrice } from "../../domain/Trade.ts"
+import { price, usd } from "../../report/format.ts"
 import { KIND_LABELS, traderName } from "../../report/trades.ts"
 
 export const KindBadges = ({ trader }: { trader: Trader }) => (
@@ -12,5 +13,24 @@ export const WalletButton = ({ onOpen, trader }: { trader: Trader; onOpen: (trad
     <KindBadges trader={trader} />
   </span>
 )
+
+/** Token yang sedang dibuka laporannya. */
+export interface TradedToken {
+  readonly mint: string
+  readonly symbol: string
+  readonly icon: string
+  readonly priceUsd: number
+  /** Null bila market cap-nya tidak diketahui. */
+  readonly supply: number | null
+}
+
+export const tradePriceText = (trade: Trade): string => {
+  const priceUsd = tradePrice(trade)
+  return priceUsd === null ? "-" : `$${price(priceUsd)}`
+}
+export const tradeMarketCapText = (trade: Trade, supply: number | null): string => {
+  const marketCap = tradeMarketCap(trade, supply)
+  return marketCap === null ? "-" : usd(marketCap)
+}
 
 export const sideTone = (side: Trade["side"]): string => (side === "buy" ? "good" : "bad")

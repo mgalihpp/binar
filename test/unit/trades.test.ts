@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { observe, sumBySide, type Trade } from "../../src/domain/Trade.ts"
+import { observe, sumBySide, type Trade, tradeMarketCap, tradePrice } from "../../src/domain/Trade.ts"
 import { elapsed } from "../../src/report/format.ts"
 import { setLanguage } from "../../src/report/language.ts"
 import { readTopTraders, readTrades, toTopTraders, toTrader, toTrades } from "../../src/wallets/jupiterTrades.ts"
@@ -31,6 +31,13 @@ test("hanya beli dan jual yang dibaca, lalu dijumlahkan per sisi", () => {
   const trades = toTrades([wire("1", "buy", 10), wire("2", "sell", 4), wire("3", "add"), wire("4", "sell", 3)], () => null)
   expect(trades.map(({ id }) => id)).toEqual(["1", "2", "4"])
   expect(sumBySide(trades)).toEqual({ buy: 10, sell: 7 })
+})
+
+test("harga dan market cap memakai harga saat trade terjadi, bukan harga sekarang", () => {
+  expect(tradePrice({ amount: 4, valueUsd: 10 })).toBe(2.5)
+  expect(tradeMarketCap({ amount: 4, valueUsd: 10 }, 1_000)).toBe(2_500)
+  expect(tradeMarketCap({ amount: 4, valueUsd: 10 }, null)).toBeNull()
+  expect(tradeMarketCap({ amount: 0, valueUsd: 10 }, 1_000)).toBeNull()
 })
 
 test("alert hanya untuk trade yang muncul setelah pemantauan dimulai, masing-masing sekali", () => {

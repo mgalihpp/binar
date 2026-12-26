@@ -1,12 +1,14 @@
-import type { ReactNode } from "react"
+import type { MouseEvent, ReactNode } from "react"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import { compact, percent, usd } from "../../report/format.ts"
 import { say, tell } from "../../report/language.ts"
 import { netResult } from "../../report/summary.ts"
 import { Sparkline } from "./charts.tsx"
 import { ARROWS } from "./ListControls.tsx"
+import type { SelectPool } from "./data.ts"
 import { useGlide } from "./motion.ts"
 import { AgeBadge, Bone, FeeBadge, Icon, PoolIcons, PoolName, StepBadge, toneOf, TvlBadge, VerdictBadge } from "./parts.tsx"
+import { usePoolMenu } from "./PoolMenu.tsx"
 import { type Direction, hourFee, type SortKey, SORTS, type Sorting } from "./poolSort.ts"
 
 /** Satu angka di baris pool. Labelnya hanya tampil di layar sempit, karena di sana tabelnya tanpa header. */
@@ -19,13 +21,14 @@ interface PoolRowProps {
   readonly isSelected: boolean
   readonly now: number
   readonly onSelect: () => void
+  readonly onMenu: (event: MouseEvent<HTMLElement>) => void
 }
 
-const PoolRow = ({ assessment, isSelected, now, onSelect }: PoolRowProps) => {
+const PoolRow = ({ assessment, isSelected, now, onMenu, onSelect }: PoolRowProps) => {
   const { estimate, pool, score } = assessment
   return (
     <li>
-      <button type="button" className="pool-row" aria-current={isSelected} onClick={onSelect}>
+      <button type="button" className="pool-row" aria-current={isSelected} onClick={onSelect} onContextMenu={onMenu}>
         <span className="who">
           <PoolIcons pool={pool} />
           <span className="stack">
@@ -93,13 +96,14 @@ interface PoolTableProps {
   readonly selected: string | null
   readonly sorting: Sorting<SortKey>
   readonly onSort: (key: SortKey) => void
-  readonly onSelect: (assessment: PoolAssessment) => void
+  readonly onSelect: SelectPool
   readonly children?: ReactNode
 }
 
 /** Dipakai Screening dan Watchlist. */
 export const PoolTable = ({ children, now, onSelect, onSort, pools, selected, skeletons, sorting }: PoolTableProps) => {
   const rows = useGlide(pools.map(({ pool }) => pool.address))
+  const { menu, openMenu } = usePoolMenu(onSelect)
   const head = (key: SortKey, className: string, title = tell(SORTS[key].label)) => (
     <SortHead className={className} title={title} direction={sorting[key] ?? null} onSort={() => onSort(key)} />
   )
@@ -119,10 +123,12 @@ export const PoolTable = ({ children, now, onSelect, onSort, pools, selected, sk
             now={now}
             isSelected={selected === assessment.pool.address || selected === assessment.pool.base.address}
             onSelect={() => onSelect(assessment)}
+            onMenu={openMenu(assessment)}
           />
         ))}
       </ul>
       {children}
+      {menu}
     </div>
   )
 }

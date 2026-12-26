@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react"
 import type { Pool } from "../../domain/Pool.ts"
+import { say } from "../../report/language.ts"
 import { isRecent, recentPool, type RecentSearch } from "./recent.ts"
 
 const STORAGE_KEY = "binar.watchlist"
@@ -53,4 +54,16 @@ export const toggleWatched = (entry: Watched): void => {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(toggled(read(), entry)))
   for (const listener of listeners) listener()
 }
-export const toggleWatchedPool = (pool: Pool): void => toggleWatched(recentPool(pool))
+
+/** Untuk tombol yang menyimpan atau menghapus satu pool. */
+export const useWatchToggle = (pool: Pool) => {
+  const entries = useWatchlist()
+  const isWatched = entries.some(({ address }) => address === pool.address)
+  const isFull = !isWatched && entries.length >= MAX_WATCHED
+  const label = isWatched
+    ? say("Hapus dari watchlist", "Remove from watchlist")
+    : isFull
+      ? say(`Watchlist penuh, maksimal ${MAX_WATCHED} pool`, `Watchlist is full, ${MAX_WATCHED} pools max`)
+      : say("Simpan ke watchlist", "Save to watchlist")
+  return { isFull, isWatched, label, toggle: () => toggleWatched(recentPool(pool)) }
+}

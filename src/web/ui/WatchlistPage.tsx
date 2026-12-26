@@ -1,8 +1,7 @@
 import { useRef } from "react"
-import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { PoolsResult } from "../../domain/Report.ts"
 import { say, tell } from "../../report/language.ts"
-import { type Remote, useSavedSorting } from "./data.ts"
+import { type Remote, type SelectPool, useSavedSorting } from "./data.ts"
 import { PageHead } from "./PageHead.tsx"
 import { Icon, Notice, PoolIcons } from "./parts.tsx"
 import { sortPools, SORTS } from "./poolSort.ts"
@@ -25,7 +24,7 @@ interface WatchlistPageProps {
   readonly remote: Remote<PoolsResult>
   readonly watchlist: ReadonlyArray<Watched>
   readonly selected: string | null
-  readonly onSelect: (assessment: PoolAssessment) => void
+  readonly onSelect: SelectPool
   readonly onInspect: (address: string) => void
 }
 

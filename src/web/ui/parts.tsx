@@ -41,6 +41,14 @@ export const Icon = ({ name }: { name: keyof typeof PATHS }) => (
   <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>
 )
 
+/** Bila ikon gagal dimuat, dua huruf nama situsnya tampil di tempat yang sama. */
+export const SiteIcon = ({ name, src }: { name: string; src: string }) => {
+  const [hasFailed, setHasFailed] = useState(false)
+  return hasFailed
+    ? <span className="site-icon" aria-hidden="true">{name.slice(0, 2)}</span>
+    : <img className="site-icon" src={src} alt="" referrerPolicy="no-referrer" onError={() => setHasFailed(true)} />
+}
+
 type TokenFace = Pick<TokenInfo, "icon" | "symbol">
 
 const TokenIcon = ({ token }: { token: TokenFace }) => {

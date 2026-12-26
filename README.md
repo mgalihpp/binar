@@ -31,11 +31,12 @@ Binar runs on the web, in the terminal, and as a Telegram bot, in Indonesian or 
 - **Screening.** Every pool is scored on 21 criteria, such as net LP returns, volume, volatility, and the share held by top holders.
 - **Token report.** Paste a token or pool address to see KOLs, smart LPs, whales, contract security, and liquidity per bin.
 - **Pool chart.** Candles show market cap or price along with volume, on timeframes from 5 minutes to 24 hours. Bollinger Bands (20, 2) and a stochastic (5, 5, 5) are on by default and can be turned off. The latest candle updates every 5 seconds.
-- **Trades.** The token report lists the latest swaps across all DEXs and marks KOLs, smart money, whales, and top traders. It refreshes every 5 seconds. A second table ranks the most profitable wallets for the token.
+- **Trades.** The token report lists the latest swaps across all DEXs and marks KOLs, smart money, whales, and top traders. Each trade shows the price and market cap at that moment. It refreshes every 5 seconds. A second table ranks the most profitable wallets for the token. Click a wallet here, or in the Holders and LPs tabs, to see its profit and latest trades.
 - **Wallet details.** Each wallet shows its total assets and how much of the token it still holds. Click a wallet to see what it bought and sold, its profit on the token, and its latest trades.
 - **Trade alerts.** Set an alert on up to 20 tokens. For each token you choose buys or sells, which wallet groups to follow, and the minimum value. You also choose where alerts appear, how long they stay, and which sound plays for buys and for sells. The sound can be your own MP3 or WAV file.
 - **Radar.** Lists pools with a volume spike, pools where many people are opening LP positions, and new pools that are already busy. Drag a column by its heading to change the order.
 - **Watchlist.** Tap the star in a pool report to save the pool, for example one where you have an open position. Saved pools stay in the Watchlist tab even after they drop out of the screening list. You can save up to 50.
+- **Right-click menu.** Right-click a pool in Screening, Radar, or Watchlist to open its report or trades, save it, copy its addresses, or open it on another site.
 - **Telegram.** The bot sends your trade alerts, even when the web app is closed. It also sends a message when a pool enters the radar, unless the pool is rated as one to avoid.
 
 The web app fetches new pool data every minute, even when its tab is in the background. Press `/` or `Ctrl+K` to search for a token or pool.

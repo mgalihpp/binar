@@ -9,9 +9,9 @@ import { Choice, Menu } from "./Menu.tsx"
 import { Bone, Elapsed, Icon } from "./parts.tsx"
 import { TokenAlertButton } from "./AlertsSheet.tsx"
 import { KIND_LABELS, sideLabel } from "../../report/trades.ts"
-import { sideTone, WalletButton } from "./trader.tsx"
+import { sideTone, type TradedToken, tradeMarketCapText, tradePriceText, WalletButton } from "./trader.tsx"
 import { useWalletBalances } from "./walletBalances.ts"
-import { Holding, WalletSheet, WalletTotal } from "./WalletSheet.tsx"
+import { Holding, WalletTotal } from "./WalletSheet.tsx"
 
 const TOP_TRADERS_MS = 60_000
 const GROUPS = ["all", ...WATCHED_KINDS] as const
@@ -27,11 +27,11 @@ const BoneRows = ({ columns }: { columns: ReadonlyArray<string> }) => (
 )
 
 /** Satu baris pesan di dalam tabel, supaya judul kolomnya tetap di tempat. */
-const EmptyRow = ({ children }: { children: ReactNode }) => <tr><td className="empty" colSpan={8}>{children}</td></tr>
+const EmptyRow = ({ children }: { children: ReactNode }) => <tr><td className="empty" colSpan={10}>{children}</td></tr>
 const failedText = (): string => say("Data Jupiter belum bisa dibaca. Dicoba lagi otomatis.", "Couldn't read data from Jupiter. Retrying automatically.")
 
 interface TokenProps {
-  readonly token: { readonly mint: string; readonly symbol: string; readonly icon: string; readonly priceUsd: number }
+  readonly token: TradedToken
   readonly onOpen: (trader: Trader) => void
 }
 
@@ -55,14 +55,16 @@ const WalletCells = ({ onOpen, priceUsd, trader, wallets: { balanceOf, hasFailed
 }
 const WalletHeads = () => <><th className="wallet-cell">Wallet</th><th className="num wide">{say("Total aset", "Assets")}</th><th className="num wide">{say("Dipegang", "Holding")}</th></>
 
-const TradeRow = ({ trade, ...wallet }: { trade: Trade } & Omit<WalletCellsProps, "trader">) => {
+const TradeRow = ({ supply, trade, ...wallet }: { trade: Trade; supply: number | null } & Omit<WalletCellsProps, "trader">) => {
   const tone = sideTone(trade.side)
   return (
     <tr>
       <td className="muted"><Elapsed since={trade.tradedAt} /></td>
       <td className={tone}>{sideLabel(trade.side)}</td>
-      <td className={`num ${tone}`}>{usd(trade.valueUsd)}</td>
+      <td className={`num ${tone}`}>{usd(trade.valueUsd)}<small className="only-narrow">MC {tradeMarketCapText(trade, supply)}</small><small className="only-narrow">{tradePriceText(trade)}</small></td>
       <td className={`num wide ${tone}`}>{compact(trade.amount)}</td>
+      <td className="num wide">{tradePriceText(trade)}</td>
+      <td className="num wide">{tradeMarketCapText(trade, supply)}</td>
       <WalletCells trader={trade.trader} {...wallet} />
       <td className="num">
         <a className="tx-link" href={transactionUrl(trade.signature)} target="_blank" rel="noreferrer noopener" aria-label={say("Lihat transaksi di Solscan", "View transaction on Solscan")}><Icon name="external" /></a>
@@ -84,7 +86,7 @@ const Flow = ({ trades }: { trades: ReadonlyArray<Trade> }) => {
 }
 
 const RecentTrades = ({ onOpen, token }: TokenProps) => {
-  const { mint, priceUsd, symbol } = token
+  const { mint, priceUsd, supply, symbol } = token
   const [group, setGroup] = useState<Group>("all")
   const kinds: ReadonlyArray<WatchedKind> = group === "all" ? [] : [group]
   const { data, hasFailed, isLive } = usePoll(`${mint}:${group}`, LIVE_MS, (signal) => readTrades(mint, { kinds, minUsd: 0 }, signal))
@@ -117,13 +119,13 @@ const RecentTrades = ({ onOpen, token }: TokenProps) => {
         onPointerLeave={() => setHeld(null)}
       >
         <table>
-          <thead><tr><th>{say("Waktu", "Time")}</th><th>{say("Tipe", "Type")}</th><th className="num">{say("Nilai", "Value")}</th><th className="num wide">{symbol}</th><WalletHeads /><th className="num">Tx</th></tr></thead>
+          <thead><tr><th>{say("Waktu", "Time")}</th><th>{say("Tipe", "Type")}</th><th className="num">{say("Nilai", "Value")}</th><th className="num wide">{symbol}</th><th className="num wide">{say("Harga", "Price")}</th><th className="num wide">Market cap</th><WalletHeads /><th className="num">Tx</th></tr></thead>
           <tbody>
             {trades === null
-              ? hasFailed ? <EmptyRow>{failedText()}</EmptyRow> : <BoneRows columns={["", "", "num", "num wide", "wallet-cell", "num wide", "num wide", "num"]} />
+              ? hasFailed ? <EmptyRow>{failedText()}</EmptyRow> : <BoneRows columns={["", "", "num", "num wide", "num wide", "num wide", "wallet-cell", "num wide", "num wide", "num"]} />
               : trades.length === 0
               ? <EmptyRow>{say("Belum ada trade dari golongan ini.", "No trades from this group yet.")}</EmptyRow>
-              : trades.map((trade) => <TradeRow key={trade.id} trade={trade} wallets={wallets} priceUsd={priceUsd} onOpen={onOpen} />)}
+              : trades.map((trade) => <TradeRow key={trade.id} trade={trade} supply={supply} wallets={wallets} priceUsd={priceUsd} onOpen={onOpen} />)}
           </tbody>
         </table>
       </div>
@@ -164,19 +166,9 @@ const TopTraders = ({ onOpen, token: { mint, priceUsd } }: TokenProps) => {
   )
 }
 
-interface TradesTabProps {
-  readonly token: TokenProps["token"]
-  /** Wallet yang rinciannya sedang terbuka. */
-  readonly opened: Trader | null
-  readonly onOpen: (trader: Trader | null) => void
-}
-
-export const TradesTab = ({ onOpen, opened, token }: TradesTabProps) => {
-  return (
-    <>
-      <RecentTrades token={token} onOpen={onOpen} />
-      <TopTraders token={token} onOpen={onOpen} />
-      {opened === null ? null : <WalletSheet key={opened.address} trader={opened} token={token} onClose={() => onOpen(null)} />}
-    </>
-  )
-}
+export const TradesTab = ({ onOpen, token }: TokenProps) => (
+  <>
+    <RecentTrades token={token} onOpen={onOpen} />
+    <TopTraders token={token} onOpen={onOpen} />
+  </>
+)
