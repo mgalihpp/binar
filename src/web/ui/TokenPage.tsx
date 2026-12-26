@@ -34,6 +34,7 @@ import { TradesTab } from "./TradesTab.tsx"
 import { WalletSheet } from "./WalletSheet.tsx"
 import { useWatchToggle } from "./watchlist.ts"
 import { type Trader, tradePrice } from "../../domain/Trade.ts"
+import { WHALE_USD } from "../../domain/WalletSize.ts"
 import type { TradedToken } from "./trader.tsx"
 import type { TradeAlert } from "../../domain/TradeAlert.ts"
 
@@ -105,7 +106,7 @@ const Insiders = ({ lps, report: { holders, labels } }: { report: TokenReport; l
   const tiles: ReadonlyArray<readonly [string, string | null, string]> = [
     [say("KOL memegang", "KOLs holding"), kols === null ? "n/a" : String(kols.length), kols === null ? say("tidak tersedia", "unavailable") : `${percent(kols.reduce((sum, { supplyPct }) => sum + supplyPct, 0))} ${say("suplai", "of supply")}`],
     lps === "loading" ? ["Smart LP", null, ""] : ["Smart LP", lps.status === "ok" ? String(lps.data.smartCount) : "n/a", lps.status === "ok" ? say(`dari ${lps.data.checkedCount} LP terbesar`, `of ${lps.data.checkedCount} largest LPs`) : say("tidak tersedia", "unavailable")],
-    [say("Whale", "Whales"), holders.status === "ok" ? String(holders.data.whaleCount) : "n/a", holders.status === "ok" ? say("wallet besar", "large wallets") : say("tidak tersedia", "unavailable")],
+    [say("Holder besar", "Large holders"), holders.status === "ok" ? String(holders.data.whaleCount) : "n/a", holders.status === "ok" ? say("pegang 1% suplai atau $100K", "hold 1% of supply or $100K") : say("tidak tersedia", "unavailable")],
     [say("10 holder terbesar", "Top 10 holders"), holders.status === "ok" ? percent(holders.data.top10Pct) : "n/a", holders.status === "ok" ? say("dari suplai", "of supply") : say("tidak tersedia", "unavailable")]
   ]
   return (
@@ -117,7 +118,7 @@ const Insiders = ({ lps, report: { holders, labels } }: { report: TokenReport; l
 
 const InsidersSkeleton = () => (
   <ul className="tiles" aria-hidden="true">
-    {[say("KOL memegang", "KOLs holding"), "Smart LP", say("Whale", "Whales"), say("10 holder terbesar", "Top 10 holders")].map((label) => (
+    {[say("KOL memegang", "KOLs holding"), "Smart LP", say("Holder besar", "Large holders"), say("10 holder terbesar", "Top 10 holders")].map((label) => (
       <li key={label}><span>{label}</span><TileBones /></li>
     ))}
   </ul>
@@ -296,13 +297,13 @@ const HolderTab = ({ onOpen, report }: { report: TokenReport; onOpen: OpenWallet
                 [say("Holder dengan saldo", "Holders with a balance"), holders.holderCount === null ? say("tidak dihitung", "not counted") : compact(holders.holderCount)],
                 [say("10 wallet terbesar", "Top 10 wallets"), percent(holders.top10Pct)],
                 [say("Dipegang pool dan program", "Held by pools and programs"), percent(holders.programPct)],
-                ["Whale", String(holders.whaleCount)]
+                [say("Holder besar", "Large holders"), String(holders.whaleCount)]
               ]}
             />
             <ul className="wallets">
               {holders.wallets.map(({ address, identity, isWhale, label, supplyPct, valueUsd }) => (
                 <li key={address}>
-                  <WalletOwner address={address} label={label} identity={identity} isWhale={isWhale} onOpen={onOpen}><small>{isWhale ? "Whale" : "Holder"}</small></WalletOwner>
+                  <WalletOwner address={address} label={label} identity={identity} isWhale={label?.kind !== "exchange" && valueUsd >= WHALE_USD} onOpen={onOpen}><small>{isWhale ? say("Holder besar", "Large holder") : "Holder"}</small></WalletOwner>
                   <span className="stack num"><b>{percent(supplyPct)}</b><small>{usd(valueUsd)}</small></span>
                   <CopyAddress address={address} label={say("alamat wallet", "wallet address")} />
                 </li>

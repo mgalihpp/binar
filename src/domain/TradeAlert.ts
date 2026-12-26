@@ -1,4 +1,4 @@
-import { type Trade, WATCHED_KINDS, type WatchedKind } from "./Trade.ts"
+import { type Trade, WATCHED_GROUPS, WATCHED_KINDS, type WatchedGroup } from "./Trade.ts"
 
 export const SIDES = ["buy", "sell"] as const satisfies ReadonlyArray<Trade["side"]>
 
@@ -8,7 +8,7 @@ export interface AlertRule {
   readonly symbol: string
   readonly icon: string
   readonly sides: ReadonlyArray<Trade["side"]>
-  readonly kinds: ReadonlyArray<WatchedKind>
+  readonly kinds: ReadonlyArray<WatchedGroup>
   readonly minUsd: number
   readonly isOn: boolean
 }
@@ -41,7 +41,7 @@ export const parseRule = (value: unknown): AlertRule | null => {
     symbol: symbol.slice(0, 40),
     icon: icon.slice(0, 500),
     sides: SIDES.filter((side) => sides.includes(side)),
-    kinds: WATCHED_KINDS.filter((kind) => kinds.includes(kind)),
+    kinds: WATCHED_GROUPS.filter((kind) => kinds.includes(kind)),
     minUsd,
     isOn
   }

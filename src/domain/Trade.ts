@@ -121,6 +121,14 @@ export const positionFromTrades = (
 export const WATCHED_KINDS = ["kol", "smart-money", "whale"] as const satisfies ReadonlyArray<TraderKind>
 export type WatchedKind = typeof WATCHED_KINDS[number]
 
+/** Trader biasa adalah siapa pun di luar golongan lain dan bukan bursa. */
+export const WATCHED_GROUPS = [...WATCHED_KINDS, "regular"] as const
+export type WatchedGroup = typeof WATCHED_GROUPS[number]
+
+export const isInGroup = (groups: ReadonlyArray<WatchedGroup>) => ({ ownership, trader: { kinds } }: Pick<Trade, "ownership" | "trader">): boolean =>
+  ownership === "confirmed" && groups.some((group) =>
+    group === "regular" ? !kinds.includes("exchange") && !WATCHED_KINDS.some((kind) => kinds.includes(kind)) : kinds.includes(group))
+
 export const sumBySide = (trades: ReadonlyArray<Trade>): Record<Trade["side"], number> => {
   const total = { buy: 0, sell: 0 }
   for (const { side, valueUsd } of trades) total[side] += valueUsd
@@ -147,7 +155,7 @@ export const observe = (previous: Watch | null, key: string, trades: ReadonlyArr
     return { watch: { key, seen: new Set(ids), since: Math.max(0, ...trades.map(({ tradedAt }) => tradedAt)) }, fresh: [] }
   }
   return {
-    watch: { ...previous, seen: new Set([...previous.seen, ...ids].slice(-MAX_SEEN)) },
+    watch: { ...previous, seen: new Set([...[...previous.seen].filter((id) => !ids.includes(id)), ...ids].slice(-MAX_SEEN)) },
     fresh: trades.filter(({ id, tradedAt }) => !previous.seen.has(id) && tradedAt >= previous.since)
   }
 }

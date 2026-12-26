@@ -48,6 +48,13 @@ test("batas jumlah alert hanya menolak token baru", async () => {
   expect(await Effect.runPromise(file.save(rule({ mint: mintOf(21), minUsd: 7 })))).toHaveLength(MAX_RULES)
 })
 
+test("golongan trader biasa ikut tersimpan, dan aturan baru tidak menyalakannya sendiri", async () => {
+  const file = makeRuleFile(join(folder, "biasa.json"))
+  await Effect.runPromise(file.save(rule({ kinds: ["regular"] })))
+  expect((await Effect.runPromise(file.read))[0]?.kinds).toEqual(["regular"])
+  expect(rule().kinds).not.toContain("regular")
+})
+
 test("file yang rusak tidak ditimpa", async () => {
   const path = join(folder, "alerts.json")
   writeFileSync(path, "{rusak")

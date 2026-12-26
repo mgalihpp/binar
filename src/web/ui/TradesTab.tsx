@@ -1,27 +1,27 @@
 import { type ReactNode, useState } from "react"
-import { sumBySide, type TopTrader, type Trade, type Trader, WATCHED_KINDS, type WatchedKind } from "../../domain/Trade.ts"
+import { isInGroup, sumBySide, type TopTrader, type Trade, type Trader, WATCHED_GROUPS } from "../../domain/Trade.ts"
 import { compact, signed, signedPercent, usd } from "../../report/format.ts"
 import { say } from "../../report/language.ts"
 import { transactionUrl } from "../../report/links.ts"
-import { readTopTraders, readTrades } from "../../wallets/jupiterTrades.ts"
+import { GROUP_DEPTH, type GroupScan, readTopTraders, readTrades, scanGroup } from "../../wallets/jupiterTrades.ts"
 import { LIVE_MS, usePoll } from "./data.ts"
 import { findTraders } from "./findTraders.ts"
 import { Choice, Menu } from "./Menu.tsx"
 import { Bone, Elapsed, Icon } from "./parts.tsx"
 import { TokenAlertButton } from "./AlertsSheet.tsx"
-import { KIND_LABELS, sideLabel } from "../../report/trades.ts"
+import { groupLabel, sideLabel } from "../../report/trades.ts"
 import { sideTone, type TradedToken, tradeMarketCapText, tradePriceText, WalletButton } from "./trader.tsx"
 import { useWalletBalances } from "./walletBalances.ts"
 import { Holding, WalletTotal } from "./WalletSheet.tsx"
 
 const TOP_TRADERS_MS = 60_000
-const GROUPS = ["all", ...WATCHED_KINDS] as const
+const GROUPS = ["all", ...WATCHED_GROUPS] as const
 type Group = typeof GROUPS[number]
-const groupLabel = (group: Group): string => (group === "all" ? say("Semua wallet", "All wallets") : KIND_LABELS[group]())
+const choiceLabel = (group: Group): string => (group === "all" ? say("Semua wallet", "All wallets") : groupLabel(group))
 
-const BoneRows = ({ columns }: { columns: ReadonlyArray<string> }) => (
+const BoneRows = ({ columns, count = 10 }: { columns: ReadonlyArray<string>; count?: number }) => (
   <>
-    {Array.from({ length: 10 }, (_, row) => (
+    {Array.from({ length: count }, (_, row) => (
       <tr key={row} aria-hidden="true">{columns.map((className, i) => <td key={i} className={className}><Bone>$1.24K</Bone></td>)}</tr>
     ))}
   </>
@@ -97,14 +97,53 @@ const Flow = ({ trades }: { trades: ReadonlyArray<Trade> }) => {
   )
 }
 
+const progressOf = ({ checked, remaining, unsized }: GroupScan) => {
+  const done = checked.length + unsized
+  return { done, total: done + remaining }
+}
+
+/** Trade baru yang masuk satu dua tidak memunculkan lagi tampilan pencarian. */
+const isSearching = (scan: GroupScan): boolean => scan.remaining > progressOf(scan).total * .05
+
+/** Null berarti bacaan pertama belum datang, jadi jumlahnya belum diketahui. */
+const SearchProgress = ({ found, group, scan }: { found: number; group: Group; scan: GroupScan | null }) => {
+  const progress = scan === null ? null : progressOf(scan)
+  const name = choiceLabel(group)
+  return (
+    <div className="search-progress">
+      <p><i className="spinner" aria-hidden="true" /><b>{say(`Mencari ${name}`, `Searching for ${name}`)}</b><span className="muted">{progress === null ? say("Mengambil trade", "Loading trades") : say(`${progress.done} dari ${progress.total} trade`, `${progress.done} of ${progress.total} trades`)}</span></p>
+      <div className={`track${progress === null ? " unknown" : ""}`} role="progressbar" aria-label={say(`Mencari ${name}`, `Searching for ${name}`)} aria-valuemin={0} aria-valuemax={progress?.total} aria-valuenow={progress?.done}>
+        <b style={progress === null ? undefined : { width: `${Math.max(4, (progress.done / progress.total) * 100)}%` }} />
+      </div>
+      <small className="muted">{found === 0 ? say("Pemilik setiap trade diperiksa satu per satu. Biasanya kurang dari satu menit.", "Checking who owns each trade, one by one. This usually takes under a minute.") : say(`${found} trade ketemu sejauh ini.`, `${found} trades found so far.`)}</small>
+    </div>
+  )
+}
+
+/** Daftar yang kosong tidak boleh dikira pasti kosong selama pemeriksaannya belum selesai. */
+const ScanNote = ({ scan: { depth, remaining, since, unsized } }: { scan: GroupScan }) => (
+  <p className="scan-note muted">
+    {since === null ? null : <>{say(`Dicari di ${depth} trade terakhir, sejak `, `Searched the last ${depth} trades, since `)}<Elapsed since={since} />{say(" lalu.", " ago.")}</>}
+    {unsized === 0 ? null : say(` ${unsized} trade tidak masuk karena total aset wallet-nya tidak bisa dihitung.`, ` ${unsized} trades are left out because the wallet's assets can't be calculated.`)}
+    {remaining === 0 ? null : say(` Masih memeriksa ${remaining} trade lagi.`, ` Still checking ${remaining} more.`)}
+  </p>
+)
+
+const TRADE_COLUMNS = ["", "", "num", "num wide", "num wide", "num wide", "wallet-cell", "num wide", "num wide", "num"]
+
 const RecentTrades = ({ onOpen, token }: TokenProps) => {
   const { mint, priceUsd, supply, symbol } = token
   const [group, setGroup] = useState<Group>("all")
-  const kinds: ReadonlyArray<WatchedKind> = group === "all" ? [] : [group]
-  const { data, hasFailed, isLive } = usePoll(`${mint}:${group}`, LIVE_MS, (signal) => readTrades(mint, { kinds, minUsd: 0 }, findTraders, signal))
+  const { data, hasFailed, isLive } = usePoll(`${mint}:${group}`, LIVE_MS, async (signal): Promise<{ readonly trades: ReadonlyArray<Trade>; readonly scan: GroupScan | null }> => {
+    if (group === "all") return { trades: await readTrades(mint, findTraders, signal), scan: null }
+    const scan = await scanGroup(mint, { groups: [group], minUsd: 0, depth: GROUP_DEPTH }, findTraders, signal)
+    return { trades: scan.checked.filter(isInGroup([group])), scan }
+  })
   // Baris yang sedang ditunjuk kursor tidak boleh bergeser karena ada trade baru.
   const [held, setHeld] = useState<ReadonlyArray<Trade> | null>(null)
-  const trades = held ?? data
+  const trades = held ?? data?.trades ?? null
+  const scan = data?.scan ?? null
+  const isLooking = group !== "all" && (scan === null ? !hasFailed : isSearching(scan))
   const wallets = useWalletBalances(mint, trades?.map(({ trader }) => trader.address) ?? [])
   return (
     <section className="card trade-card">
@@ -115,28 +154,29 @@ const RecentTrades = ({ onOpen, token }: TokenProps) => {
           <Menu
             className="trade-menu"
             label={say("Golongan wallet", "Wallet group")}
-            options={GROUPS.map((key) => ({ key, content: <Choice isActive={key === group}><span>{groupLabel(key)}</span></Choice> }))}
+            options={GROUPS.map((key) => ({ key, content: <Choice isActive={key === group}><span>{choiceLabel(key)}</span></Choice> }))}
             selected={group}
             onChoose={setGroup}
           >
-            <Icon name="filter" /><span>{groupLabel(group)}</span>
+            <Icon name="filter" /><span>{choiceLabel(group)}</span>
           </Menu>
           <TokenAlertButton token={{ mint, symbol, icon: token.icon }} />
         </div>
       </header>
+      {isLooking ? <SearchProgress group={group} scan={scan} found={trades?.length ?? 0} /> : scan === null ? null : <ScanNote scan={scan} />}
       {trades === null || trades.length === 0 ? null : <Flow trades={trades} />}
       <div
         className="trade-scroll"
-        onPointerEnter={({ pointerType }) => { if (pointerType === "mouse") setHeld(data) }}
+        onPointerEnter={({ pointerType }) => { if (pointerType === "mouse") setHeld(data?.trades ?? null) }}
         onPointerLeave={() => setHeld(null)}
       >
         <table>
           <thead><tr><th>{say("Waktu", "Time")}</th><th>{say("Tipe", "Type")}</th><th className="num">{say("Nilai", "Value")}</th><th className="num wide">{symbol}</th><th className="num wide">{say("Harga", "Price")}</th><th className="num wide">Market cap</th><WalletHeads /><th className="num">Tx</th></tr></thead>
           <tbody>
             {trades === null
-              ? hasFailed ? <EmptyRow>{failedText()}</EmptyRow> : <BoneRows columns={["", "", "num", "num wide", "num wide", "num wide", "wallet-cell", "num wide", "num wide", "num"]} />
+              ? hasFailed ? <EmptyRow>{failedText()}</EmptyRow> : <BoneRows columns={TRADE_COLUMNS} />
               : trades.length === 0
-              ? <EmptyRow>{say("Belum ada trade dari golongan ini.", "No trades from this group yet.")}</EmptyRow>
+              ? isLooking ? <BoneRows columns={TRADE_COLUMNS} count={4} /> : <EmptyRow>{scan === null ? say("Belum ada trade.", "No trades yet.") : say(`Tidak ada trade ${choiceLabel(group)}.`, `No ${choiceLabel(group)} trades.`)}</EmptyRow>
               : trades.map((trade) => <TradeRow key={trade.id} trade={trade} supply={supply} wallets={wallets} priceUsd={priceUsd} onOpen={onOpen} />)}
           </tbody>
         </table>

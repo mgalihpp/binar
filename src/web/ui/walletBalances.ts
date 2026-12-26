@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { readWalletTotal } from "../../wallets/jupiterTrades.ts"
+import { readTotals, totalOf } from "../../wallets/walletTotals.ts"
 import type { WalletBalance } from "../../domain/WalletSize.ts"
 
 const FRESH_MS = 15_000
@@ -25,29 +25,6 @@ const readDue = async (mint: string, addresses: ReadonlyArray<string>): Promise<
   } finally {
     for (const address of due) pending.delete(keyOf(address))
   }
-}
-
-const TOTAL_FRESH_MS = 5 * 60_000
-const TOTAL_RETRY_MS = 30_000
-const TOTAL_TIMEOUT_MS = 10_000
-const TOTALS_AT_ONCE = 4
-
-/** Null berarti Jupiter tidak bisa menghitungnya. */
-const totals = new Map<string, { readonly dueAt: number; readonly usd: number | null }>()
-const pendingTotals = new Set<string>()
-
-const readTotals = async (addresses: ReadonlyArray<string>, onRead: () => void): Promise<void> => {
-  const queue = [...new Set(addresses)].filter((address) => !pendingTotals.has(address) && Date.now() >= (totals.get(address)?.dueAt ?? 0))
-  for (const address of queue) pendingTotals.add(address)
-  if (totals.size > MAX_CACHED) totals.clear()
-  await Promise.all(Array.from({ length: TOTALS_AT_ONCE }, async () => {
-    for (let address = queue.shift(); address !== undefined; address = queue.shift()) {
-      const usd = await readWalletTotal(address, AbortSignal.timeout(TOTAL_TIMEOUT_MS)).catch(() => null)
-      totals.set(address, { dueAt: Date.now() + (usd === null ? TOTAL_RETRY_MS : TOTAL_FRESH_MS), usd })
-      pendingTotals.delete(address)
-      onRead()
-    }
-  }))
 }
 
 interface WalletBalances {
@@ -78,5 +55,5 @@ export const useWalletBalances = (mint: string, addresses: ReadonlyArray<string>
       clearTimeout(timer)
     }
   }, [mint, wanted])
-  return { balanceOf: (address) => cached.get(`${mint}:${address}`)?.balance ?? null, totalOf: (address) => totals.get(address)?.usd, hasFailed }
+  return { balanceOf: (address) => cached.get(`${mint}:${address}`)?.balance ?? null, totalOf, hasFailed }
 }
