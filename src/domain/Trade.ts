@@ -19,6 +19,22 @@ export interface Trade {
   readonly signature: string
 }
 
+/**
+ * Wallet milik aplikasi yang membayar gas untuk penggunanya, dan nama aplikasinya.
+ * Jupiter sering mencatat pembayar gas ini sebagai trader.
+ */
+const FEE_PAYERS: ReadonlyMap<string, string> = new Map([["AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51", "FOMO"]])
+export const feePayerApp = (address: string): string | null => FEE_PAYERS.get(address) ?? null
+
+/** Trader asli satu transaksi. Null bila transaksinya terbaca tapi tradernya tidak bisa dipastikan. */
+export interface TradeOwner {
+  readonly signature: string
+  readonly trader: string | null
+}
+
+/** Transaksi yang gagal dibaca tidak ada di hasilnya, jadi bisa dicoba lagi. */
+export type FindTraders = (signatures: ReadonlyArray<string>, signal: AbortSignal) => Promise<ReadonlyArray<TradeOwner>>
+
 /** Harga satu token saat trade itu terjadi. Null bila jumlah tokennya nol. */
 export const tradePrice = ({ amount, valueUsd }: Pick<Trade, "amount" | "valueUsd">): number | null => (amount > 0 ? valueUsd / amount : null)
 

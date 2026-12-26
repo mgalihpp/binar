@@ -1,5 +1,8 @@
 import { afterEach, expect, test } from "bun:test"
 import { observe, sumBySide, type Trade, tradeMarketCap, tradePrice } from "../../src/domain/Trade.ts"
+import { traderName } from "../../src/report/trades.ts"
+import { sponsoredTrader } from "../../src/solana/Transactions.ts"
+import type { Address } from "@solana/addresses"
 import { elapsed } from "../../src/report/format.ts"
 import { setLanguage } from "../../src/report/language.ts"
 import { readTopTraders, readTrades, toTopTraders, toTrader, toTrades } from "../../src/wallets/jupiterTrades.ts"
@@ -10,6 +13,9 @@ const wire = (actionId: string, type: string, usdVolume = 10, traderAddress = "w
   ({ actionId, type, traderAddress, txHash: `tx-${actionId}`, usdVolume, amount: 5, timestamp: "2026-12-26T07:00:00.000Z" })
 const trade = (id: string, tradedAt: number): Trade =>
   ({ id, side: "sell", trader: toTrader("wallet", ["whale"], null), valueUsd: 1, amount: 1, tradedAt, signature: id })
+
+const noTraders = async () => []
+const FOMO = "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51"
 
 const realFetch = globalThis.fetch
 afterEach(() => {
@@ -71,16 +77,73 @@ test("trade tetap tampil saat identitas gagal dibaca, dan filter KOL membuang ya
       : new Response(null, { status: 500 })
   }) as unknown as typeof fetch
   const { signal } = new AbortController()
-  expect((await readTrades("mint", { kinds: ["whale"], minUsd: 500 }, signal)).map(({ id }) => id)).toEqual(["1"])
+  expect((await readTrades("mint", { kinds: ["whale"], minUsd: 500 }, noTraders, signal)).map(({ id }) => id)).toEqual(["1"])
   expect(requested[0]?.searchParams.get("categories")).toBe("whale")
   expect(requested[0]?.searchParams.get("minUsdVolume")).toBe("500")
-  expect(await readTrades("mint", { kinds: ["kol"], minUsd: 0 }, signal)).toEqual([])
+  expect(await readTrades("mint", { kinds: ["kol"], minUsd: 0 }, noTraders, signal)).toEqual([])
 })
 
-test("top trader diurutkan dari untung terbesar dan yang rugi tidak masuk", async () => {
+const serveFomoTrade = (id: string) => {
+  globalThis.fetch = (async (input: string) =>
+    Response.json(String(input).includes("/txs/")
+      ? { txs: [{ ...wire(id, "buy", 900, FOMO), walletCategories: ["whale", "topPnl"] }] }
+      : { identities: { asli: named("twitter", "orang") } })) as unknown as typeof fetch
+}
+
+test("trade yang gasnya dibayar FOMO memakai alamat dan golongan trader aslinya", async () => {
+  serveFomoTrade("fomo-1")
+  const asked: Array<ReadonlyArray<string>> = []
+  const find = async (signatures: ReadonlyArray<string>) => {
+    asked.push(signatures)
+    return signatures.map((signature) => ({ signature, trader: "asli" }))
+  }
+  const { signal } = new AbortController()
+  const read = () => readTrades("mint", { kinds: [], minUsd: 0 }, find, signal)
+  expect((await read())[0]?.trader).toEqual({ address: "asli", name: "orang", twitter: "orang", kinds: [] })
+  await read()
+  expect(asked).toEqual([["tx-fomo-1"]])
+  expect(await readTrades("mint", { kinds: ["whale"], minUsd: 0 }, find, signal)).toEqual([])
+})
+
+test("trader asli yang gagal dibaca tidak menahan trade, tidak dianggap whale, dan dicoba lagi", async () => {
+  serveFomoTrade("fomo-2")
+  const { signal } = new AbortController()
+  const [shown] = await readTrades("mint", { kinds: [], minUsd: 0 }, async () => { throw new Error("RPC mati") }, signal)
+  expect(shown?.trader.kinds).toEqual([])
+  expect(shown === undefined ? null : traderName(shown.trader)).toBe("Pengguna FOMO")
+  const [retried] = await readTrades("mint", { kinds: [], minUsd: 0 }, async () => [{ signature: "tx-fomo-2", trader: "asli" }], signal)
+  expect(retried?.trader.address).toBe("asli")
+})
+
+test("pembacaan yang gagal sebagian tetap memakai trader yang sudah ketemu", async () => {
+  globalThis.fetch = (async (input: string) =>
+    Response.json(String(input).includes("/txs/") ? { txs: Array.from({ length: 12 }, (_, i) => wire(`banyak-${i}`, "buy", 1, FOMO)) } : { identities: {} })) as unknown as typeof fetch
+  const find = async (signatures: ReadonlyArray<string>) => {
+    if (signatures.includes("tx-banyak-0")) throw new Error("lambat")
+    return signatures.map((signature) => ({ signature, trader: "asli" }))
+  }
+  const trades = await readTrades("mint", { kinds: [], minUsd: 0 }, find, new AbortController().signal)
+  expect(trades).toHaveLength(12)
+  expect(trades.at(0)?.trader.address).toBe(FOMO)
+  expect(trades.at(-1)?.trader.address).toBe("asli")
+})
+
+test("trader asli adalah satu-satunya penanda tangan lain yang saldo tokennya berubah", () => {
+  const key = (pubkey: string, signer = true) => ({ pubkey: pubkey as Address, signer })
+  const held = (owner: string, amount: string) => ({ owner, mint: "m", uiTokenAmount: { amount } })
+  const read = (accountKeys: ReadonlyArray<ReturnType<typeof key>>, pre: ReadonlyArray<ReturnType<typeof held>>, post: ReadonlyArray<ReturnType<typeof held>>) =>
+    sponsoredTrader({ transaction: { message: { accountKeys } }, meta: { preTokenBalances: pre, postTokenBalances: post } })
+  const keys = [key("gas"), key("asli"), key("diam"), key("pool", false)]
+  // Akun token yang ditutup setelah menjual hanya ada di saldo sebelum transaksi.
+  expect(read(keys, [held("asli", "5"), held("diam", "7"), held("pool", "1")], [held("diam", "7"), held("pool", "6")])).toBe("asli" as Address)
+  expect(read(keys, [held("gas", "5")], [held("gas", "9")])).toBeNull()
+  expect(read(keys, [], [held("asli", "5"), held("diam", "7")])).toBeNull()
+})
+
+test("top trader diurutkan dari untung terbesar dan yang rugi maupun pembayar gas tidak masuk", async () => {
   const pnl = (totalPnl: number) => ({ totalPnl, totalPnlPercentage: 1, boughtValue: 1, soldValue: 1, boughtAmount: 1, soldAmount: 1 })
   globalThis.fetch = (async (input: string) =>
-    Response.json(input.includes("top-pnl") ? { holderPnl: { kecil: pnl(1), rugi: pnl(-5), besar: pnl(9) } } : { identities: {} })) as unknown as typeof fetch
+    Response.json(input.includes("top-pnl") ? { holderPnl: { kecil: pnl(1), rugi: pnl(-5), besar: pnl(9), [FOMO]: pnl(99) } } : { identities: {} })) as unknown as typeof fetch
   expect((await readTopTraders("mint", new AbortController().signal)).map(({ trader }) => trader.address)).toEqual(["besar", "kecil"])
 })
 

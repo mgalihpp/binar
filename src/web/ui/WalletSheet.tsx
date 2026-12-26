@@ -6,6 +6,7 @@ import { transactionUrl, walletLinks, xLink } from "../../report/links.ts"
 import { sideLabel, traderName } from "../../report/trades.ts"
 import { readTrades, readWalletSummary } from "../../wallets/jupiterTrades.ts"
 import { LIVE_MS, usePoll } from "./data.ts"
+import { findTraders } from "./findTraders.ts"
 import { Bone, CopyAddress, Elapsed, Facts, Icon, SiteIcon, toneOf } from "./parts.tsx"
 import { Sheet } from "./Sheet.tsx"
 import { KindBadges, sideTone, type TradedToken, tradeMarketCapText, tradePriceText } from "./trader.tsx"
@@ -53,7 +54,7 @@ export const WalletSheet = ({ onClose, token: { mint, priceUsd, supply, symbol }
   const balance = balanceOf(address)
   const total = totalOf(address)
   const { data: summary, hasFailed: hasNoSummary } = usePoll(`${mint}:${address}`, SUMMARY_MS, (signal) => readWalletSummary(mint, address, signal))
-  const { data: trades, hasFailed: hasNoTrades } = usePoll(`${mint}:${address}`, LIVE_MS, (signal) => readTrades(mint, { kinds: [], minUsd: 0, trader: address }, signal))
+  const { data: trades, hasFailed: hasNoTrades } = usePoll(`${mint}:${address}`, LIVE_MS, (signal) => readTrades(mint, { kinds: [], minUsd: 0, trader: address }, findTraders, signal))
   const pending = (text: string) => hasNoSummary ? <span className="muted">-</span> : <Bone>{text}</Bone>
   const position = summary?.position
   const size = total === undefined || total === null ? null : SIZES[walletSize(total)]

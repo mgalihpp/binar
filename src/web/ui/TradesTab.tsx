@@ -5,6 +5,7 @@ import { say } from "../../report/language.ts"
 import { transactionUrl } from "../../report/links.ts"
 import { readTopTraders, readTrades } from "../../wallets/jupiterTrades.ts"
 import { LIVE_MS, usePoll } from "./data.ts"
+import { findTraders } from "./findTraders.ts"
 import { Choice, Menu } from "./Menu.tsx"
 import { Bone, Elapsed, Icon } from "./parts.tsx"
 import { TokenAlertButton } from "./AlertsSheet.tsx"
@@ -89,7 +90,7 @@ const RecentTrades = ({ onOpen, token }: TokenProps) => {
   const { mint, priceUsd, supply, symbol } = token
   const [group, setGroup] = useState<Group>("all")
   const kinds: ReadonlyArray<WatchedKind> = group === "all" ? [] : [group]
-  const { data, hasFailed, isLive } = usePoll(`${mint}:${group}`, LIVE_MS, (signal) => readTrades(mint, { kinds, minUsd: 0 }, signal))
+  const { data, hasFailed, isLive } = usePoll(`${mint}:${group}`, LIVE_MS, (signal) => readTrades(mint, { kinds, minUsd: 0 }, findTraders, signal))
   // Baris yang sedang ditunjuk kursor tidak boleh bergeser karena ada trade baru.
   const [held, setHeld] = useState<ReadonlyArray<Trade> | null>(null)
   const trades = held ?? data

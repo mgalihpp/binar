@@ -8,6 +8,7 @@ import { sideLabel, traderName } from "../../report/trades.ts"
 import { playSound } from "./alertSound.ts"
 import { addHistory, alertState, syncRules, useAlerts } from "./alertStore.ts"
 import { LIVE_MS, visitAlert } from "./data.ts"
+import { findTraders } from "./findTraders.ts"
 import icon from "./icon.svg"
 import { Elapsed, Icon, TokenIcon } from "./parts.tsx"
 import { KindBadges, sideTone } from "./trader.tsx"
@@ -107,7 +108,7 @@ export const TradeAlerts = () => {
 
   useEffect(() => {
     const controller = new AbortController()
-    const watch = makeTradeWatcher()
+    const watch = makeTradeWatcher(findTraders)
     let timer: ReturnType<typeof setTimeout> | undefined
     const check = async () => {
       const alerts = await watch(alertState().rules, AbortSignal.any([controller.signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]))

@@ -1,4 +1,4 @@
-import type { Trade, Trader, TraderKind } from "../domain/Trade.ts"
+import { feePayerApp, type Trade, type Trader, type TraderKind } from "../domain/Trade.ts"
 import { shortAddress } from "./format.ts"
 import { say } from "./language.ts"
 
@@ -10,5 +10,9 @@ export const KIND_LABELS: Record<TraderKind, () => string> = {
   exchange: () => say("Bursa", "Exchange")
 }
 
-export const traderName = ({ address, name, twitter }: Trader): string => (twitter === null ? name ?? shortAddress(address) : `@${twitter}`)
+export const traderName = ({ address, name, twitter }: Trader): string => {
+  const app = feePayerApp(address)
+  if (app !== null) return say(`Pengguna ${app}`, `${app} user`)
+  return twitter === null ? name ?? shortAddress(address) : `@${twitter}`
+}
 export const sideLabel = (side: Trade["side"]): string => (side === "buy" ? say("Beli", "Buy") : say("Jual", "Sell"))
