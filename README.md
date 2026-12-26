@@ -15,12 +15,8 @@
 
 <img src="docs/desktop.webp" alt="Pool list on desktop" />
 
-<img src="docs/trades.webp" width="49%" alt="Recent trades and top traders of a token" />
-<img src="docs/alerts.webp" width="49%" alt="Alert sound and position settings, with a sample alert" />
-
-<img src="docs/mobile-screening.webp" width="32%" alt="Screening on mobile" />
 <img src="docs/mobile-token.webp" width="32%" alt="Token report on mobile" />
-<img src="docs/mobile-wallet.webp" width="32%" alt="Wallet details on mobile" />
+<img src="docs/mobile-watchlist.webp" width="32%" alt="Watchlist on mobile" />
 
 </div>
 
@@ -39,11 +35,10 @@ Binar runs on the web, in the terminal, and as a Telegram bot, in Indonesian or 
 - **Wallet details.** Each wallet shows its total assets and how much of the token it still holds. Click a wallet to see what it bought and sold, its profit on the token, and its latest trades.
 - **Trade alerts.** Set an alert on up to 20 tokens. For each token you choose buys or sells, which wallet groups to follow, and the minimum value. You also choose where alerts appear, how long they stay, and which sound plays for buys and for sells. The sound can be your own MP3 or WAV file.
 - **Radar.** Lists pools with a volume spike, pools where many people are opening LP positions, and new pools that are already busy. Drag a column by its heading to change the order.
+- **Watchlist.** Tap the star in a pool report to save the pool, for example one where you have an open position. Saved pools stay in the Watchlist tab even after they drop out of the screening list. You can save up to 50.
 - **Telegram.** The bot sends your trade alerts, even when the web app is closed. It also sends a message when a pool enters the radar, unless the pool is rated as one to avoid.
 
 The web app fetches new pool data every minute, even when its tab is in the background. Press `/` or `Ctrl+K` to search for a token or pool.
-
-<img src="docs/radar.webp" alt="Radar board on desktop" />
 
 Wallets are sized by their total assets.
 
@@ -96,7 +91,7 @@ The web app has no login. Turn on Deployment Protection or limit requests with V
 - KOL labels come from Jupiter. KOLs that Jupiter hasn't labeled don't appear unless you add the labels yourself. SOL balances and token holdings are read directly from Solana.
 - To read holders of a token with more than 50,000 holders, set `SOLANA_RPC_URL` to an RPC URL that includes an API key.
 - Telegram alerts are sent only while the bot is running. Alerts in the browser need the web app open in a tab.
-- Trade alerts are saved in `.data/trade-alerts.json`. Sound and position settings are saved in each browser.
+- Trade alerts are saved in `.data/trade-alerts.json`. Sound and position settings, and your watchlist, are saved in each browser.
 
 <details>
 <summary>Add your own wallet labels</summary>

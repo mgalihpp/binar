@@ -39,7 +39,8 @@ export class Meteora extends Context.Service<Meteora, {
     filter: ScreenFilter
   ) => Effect.Effect<ReadonlyMap<Address, PoolWindow>, SourceError>
   readonly poolsOf: (mint: Address) => Effect.Effect<PoolPage, SourceError>
-  readonly pool: (address: Address) => Effect.Effect<Pool | null, SourceError>
+  /** Alamat yang tidak dikenal Meteora tidak ikut di hasilnya. */
+  readonly poolsAt: (addresses: ReadonlyArray<Address>) => Effect.Effect<ReadonlyArray<Pool>, SourceError>
   readonly candles: (pool: Pick<Pool, "address" | "kind">, timeframe: Timeframe) => Effect.Effect<ReadonlyArray<Candle>, SourceError>
   readonly lpRecord: (wallet: Address) => Effect.Effect<LpRecord, SourceError>
 }>()("binar/meteora/Meteora") {
@@ -124,9 +125,9 @@ export class Meteora extends Context.Service<Meteora, {
         }
       })
 
-      const pool = Effect.fn("Meteora.pool")((address: Address) =>
-        findPools({ filter: `pool_address=${address}`, sort: "tvl:desc", limit: 1 }).pipe(
-          Effect.map(({ pools }) => pools[0] ?? null)
+      const poolsAt = Effect.fn("Meteora.poolsAt")((addresses: ReadonlyArray<Address>) =>
+        findPools({ filter: `pool_address=[${addresses.join()}]`, sort: "tvl:desc", limit: addresses.length }).pipe(
+          Effect.map(({ pools }) => pools)
         )
       )
 
@@ -153,7 +154,7 @@ export class Meteora extends Context.Service<Meteora, {
         )
       )
 
-      return Meteora.of({ screen, pulses, poolsOf, pool, candles, lpRecord })
+      return Meteora.of({ screen, pulses, poolsOf, poolsAt, candles, lpRecord })
     })
   ).pipe(Layer.provide(FetchHttpClient.layer))
 }

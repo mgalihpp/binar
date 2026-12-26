@@ -51,7 +51,7 @@ export interface Remote<A> {
 }
 
 interface RemoteState<A> {
-  readonly url: string
+  readonly url: string | null
   readonly data: A | null
   readonly error: Words | null
 }
@@ -59,8 +59,8 @@ interface RemoteState<A> {
 /** Kursor yang tertinggal di atas data tidak menahan apa pun selama tab tidak terlihat. */
 const isBeingRead = (hold: Hold): boolean => hold.isHeld() && document.visibilityState === "visible"
 
-/** Tetap diperbarui saat tab berada di belakang. Data lama tetap ditampilkan saat pembaruan gagal, bersama pesan errornya. */
-export const useRemote = <A>(url: string, hold: Hold): Remote<A> => {
+/** Tetap diperbarui saat tab berada di belakang. Data lama tetap ditampilkan saat pembaruan gagal, bersama pesan errornya. URL null menghentikannya. */
+export const useRemote = <A>(url: string | null, hold: Hold): Remote<A> => {
   const [state, setState] = useState<RemoteState<A>>({ url, data: null, error: null })
   const [attempt, setAttempt] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
@@ -68,6 +68,11 @@ export const useRemote = <A>(url: string, hold: Hold): Remote<A> => {
   const reload = useCallback(() => setAttempt((current) => current + 1), [])
 
   useEffect(() => {
+    if (url === null) {
+      setIsLoading(false)
+      setIsRefreshing(false)
+      return
+    }
     const controller = new AbortController()
     let isDue = false
 
@@ -199,9 +204,11 @@ export const useSecond = (): number =>
 export const TOKEN_TABS = ["overview", "trades", "holders", "lps"] as const
 export type TokenTab = typeof TOKEN_TABS[number]
 
+const LIST_PAGES = ["screen", "radar", "watchlist"] as const
+export type ListPage = typeof LIST_PAGES[number]
+
 export type Route =
-  | { readonly page: "screen" }
-  | { readonly page: "radar" }
+  | { readonly page: ListPage }
   /** `alert` hanya ada bila laporannya dibuka dari alert. Tidak ikut di URL, jadi hilang saat halaman dimuat ulang. */
   | { readonly page: "token"; readonly address: string; readonly tab: TokenTab; readonly alert?: TradeAlert }
 
@@ -220,11 +227,11 @@ const readRoute = (): Route => {
   if (first === "token" && second !== undefined && second !== "") {
     return { page: "token", address: decodeURIComponent(second), tab: TOKEN_TABS.find((tab) => `#${tab}` === location.hash) ?? "overview" }
   }
-  return first === "radar" ? { page: "radar" } : { page: "screen" }
+  return { page: LIST_PAGES.find((page) => page === first) ?? "screen" }
 }
 
 export const pathOf = (route: Route): string =>
-  route.page === "token" ? `/token/${encodeURIComponent(route.address)}${route.tab === "overview" ? "" : `#${route.tab}`}` : route.page === "radar" ? "/radar" : "/"
+  route.page === "token" ? `/token/${encodeURIComponent(route.address)}${route.tab === "overview" ? "" : `#${route.tab}`}` : route.page === "screen" ? "/" : `/${route.page}`
 
 interface Navigation {
   readonly route: Route

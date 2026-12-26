@@ -6,7 +6,7 @@ import { SourceError, UserInputError } from "../domain/Errors.ts"
 import type { MintFacts } from "../domain/Mint.ts"
 import type { BinLiquidity, BinPoolState, PoolState, Section, TickPoolState, Verification } from "../domain/OnChain.ts"
 import { isCommonQuote, type Pool, type PoolKind, type Timeframe, type TokenInfo } from "../domain/Pool.ts"
-import type { ScreenFilter, ScreenResult, TokenReport } from "../domain/Report.ts"
+import type { PoolsResult, ScreenFilter, ScreenResult, TokenReport } from "../domain/Report.ts"
 import { compareHits, detectSignals, type RadarResult } from "../domain/Radar.ts"
 import { isDevHeavy, mintRisks, verifyPool } from "../domain/Risk.ts"
 import type { HolderReport } from "../domain/Wallet.ts"
@@ -226,9 +226,9 @@ const resolveMint = Effect.fn("resolveMint")(function*(address: Address) {
   const facts = mints.get(address)
   if (facts !== undefined) return { facts, requested: null }
   const meteora = yield* Meteora
-  const pool = yield* meteora.pool(address)
-  const poolFacts = pool === null ? undefined : (yield* readMints([pool.base.address])).get(pool.base.address)
-  if (pool !== null && poolFacts !== undefined) return { facts: poolFacts, requested: pool }
+  const [pool] = yield* meteora.poolsAt([address])
+  const poolFacts = pool === undefined ? undefined : (yield* readMints([pool.base.address])).get(pool.base.address)
+  if (pool !== undefined && poolFacts !== undefined) return { facts: poolFacts, requested: pool }
   return yield* new UserInputError({
     words: words("Alamat itu bukan token Solana dan bukan pool Meteora DLMM.", "That address isn't a Solana token or a Meteora DLMM pool.")
   })
@@ -329,6 +329,15 @@ const runScreen = Effect.fn("runScreen")(function*(filter: ScreenFilter, largest
   } satisfies ScreenResult
 })
 
+const readPools = Effect.fn("readPools")(function*(addresses: ReadonlyArray<Address>, largestWallet: LargestWallet) {
+  const meteora = yield* Meteora
+  const pools = addresses.length === 0 ? [] : yield* meteora.poolsAt(addresses)
+  return {
+    generatedAt: yield* Clock.currentTimeMillis,
+    pools: pools.length === 0 ? [] : yield* assessPools(pools, largestWallet)
+  } satisfies PoolsResult
+})
+
 const runRadar = Effect.fn("runRadar")(function*(screen: Effect.Effect<ScreenResult, SourceError>) {
   const meteora = yield* Meteora
   const [{ pools }, pulses] = yield* Effect.all(
@@ -348,6 +357,8 @@ export class Binar extends Context.Service<Binar, {
   readonly screen: (filter: ScreenFilter) => Effect.Effect<ScreenResult, SourceError>
   /** Pool yang volume atau jumlah LP-nya mendadak jauh di atas biasanya. */
   readonly radar: Effect.Effect<RadarResult, SourceError>
+  /** Pool tertentu, termasuk yang terlalu kecil atau sepi untuk masuk screening. */
+  readonly pools: (addresses: ReadonlyArray<Address>) => Effect.Effect<PoolsResult, SourceError>
   /** Menerima alamat mint token atau alamat pool DLMM. */
   readonly inspect: (address: Address) => Effect.Effect<TokenReport, SourceError | UserInputError>
   /** Saldo SOL dan sisa token `mint` di tiap wallet. */
@@ -374,6 +385,11 @@ export class Binar extends Context.Service<Binar, {
           return runScreen({ minTvl, minVolume }, (mint) => Cache.get(largestWallets, mint)).pipe(Effect.provideContext(sources))
         },
         { capacity: 16, timeToLive: onlySuccess(SCREEN_TTL) }
+      )
+      const poolSets = yield* Cache.makeWith(
+        (key: string) =>
+          readPools(key.split(",").filter((address) => address !== "") as Array<Address>, (mint) => Cache.get(largestWallets, mint)).pipe(Effect.provideContext(sources)),
+        { capacity: 64, timeToLive: onlySuccess(SCREEN_TTL) }
       )
       const tokens = yield* Cache.makeWith(
         (mint: Address) => readToken(mint).pipe(Effect.provideContext(sources)),
@@ -408,6 +424,7 @@ export class Binar extends Context.Service<Binar, {
       return Binar.of({
         screen,
         radar: runRadar(screen(RADAR_FILTER)).pipe(Effect.provideContext(sources)),
+        pools: (addresses) => Cache.get(poolSets, addresses.toSorted().join()),
         inspect: (address) => Cache.get(reports, address),
         wallets: (mint, addresses) =>
           Effect.flatMap(Cache.get(mints, mint), (facts) => readWalletBalances(facts, addresses)).pipe(Effect.provideContext(sources)),
