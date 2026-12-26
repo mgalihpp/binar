@@ -6,7 +6,7 @@ import type { Address } from "@solana/addresses"
 import { elapsed } from "../../src/report/format.ts"
 import { setLanguage } from "../../src/report/language.ts"
 import { jupiterPace, makePace } from "../../src/wallets/jupiterPace.ts"
-import { readTopTraders, readTrades, readWalletTrades, scanGroup, toTopTraders, toTrader, toTrades } from "../../src/wallets/jupiterTrades.ts"
+import { readTopTraders, readTrades, isSearchDone, readWalletTrades, scanGroup, toTopTraders, toTrader, toTrades } from "../../src/wallets/jupiterTrades.ts"
 
 const identity = { label: null, categoryId: null, usernames: {}, tags: [] }
 const named = (site: string, username: string) => ({ ...identity, usernames: { [site]: { username } } })
@@ -255,6 +255,25 @@ test("wallet yang tidak bisa dihitung Jupiter tidak menahan pemeriksaan dan tida
   }) as unknown as typeof fetch
   expect(await scanGroup("mint-rusak", { groups: ["whale", "regular"], minUsd: 0, depth: 60 }, ownedBy("wallet-rusak"), new AbortController().signal))
     .toMatchObject({ checked: [], remaining: 0, unsized: 1 })
+})
+
+test("pencarian golongan baru selesai setelah semua trade lama diambil dan diperiksa", async () => {
+  const startedAt = 1_000_000
+  const isDone = (hasMore: boolean, oldestPendingAt: number | null, after = 5_000) => isSearchDone({ hasMore, oldestPendingAt }, startedAt, startedAt + after)
+  expect([isDone(true, null), isDone(false, startedAt - 1)]).toEqual([false, false])
+  // Trade yang baru masuk tidak ditunggu, dan pencarian yang macet tetap berakhir.
+  expect([isDone(false, null), isDone(false, startedAt + 1), isDone(true, startedAt - 1, 3 * 60_000)]).toEqual([true, true, true])
+
+  globalThis.fetch = (async (input: string) => {
+    const url = new URL(input)
+    if (!url.pathname.includes("/txs/")) return Response.json({ identities: {} })
+    const from = Number(url.searchParams.get("cursor") ?? 400)
+    const txs = Array.from({ length: 30 }, (_, i) => ({ ...wire(`s-${from - i}`, "buy", 1, OTHER), timestamp: new Date((from - i) * 1000).toISOString() }))
+    return Response.json({ txs: url.searchParams.has("categories") ? [] : txs, nextCursor: String(from - 30) })
+  }) as unknown as typeof fetch
+  const scan = () => scanGroup("mint-bertahap", { groups: ["smart-money"], minUsd: 0, depth: 240 }, ownedBy(OTHER), new AbortController().signal)
+  expect(await scan()).toMatchObject({ depth: 150, hasMore: true })
+  expect(await scan()).toMatchObject({ depth: 240, hasMore: false })
 })
 
 test("riwayat trade dibaca per halaman, trade baru disambung tanpa celah, dan yang terpotong tidak dianggap lengkap", async () => {

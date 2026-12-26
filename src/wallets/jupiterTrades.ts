@@ -256,6 +256,10 @@ export interface GroupScan {
   readonly checked: ReadonlyArray<Trade>
   /** Trade yang masih harus diperiksa. */
   readonly remaining: number
+  /** Waktu trade tertua yang masih harus diperiksa. */
+  readonly oldestPendingAt: number | null
+  /** Masih ada trade lama yang belum diambil sampai kedalaman yang diminta. */
+  readonly hasMore: boolean
   /** Trade yang total aset pemiliknya tidak bisa dihitung Jupiter, jadi tidak pasti whale atau trader biasa. */
   readonly unsized: number
   /** Jumlah trade terakhir yang ditelusuri, dan waktu yang tertua. */
@@ -287,8 +291,23 @@ export const scanGroup = async (
   const oldest = recent.txs.at(-1)
   const trades = toTrades(settled, identityOf)
   const checked = trades.filter((trade) => !needsTotals || totalOf(trade.trader.address) !== null || !isInGroup(["regular"])(trade))
-  return { checked, unsized: trades.length - checked.length, remaining: owned.length - settled.length, depth: recent.txs.length, since: oldest === undefined ? null : Date.parse(oldest.timestamp) }
+  const pending = owned.filter((trade) => !settled.includes(trade)).map(({ tx }) => Date.parse(tx.timestamp))
+  return {
+    checked,
+    unsized: trades.length - checked.length,
+    remaining: pending.length,
+    oldestPendingAt: pending.length === 0 ? null : Math.min(...pending),
+    hasMore: recent.nextCursor !== undefined && recent.txs.length < depth,
+    depth: recent.txs.length, since: oldest === undefined ? null : Date.parse(oldest.timestamp)
+  }
 }
+
+/** Trade yang terus gagal dibaca tidak boleh membuat pencarian berjalan selamanya. */
+const MAX_SEARCH_MS = 3 * 60_000
+
+/** Selesai berarti semua trade yang sudah ada saat pencarian dimulai sudah diperiksa. Trade yang baru masuk tidak ditunggu. */
+export const isSearchDone = ({ hasMore, oldestPendingAt }: Pick<GroupScan, "hasMore" | "oldestPendingAt">, startedAt: number, now: number): boolean =>
+  now - startedAt >= MAX_SEARCH_MS || (!hasMore && (oldestPendingAt === null || oldestPendingAt > startedAt))
 
 export const readTopTraders = async (mint: string, signal: AbortSignal): Promise<ReadonlyArray<TopTrader>> => {
   const { holderPnl } = await getJson<{ holderPnl: Readonly<Record<string, WirePnl>> }>("/v1/top-pnl-per-asset", { assetId: mint }, signal)

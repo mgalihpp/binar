@@ -4,7 +4,7 @@ import { withWhale } from "../../domain/WalletSize.ts"
 import { compact, signed, signedPercent, usd } from "../../report/format.ts"
 import { say } from "../../report/language.ts"
 import { transactionUrl } from "../../report/links.ts"
-import { GROUP_DEPTH, type GroupScan, readTopTraders, readTrades, scanGroup } from "../../wallets/jupiterTrades.ts"
+import { GROUP_DEPTH, type GroupScan, isSearchDone, readTopTraders, readTrades, scanGroup } from "../../wallets/jupiterTrades.ts"
 import { LIVE_MS, usePoll } from "./data.ts"
 import { findTraders } from "./findTraders.ts"
 import { Choice, Menu } from "./Menu.tsx"
@@ -103,9 +103,6 @@ const progressOf = ({ checked, remaining, unsized }: GroupScan) => {
   return { done, total: done + remaining }
 }
 
-/** Trade baru yang masuk satu dua tidak memunculkan lagi tampilan pencarian. */
-const isSearching = (scan: GroupScan): boolean => scan.remaining > progressOf(scan).total * .05
-
 /** Null berarti bacaan pertama belum datang, jadi jumlahnya belum diketahui. */
 const SearchProgress = ({ found, group, scan }: { found: number; group: Group; scan: GroupScan | null }) => {
   const progress = scan === null ? null : progressOf(scan)
@@ -136,7 +133,8 @@ const TRADE_COLUMNS = ["", "", "num", "num wide", "num wide", "num wide", "walle
 
 const RecentTrades = ({ onOpen, token }: TokenProps) => {
   const { mint, priceUsd, supply, symbol } = token
-  const [group, setGroup] = useState<Group>("all")
+  const [{ group, startedAt }, setSearch] = useState<{ readonly group: Group; readonly startedAt: number }>({ group: "all", startedAt: 0 })
+  const setGroup = (next: Group) => setSearch({ group: next, startedAt: Date.now() })
   const { data, hasFailed, isLive } = usePoll(`${mint}:${group}`, LIVE_MS, async (signal): Promise<{ readonly trades: ReadonlyArray<Trade>; readonly scan: GroupScan | null }> => {
     if (group === "all") return { trades: await readTrades(mint, findTraders, signal), scan: null }
     const scan = await scanGroup(mint, { groups: [group], minUsd: 0, depth: GROUP_DEPTH }, findTraders, signal)
@@ -149,7 +147,7 @@ const RecentTrades = ({ onOpen, token }: TokenProps) => {
   // Setelah pencarian selesai, trade baru yang ramai tidak memunculkan lagi tampilan pencarian.
   const key = `${mint}:${group}`
   const [finishedKey, setFinishedKey] = useState<string | null>(null)
-  const isLooking = group !== "all" && finishedKey !== key && (scan === null ? !hasFailed : isSearching(scan))
+  const isLooking = group !== "all" && finishedKey !== key && (scan === null ? !hasFailed : !isSearchDone(scan, startedAt, Date.now()))
   if (scan !== null && !isLooking && finishedKey !== key) setFinishedKey(key)
   const isLoading = isLooking || (trades === null && !hasFailed)
   const isEmpty = !isLoading && trades?.length === 0
