@@ -80,7 +80,8 @@ html { overscroll-behavior-y: contain; }
 .badge { padding: 3px 9px; border-radius: 999px; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, currentColor 16%, transparent); }
 /* Setinggi baris .sub, jadi tinggi daftar tidak berubah. */
 .stat-badge { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 6px; border-radius: 5px; vertical-align: top; font-size: 12px; line-height: 18px; font-weight: 600; background: color-mix(in srgb, currentColor 20%, transparent); }
-.stat-badge.step { color: var(--primary); } .stat-badge.swap-fee { color: var(--warn); } .stat-badge.pool-tvl { color: var(--base); }
+.stat-badge.step { color: var(--primary); } .stat-badge.swap-fee { color: var(--warn); }
+.pool-tvl.small { color: var(--bad); } .pool-tvl.medium { color: var(--gold); } .pool-tvl.large { color: var(--base); } .pool-tvl.huge { color: var(--good); }
 .stat-badge.age { color: var(--text-2); } .stat-badge.market-cap { color: var(--good); } .stat-badge.holders { color: var(--primary); }
 .stat-badge + .stat-badge { margin-left: 6px; } .result .pool-tvl { margin-right: 6px; }
 .stat-badge .icon { width: 12px; height: 12px; stroke-width: 2; }

@@ -79,8 +79,11 @@ export const FeeBadge = ({ pool }: { pool: Pool }) => (
   <StatBadge className="swap-fee" icon="coin" label="Fee" value={`${Number.parseFloat(percent(pool.baseFeePct))}%`} />
 )
 
+/** Merah kecil, kuning sedang, ungu besar, hijau sangat besar. */
+const tvlSize = (tvl: number): string => tvl < 10_000 ? "small" : tvl < 100_000 ? "medium" : tvl < 1_000_000 ? "large" : "huge"
+
 export const TvlBadge = ({ className = "", pool }: { pool: Pool; className?: string }) => (
-  <StatBadge className={`pool-tvl ${className}`} icon="droplet" label="TVL" value={usd(pool.tvl)} />
+  <StatBadge className={`pool-tvl ${tvlSize(pool.tvl)} ${className}`} icon="droplet" label="TVL" value={usd(pool.tvl)} />
 )
 
 export const AgeBadge = ({ now, pool }: { pool: Pool; now: number }) => (
