@@ -66,6 +66,8 @@ h1 { font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.01e
 @keyframes spin { to { rotate: 360deg; } }
 
 html { overscroll-behavior-y: contain; }
+/* Halaman di belakang dialog diam di tempatnya; ruang scrollbar-nya dipakai scrollbar dialog. */
+html:has(dialog:modal) { overflow: hidden; scrollbar-gutter: auto; padding-right: var(--scrollbar, 0px); }
 .list-pane, .token-page { position: relative; transition: translate 250ms var(--ease); }
 [data-pulling] { translate: 0 var(--pull); transition: none; }
 :has(> .refreshing) { translate: 0 52px; }
@@ -542,8 +544,6 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   .links > * { justify-content: center; width: 32px; min-height: 32px; padding: 0; border-radius: 999px; background-color: var(--surface-2); }
   .tiles { grid-template-columns: repeat(4, 1fr); }
   .tabs { top: calc(60px + var(--head)); } .progress { top: 61px; }
-  /* Halaman di belakang dialog diam di tempatnya; ruang scrollbar-nya dipakai scrollbar dialog. */
-  html:has(dialog:modal) { overflow: hidden; scrollbar-gutter: auto; padding-right: var(--scrollbar, 0px); }
   /* Yang bergulir adalah layarnya, jadi scrollbar ada di tepi layar dan panelnya setinggi isinya. */
   .sheet { inset: 0; max-width: none; height: calc(100dvh - var(--covered, 0px)); max-height: none; margin: 0; border-radius: 0; background: none; overflow-y: auto; overscroll-behavior: contain; }
   .sheet[open] { display: flex; animation: none; }
