@@ -176,7 +176,7 @@ export const readHolders = Effect.fn("readHolders")(function*(
   } satisfies HolderReport
 })
 
-const tokenAccountOf = async (owner: Address, mint: MintFacts): Promise<Address> => {
+export const tokenAccountOf = async (owner: Address, mint: MintFacts): Promise<Address> => {
   const encoder = getAddressEncoder()
   const [address] = await getProgramDerivedAddress({
     programAddress: ASSOCIATED_TOKEN_PROGRAM,

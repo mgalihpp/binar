@@ -5,7 +5,7 @@ import { SolanaAddress } from "../domain/Address.ts"
 import { SourceError } from "../domain/Errors.ts"
 import { requestJson } from "../http.ts"
 import { words } from "../domain/Words.ts"
-import { sponsoredTrader, TransactionWire } from "./Transactions.ts"
+import { tradeOwners, type TransactionOwners, TransactionWire } from "./Transactions.ts"
 
 const PUBLIC_RPC = "https://api.mainnet-beta.solana.com"
 /** RPC publik Solana hanya melayani 10 `getTransaction` per 10 detik, terlalu sedikit untuk daftar trade. */
@@ -61,6 +61,7 @@ const ScannedAccounts = envelope(Schema.Struct({
   value: Schema.Array(Schema.Struct({ pubkey: SolanaAddress, account: RawAccountWire }))
 }))
 const Transaction = envelope(Schema.NullOr(TransactionWire))
+const Signatures = envelope(Schema.Array(Schema.Struct({ signature: Schema.String, err: Schema.Unknown })))
 const LargestAccounts = envelope(Schema.Struct({
   context: Context_,
   value: Schema.Array(Schema.Struct({ address: SolanaAddress, uiAmountString: Schema.FiniteFromString }))
@@ -90,7 +91,9 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
   /** Saldo SOL. Wallet yang belum pernah menerima SOL bernilai nol. */
   readonly solBalances: (addresses: ReadonlyArray<Address>) => Effect.Effect<ReadonlyArray<number>, SourceError>
   /** Trader di transaksi yang gasnya dibayar wallet lain. */
-  readonly sponsoredTrader: (signature: string) => Effect.Effect<Address | null, SourceError>
+  readonly tradeOwners: (mint: Address, signature: string) => Effect.Effect<TransactionOwners, SourceError>
+  /** Transaksi berhasil terbaru yang menyentuh satu akun. */
+  readonly signatures: (address: Address, limit: number) => Effect.Effect<ReadonlyArray<string>, SourceError>
   readonly scan: (
     request: ScanRequest
   ) => Effect.Effect<AtSlot<ReadonlyArray<RawAccount & { readonly address: Address }>>, SourceError>
@@ -173,7 +176,7 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
         return pages.flatMap(({ value }) => value.map((account) => (account?.lamports ?? 0) / LAMPORTS_PER_SOL))
       })
 
-      const readSponsoredTrader = Effect.fn("SolanaRpc.sponsoredTrader")(function*(signature: string) {
+      const readTradeOwners = Effect.fn("SolanaRpc.tradeOwners")(function*(mint: Address, signature: string) {
         const transaction = yield* call(
           "getTransaction",
           [signature, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 1 }],
@@ -188,8 +191,13 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
             words: words("Transaksi belum tersedia di RPC.", "The RPC doesn't have the transaction yet.")
           })
         }
-        return sponsoredTrader(transaction)
+        return tradeOwners(transaction, mint)
       })
+
+      const signatures = Effect.fn("SolanaRpc.signatures")((address: Address, limit: number) =>
+        call("getSignaturesForAddress", [address, { limit, commitment: "confirmed" }], Signatures, READ_TIMEOUT_MS, transactionUrl).pipe(
+          Effect.map((found) => found.flatMap(({ err, signature }) => (err === null ? [signature] : [])))
+        ))
 
       const scan = Effect.fn("SolanaRpc.scan")(({ filters, program, slice }: ScanRequest) =>
         call(
@@ -214,7 +222,7 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
         )
       )
 
-      return SolanaRpc.of({ accounts, parsedAccounts, solBalances, sponsoredTrader: readSponsoredTrader, scan, largestTokenAccounts })
+      return SolanaRpc.of({ accounts, parsedAccounts, solBalances, tradeOwners: readTradeOwners, signatures, scan, largestTokenAccounts })
     })
   ).pipe(Layer.provide(FetchHttpClient.layer))
 }

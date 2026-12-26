@@ -145,7 +145,8 @@ const sampleAlert = () => ({
     valueUsd: 12_300,
     amount: 200,
     tradedAt: Date.now(),
-    signature: ""
+    signature: "",
+    ownership: "confirmed" as const
   }
 })
 

@@ -9,6 +9,9 @@ export interface Trader {
   readonly kinds: ReadonlyArray<TraderKind>
 }
 
+/** Hasil pemeriksaan pemilik trade di Solana. "unread" akan diperiksa lagi, "unknown" memang tidak bisa dipastikan. */
+export type Ownership = "confirmed" | "unknown" | "unread"
+
 export interface Trade {
   readonly id: string
   readonly side: "buy" | "sell"
@@ -17,6 +20,8 @@ export interface Trade {
   readonly amount: number
   readonly tradedAt: number
   readonly signature: string
+  /** Trader hanya boleh diberi golongan bila "confirmed". */
+  readonly ownership: Ownership
 }
 
 /**
@@ -26,14 +31,18 @@ export interface Trade {
 const FEE_PAYERS: ReadonlyMap<string, string> = new Map([["AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51", "FOMO"]])
 export const feePayerApp = (address: string): string | null => FEE_PAYERS.get(address) ?? null
 
-/** Trader asli satu transaksi. Null bila transaksinya terbaca tapi tradernya tidak bisa dipastikan. */
-export interface TradeOwner {
+/** Pemegang token yang bertambah atau berkurang di satu transaksi. Null bila tidak bisa dipastikan. */
+export interface TradeOwners {
+  readonly buyer: string | null
+  readonly seller: string | null
+}
+
+export interface SignedOwners extends TradeOwners {
   readonly signature: string
-  readonly trader: string | null
 }
 
 /** Transaksi yang gagal dibaca tidak ada di hasilnya, jadi bisa dicoba lagi. */
-export type FindTraders = (signatures: ReadonlyArray<string>, signal: AbortSignal) => Promise<ReadonlyArray<TradeOwner>>
+export type FindTraders = (mint: string, signatures: ReadonlyArray<string>, signal: AbortSignal) => Promise<ReadonlyArray<SignedOwners>>
 
 /** Harga satu token saat trade itu terjadi. Null bila jumlah tokennya nol. */
 export const tradePrice = ({ amount, valueUsd }: Pick<Trade, "amount" | "valueUsd">): number | null => (amount > 0 ? valueUsd / amount : null)
@@ -53,6 +62,59 @@ export interface TopTrader {
   readonly soldUsd: number
   /** Porsi yang sudah dijual dari semua yang dibeli. Null bila tokennya tidak didapat dari membeli. */
   readonly soldPct: number | null
+}
+
+/** Riwayat satu wallet pada satu token. */
+export interface WalletPosition {
+  readonly buys: number
+  readonly sells: number
+  readonly boughtUsd: number
+  readonly soldUsd: number
+  readonly averageCostUsd: number
+  readonly realizedUsd: number
+  readonly unrealizedUsd: number
+  readonly totalUsd: number
+  readonly totalPct: number
+  /** Ada sedikit selisih antara riwayat trade dan sisa tokennya. */
+  readonly isEstimate: boolean
+}
+
+/** Selisih di atas ini membuat hasilnya hanya perkiraan. */
+const EXACT = .001
+/** Selisih di atas ini membuat untung ruginya tidak layak ditampilkan. */
+const MAX_UNEXPLAINED = .02
+
+/**
+ * Untung rugi dari daftar trade satu wallet. Null bila beli dikurangi jual tidak
+ * cocok dengan sisa tokennya, karena berarti ada trade atau transfer yang tidak tercatat.
+ */
+export const positionFromTrades = (
+  trades: ReadonlyArray<Pick<Trade, "side" | "amount" | "valueUsd">>,
+  heldAmount: number,
+  priceUsd: number
+): WalletPosition | null => {
+  const sum = (side: Trade["side"]) => trades.filter((trade) => trade.side === side)
+    .reduce((total, { amount, valueUsd }) => ({ count: total.count + 1, amount: total.amount + amount, usd: total.usd + valueUsd }), { count: 0, amount: 0, usd: 0 })
+  const bought = sum("buy")
+  const sold = sum("sell")
+  const unexplained = Math.abs(bought.amount - sold.amount - heldAmount) / bought.amount
+  if (bought.amount <= 0 || bought.usd <= 0 || unexplained > MAX_UNEXPLAINED) return null
+  const averageCostUsd = bought.usd / bought.amount
+  const realizedUsd = sold.usd - sold.amount * averageCostUsd
+  const unrealizedUsd = heldAmount * (priceUsd - averageCostUsd)
+  const totalUsd = realizedUsd + unrealizedUsd
+  return {
+    buys: bought.count,
+    sells: sold.count,
+    boughtUsd: bought.usd,
+    soldUsd: sold.usd,
+    averageCostUsd,
+    realizedUsd,
+    unrealizedUsd,
+    totalUsd,
+    totalPct: (totalUsd / bought.usd) * 100,
+    isEstimate: unexplained > EXACT
+  }
 }
 
 /** Golongan yang gerakannya layak diberi alert. */
