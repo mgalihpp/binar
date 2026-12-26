@@ -82,8 +82,6 @@ const POSITION_LABELS: Record<Position, () => string> = {
   "bottom-right": () => say("Kanan bawah", "Bottom right")
 }
 
-const FILE_KEY = "file"
-
 /** Suara bawaan atau file milik pengguna, dipilih terpisah untuk beli dan jual. */
 const SoundPicker = ({ label, onChoose, onError, selected, side, volume }: { label: string; side: Trade["side"]; selected: SoundKey; volume: number; onChoose: (key: SoundKey) => void; onError: (error: string | null) => void }) => {
   const [custom, setCustom] = useState(() => loadCustomSound(side))
@@ -107,22 +105,21 @@ const SoundPicker = ({ label, onChoose, onError, selected, side, volume }: { lab
     <div className="field">
       <span>{label}</span>
       <div className="sound-picker">
-        <Select<SoundKey | typeof FILE_KEY>
+        <Select<SoundKey>
           label={label}
           selected={selected}
           options={[
             { key: "none", name: say("Tanpa suara", "No sound") },
             ...TONE_KEYS.map((key) => ({ key, name: tell(toneName(key)) })),
-            ...(custom === null ? [] : [{ key: "custom" as const, name: custom.name }]),
-            { key: FILE_KEY, name: say("Pilih file sendiri", "Choose your own file") }
+            ...(custom === null ? [] : [{ key: "custom" as const, name: custom.name }])
           ]}
           onChoose={(key) => {
-            if (key === FILE_KEY) return fileInput.current?.click()
             onChoose(key)
             play(key)
           }}
         />
         <button type="button" className="round" aria-label={`${say("Putar", "Play")} ${label}`} onClick={() => play(selected)}><Icon name="play" /></button>
+        <button type="button" className="round" title={say("Upload suara sendiri", "Upload your own sound")} aria-label={`${say("Upload suara sendiri", "Upload your own sound")}: ${label}`} onClick={() => fileInput.current?.click()}><Icon name="upload" /></button>
       </div>
       <input ref={fileInput} type="file" accept="audio/*" hidden onChange={upload} />
     </div>
@@ -178,7 +175,7 @@ const LookForm = () => {
           <span>Volume <span className="muted">{Math.round(look.volume * 100)}%</span></span>
           <input type="range" min="0" max="1" step="0.05" style={{ "--fill": `${look.volume * 100}%` } as CSSProperties} value={look.volume} onChange={(event) => setLook({ volume: Number(event.target.value) })} />
         </label>
-        <p className="muted">{say("File sendiri: MP3 atau WAV, maksimal 1 MB.", "Your own file: MP3 or WAV, up to 1 MB.")}</p>
+        <p className="muted">{say("Tekan tombol panah untuk upload suara sendiri: MP3 atau WAV, maksimal 1 MB.", "Press the arrow button to upload your own sound: MP3 or WAV, up to 1 MB.")}</p>
         <Switch isOn={look.isNotifying} onChange={(isOn) => void setNotifying(isOn)}>{say("Notifikasi saat tab lain dibuka", "Notify me while in another tab")}</Switch>
         {error === null ? null : <p className="bad" role="alert">{error}</p>}
       </div>
