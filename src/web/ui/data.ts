@@ -2,6 +2,7 @@ import { type PointerEvent, useCallback, useEffect, useState } from "react"
 import type { Candle } from "../../domain/Chart.ts"
 import type { Pool, Timeframe } from "../../domain/Pool.ts"
 import { type Words, words } from "../../domain/Words.ts"
+import { cycleSort, type Direction, flipSort, parseSorting, type Sorting, toggleSort } from "./poolSort.ts"
 import { DATA_API, ohlcvParams, toCandles } from "../../meteora/ohlcv.ts"
 
 const REFRESH_MS = 60_000
@@ -192,4 +193,28 @@ export const useSavedChoice = <K extends string>(name: string, options: Readonly
     setChoice(next)
     localStorage.setItem(key, next)
   }]
+}
+
+interface SavedSorting<K extends string> {
+  readonly sorting: Sorting<K>
+  readonly toggle: (key: K) => void
+  readonly flip: (key: K) => void
+  readonly cycle: (key: K) => void
+  readonly reset: () => void
+}
+
+export const useSavedSorting = <K extends string>(name: string, sorts: Readonly<Record<K, { readonly first: Direction }>>): SavedSorting<K> => {
+  const key = `binar.${name}`
+  const [sorting, setSorting] = useState(() => parseSorting(localStorage.getItem(key), Object.keys(sorts) as Array<K>))
+  const save = (next: Sorting<K>) => {
+    setSorting(next)
+    localStorage.setItem(key, JSON.stringify(next))
+  }
+  return {
+    sorting,
+    toggle: (chosen) => save(toggleSort(sorting, chosen, sorts[chosen].first)),
+    flip: (chosen) => save(flipSort(sorting, chosen)),
+    cycle: (chosen) => save(cycleSort(sorting, chosen, sorts[chosen].first)),
+    reset: () => save({} as Sorting<K>)
+  }
 }

@@ -4,15 +4,16 @@ import type { ScreenResult } from "../../domain/Report.ts"
 import { compact, percent, usd } from "../../report/format.ts"
 import { netResult } from "../../report/summary.ts"
 import { Sparkline } from "./charts.tsx"
-import { type Remote, useSavedChoice } from "./data.ts"
+import { type Remote, useSavedChoice, useSavedSorting } from "./data.ts"
 import { FilterSheet } from "./filters.tsx"
 import { applyFilters, countFilters, loadFilters, NO_FILTERS, saveFilters } from "./poolFilters.ts"
 import { PullToRefresh } from "./PullToRefresh.tsx"
 import { AgeBadge, Bone, FeeBadge, Icon, Notice, PageHead, PoolIcons, PoolName, StepBadge, toneOf, TvlBadge, VerdictBadge } from "./parts.tsx"
+import { words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
 import { ARROWS, ListControls, VERDICT_TABS, type VerdictTab } from "./ListControls.tsx"
 import { useGlide } from "./motion.ts"
-import { type Direction, DIRECTIONS, flip, hourFee, SORT_KEYS, type SortKey, SORTS, sortPools } from "./poolSort.ts"
+import { type Direction, hourFee, SORT_KEYS, type SortKey, SORTS, sortPools } from "./poolSort.ts"
 
 const PAGE_SIZE = 40
 
@@ -57,7 +58,7 @@ const PoolRow = ({ assessment, isSelected, now, onSelect }: PoolRowProps) => {
 interface SortHeadProps {
   readonly className: string
   readonly title: string
-  /** `null` kalau tabel sedang diurutkan menurut kolom lain. */
+  /** `null` kalau kolom ini tidak ikut menentukan urutan. */
   readonly direction: Direction | null
   readonly onSort: () => void
 }
@@ -115,8 +116,7 @@ interface ScreenPageProps {
 
 export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
   const [verdict, setVerdict] = useSavedChoice("verdict", VERDICT_TABS, "semua")
-  const [sort, setSort] = useSavedChoice("sort", SORT_KEYS, "verdict")
-  const [direction, setDirection] = useSavedChoice("direction", DIRECTIONS, SORTS[sort].first)
+  const { cycle, flip, reset, sorting, toggle } = useSavedSorting("sorting", SORTS)
   const [filters, setFilters] = useState(() => loadFilters("binar.filters"))
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [limit, setLimit] = useState(PAGE_SIZE)
@@ -125,8 +125,8 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
   const matching = useMemo(() => (data === null ? [] : applyFilters(data.pools, filters, data.generatedAt)), [data, filters])
   const visible = useMemo(() => {
     const chosen = matching.filter((assessment) => verdict === "semua" || assessment.verdict === verdict)
-    return sortPools(chosen, sort, direction)
-  }, [direction, matching, sort, verdict])
+    return sortPools(chosen, sorting)
+  }, [matching, sorting, verdict])
 
   const shown = visible.slice(0, limit)
   const rows = useGlide(shown.map(({ pool }) => pool.address))
@@ -138,13 +138,8 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
     setVerdict(tab)
     setLimit(PAGE_SIZE)
   }
-  /** Memilih urutan yang sedang aktif membalik arahnya. */
-  const chooseSort = (key: SortKey) => {
-    setSort(key)
-    setDirection(key === sort ? flip(direction) : SORTS[key].first)
-  }
   const head = (key: SortKey, className: string, title = tell(SORTS[key].label)) => (
-    <SortHead className={className} title={title} direction={key === sort ? direction : null} onSort={() => chooseSort(key)} />
+    <SortHead className={className} title={title} direction={sorting[key] ?? null} onSort={() => cycle(key)} />
   )
   const change = (next: typeof filters) => {
     setFilters(next)
@@ -164,9 +159,11 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
         onVerdict={chooseVerdict}
         sorts={SORTS}
         sortKeys={SORT_KEYS}
-        sort={sort}
-        direction={direction}
-        onSort={chooseSort}
+        sorting={sorting}
+        defaultSort={words("Bawaan", "Default")}
+        onSort={toggle}
+        onFlipSort={flip}
+        onResetSort={reset}
         filterCount={filterCount}
         onFilter={() => setIsFilterOpen(true)}
       />

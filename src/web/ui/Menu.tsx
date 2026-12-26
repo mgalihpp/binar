@@ -11,16 +11,18 @@ interface MenuProps<K extends string> {
   readonly className: string
   /** Nama tombol untuk pembaca layar. */
   readonly label: string
-  readonly options: ReadonlyArray<{ readonly key: K; readonly content: ReactNode }>
+  readonly options: ReadonlyArray<{ readonly key: K; readonly content: ReactNode; /** Tombol tambahan di ujung baris. */ readonly aside?: ReactNode }>
   /** Daftar berarti boleh memilih lebih dari satu, dan menunya tetap terbuka setelah memilih. */
   readonly selected: K | ReadonlyArray<K>
   readonly onChoose: (key: K) => void
+  /** Petunjuk singkat di atas daftar. */
+  readonly hint?: string
   /** Isi tombol, yaitu pilihan yang sedang aktif. */
   readonly children: ReactNode
 }
 
 /** Tombol yang membuka daftar pilihan tepat di bawahnya. */
-export const Menu = <K extends string>({ children, className, label, onChoose, options, selected }: MenuProps<K>) => {
+export const Menu = <K extends string>({ children, className, hint, label, onChoose, options, selected }: MenuProps<K>) => {
   const [isOpen, setIsOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -67,8 +69,12 @@ export const Menu = <K extends string>({ children, className, label, onChoose, o
       {isOpen
         ? (
           <div ref={list} className="menu-list">
-            {options.map(({ content, key }) => (
-              <button key={key} type="button" aria-pressed={isSelected(key)} onClick={() => { onChoose(key); if (!isMultiple) close() }}>{content}</button>
+            {hint === undefined ? null : <p className="menu-hint">{hint}</p>}
+            {options.map(({ aside, content, key }) => (
+              <div key={key} className="menu-row">
+                <button type="button" aria-pressed={isSelected(key)} onClick={() => { onChoose(key); if (!isMultiple) close() }}>{content}</button>
+                {aside}
+              </div>
             ))}
           </div>
         )
