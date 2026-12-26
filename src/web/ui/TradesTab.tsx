@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react"
 import { isInGroup, sumBySide, type TopTrader, type Trade, type Trader, WATCHED_GROUPS } from "../../domain/Trade.ts"
+import { withWhale } from "../../domain/WalletSize.ts"
 import { compact, signed, signedPercent, usd } from "../../report/format.ts"
 import { say } from "../../report/language.ts"
 import { transactionUrl } from "../../report/links.ts"
@@ -48,7 +49,7 @@ const WalletCells = ({ onOpen, priceUsd, trader, wallets: { balanceOf, hasFailed
   const known = { balance: balanceOf(trader.address), hasFailed }
   return (
     <>
-      <td className="wallet-cell"><WalletButton trader={trader} onOpen={onOpen} /><small className="only-narrow"><WalletTotal total={totalOf(trader.address)} /></small></td>
+      <td className="wallet-cell"><WalletButton trader={withWhale(trader, totalOf(trader.address))} onOpen={onOpen} /><small className="only-narrow"><WalletTotal total={totalOf(trader.address)} /></small></td>
       <td className="num wide"><WalletTotal total={totalOf(trader.address)} /></td>
       <td className="num wide"><Holding {...known} priceUsd={priceUsd} /></td>
     </>
@@ -145,7 +146,13 @@ const RecentTrades = ({ onOpen, token }: TokenProps) => {
   const [held, setHeld] = useState<ReadonlyArray<Trade> | null>(null)
   const trades = held ?? data?.trades ?? null
   const scan = data?.scan ?? null
-  const isLooking = group !== "all" && (scan === null ? !hasFailed : isSearching(scan))
+  // Setelah pencarian selesai, trade baru yang ramai tidak memunculkan lagi tampilan pencarian.
+  const key = `${mint}:${group}`
+  const [finishedKey, setFinishedKey] = useState<string | null>(null)
+  const isLooking = group !== "all" && finishedKey !== key && (scan === null ? !hasFailed : isSearching(scan))
+  if (scan !== null && !isLooking && finishedKey !== key) setFinishedKey(key)
+  const isLoading = isLooking || (trades === null && !hasFailed)
+  const isEmpty = !isLoading && trades?.length === 0
   const wallets = useWalletBalances(mint, trades?.map(({ trader }) => trader.address) ?? [])
   return (
     <section className="card trade-card">
@@ -165,7 +172,16 @@ const RecentTrades = ({ onOpen, token }: TokenProps) => {
           <TokenAlertButton token={{ mint, symbol, icon: token.icon }} />
         </div>
       </header>
-      <div className={`trade-status${group === "all" ? "" : " of-group"}`}>
+      {isEmpty
+        ? (
+          <div className="no-trades">
+            <b>{scan === null ? say("Belum ada trade", "No trades yet") : say(`Tidak ada trade ${choiceLabel(group)}`, `No ${choiceLabel(group)} trades`)}</b>
+            {scan === null ? null : <ScanNote scan={scan} />}
+            {group === "all" ? null : <button type="button" className="button" onClick={() => setGroup("all")}>{say("Lihat semua wallet", "Show all wallets")}</button>}
+          </div>
+        )
+        : null}
+      <div hidden={isEmpty} className={`trade-status${isLoading ? " loading" : ""}${group === "all" ? "" : " of-group"}`}>
         {isLooking
           ? <SearchProgress group={group} scan={scan} found={trades?.length ?? 0} />
           : (
@@ -176,7 +192,8 @@ const RecentTrades = ({ onOpen, token }: TokenProps) => {
           )}
       </div>
       <div
-        className="trade-scroll"
+        hidden={isEmpty}
+        className={`trade-scroll${isLoading ? " loading" : ""}`}
         onPointerEnter={({ pointerType }) => { if (pointerType === "mouse") setHeld(data?.trades ?? null) }}
         onPointerLeave={() => setHeld(null)}
       >
@@ -186,7 +203,7 @@ const RecentTrades = ({ onOpen, token }: TokenProps) => {
             {trades === null
               ? hasFailed ? <EmptyRow>{failedText()}</EmptyRow> : <BoneRows columns={TRADE_COLUMNS} />
               : trades.length === 0
-              ? isLooking ? <BoneRows columns={TRADE_COLUMNS} /> : <EmptyRow>{scan === null ? say("Belum ada trade.", "No trades yet.") : say(`Tidak ada trade ${choiceLabel(group)}.`, `No ${choiceLabel(group)} trades.`)}</EmptyRow>
+              ? <BoneRows columns={TRADE_COLUMNS} />
               : trades.map((trade) => <TradeRow key={trade.id} trade={trade} supply={supply} wallets={wallets} priceUsd={priceUsd} onOpen={onOpen} />)}
           </tbody>
         </table>
@@ -212,7 +229,7 @@ const TopTraders = ({ onOpen, token: { mint, priceUsd } }: TokenProps) => {
   return (
     <section className="card trade-card">
       <header><h2>{say("Top trader", "Top traders")}</h2></header>
-      <div className="trade-scroll">
+      <div className={`trade-scroll${data === null && !hasFailed ? " loading" : ""}`}>
         <table className="top-table">
           <thead><tr><th>#</th><WalletHeads /><th className="num wide">{say("Beli", "Bought")}</th><th className="num wide">{say("Jual", "Sold")}</th><th className="num">{say("Terjual", "% sold")}</th><th className="num">{say("Untung", "Profit")}</th></tr></thead>
           <tbody>
