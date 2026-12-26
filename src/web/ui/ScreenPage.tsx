@@ -79,7 +79,7 @@ const PoolRowSkeleton = () => (
       <span className="pool-icons"><i className="token-icon bone" /><i className="token-icon bone" /></span>
       <span className="stack"><b className="name"><Bone>TOKEN/SOL</Bone></b><span className="sub"><Bone>{say("Bin 100, fee 2.00%, 3 hari", "Bin 100, fee 2.00%, 3 days")}</Bone></span></span>
     </span>
-    <span className="verdict"><span className="badge bone">{say("Layak pool", "Good to pool")}</span></span>
+    <span className="verdict"><span className="badge bone">{say("Pantau dulu", "Watch first")}</span></span>
     <span className="stack num score"><b><Bone>87</Bone></b><span className="sub only-narrow">{say("skor", "score")}</span></span>
     <span className="stack num fee"><b><Bone>6.69%</Bone></b><span className="sub only-narrow">fee/TVL</span></span>
     <span className="num hour"><Bone>0.03%</Bone></span>
@@ -91,11 +91,19 @@ const PoolRowSkeleton = () => (
   </li>
 )
 
-const summary = ({ generatedAt, pools, scanned }: ScreenResult): string => {
-  const verified = pools.filter(({ verification }) => verification.kind === "verified").length
+/** Hitungan verifikasi hanya muncul kalau ada pool yang belum cocok. Selebihnya cukup satu tanda centang. */
+const Summary = ({ result: { generatedAt, pools, scanned } }: { result: ScreenResult }) => {
+  const unverified = pools.filter(({ verification }) => verification.kind !== "verified").length
   const time = new Date(generatedAt).toLocaleTimeString(say("id-ID", "en-GB"), { hour: "2-digit", minute: "2-digit" })
-  const pro = pools.filter(({ pool }) => pool.kind === "dlmm_pro").length
-  return say(`${scanned} pool (${pro} DLMM Pro), ${verified} cocok dengan chain, ${time}`, `${scanned} pools (${pro} DLMM Pro), ${verified} match the chain, ${time}`)
+  return (
+    <span className="summary">
+      <span>{scanned} {say("pool", scanned === 1 ? "pool" : "pools")}</span>
+      {pools.length === 0 ? null : unverified === 0
+        ? <span className="good"><Icon name="check" />{say("Cocok dengan Solana", "Matches Solana")}</span>
+        : <span className="warn">{unverified} {say("belum cocok atau belum dicek", "unmatched or unchecked")}</span>}
+      <span>{say("Diperbarui", "Updated")} {time}</span>
+    </span>
+  )
 }
 
 interface ScreenPageProps {
@@ -147,7 +155,7 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
     <>
       <PullToRefresh isLoading={isLoading} onRefresh={reload} />
       <PageHead title="Screening">
-        {data === null ? say("Membaca pool dari Meteora dan Solana", "Reading pools from Meteora and Solana") : summary(data)}
+        {data === null ? say("Membaca pool dari Meteora dan Solana", "Reading pools from Meteora and Solana") : <Summary result={data} />}
       </PageHead>
 
       <div className="toolbar">
@@ -179,7 +187,7 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
         </div>
       </div>
 
-      {error === null ? null : <Notice isFloating={data !== null} onRetry={reload}>{tell(error)}{data === null ? null : ` ${say("Menampilkan data terakhir.", "Showing the last data.")}`}</Notice>}
+      {error === null ? null : <Notice isFloating={data !== null} onRetry={reload}>{tell(error)}{data === null ? null : ` ${say("Yang tampil masih data terakhir.", "You're seeing the last loaded data.")}`}</Notice>}
       {data !== null && visible.length === 0
         ? (
           <Notice>
