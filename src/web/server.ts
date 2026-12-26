@@ -1,5 +1,9 @@
 import { Config, Effect } from "effect"
-import { makeApi } from "./api.ts"
+import { makeApi, toResponse } from "./api.ts"
+import { ruleFile } from "../alerts/ruleFile.ts"
+import { UserInputError } from "../domain/Errors.ts"
+import { parseRule } from "../domain/TradeAlert.ts"
+import { words } from "../domain/Words.ts"
 import page from "./ui/index.html"
 
 const compress = async (request: Request, response: Response): Promise<Response> => {
@@ -10,6 +14,15 @@ const compress = async (request: Request, response: Response): Promise<Response>
   headers.set("content-encoding", "gzip")
   return new Response(Bun.gzipSync(bytes), { status: response.status, headers })
 }
+
+/** Hanya ada di server sendiri: di Vercel tidak ada file yang bertahan, jadi aturannya cukup di browser. */
+const saveRule = (request: Request) =>
+  Effect.promise(() => request.json().catch(() => null)).pipe(Effect.flatMap((body) => {
+    const rule = parseRule(body)
+    return rule === null
+      ? Effect.fail(new UserInputError({ words: words("Isi alert tidak sah.", "That alert isn't valid.") }))
+      : ruleFile.save(rule)
+  }))
 
 export const runWeb = Effect.gen(function*() {
   const api = yield* makeApi
@@ -35,6 +48,12 @@ export const runWeb = Effect.gen(function*() {
           "/api/screen": { GET: (request) => respond(request, api.screen(request.url)) },
           "/api/radar": { GET: (request) => respond(request, api.radar) },
           "/api/token/:address": { GET: (request) => respond(request, api.token(request.params.address)) },
+          "/api/wallets": { GET: (request) => respond(request, api.wallets(request.url)) },
+          "/api/alerts": {
+            GET: (request) => respond(request, toResponse(ruleFile.read)),
+            PUT: (request) => respond(request, toResponse(saveRule(request)))
+          },
+          "/api/alerts/:mint": { DELETE: (request) => respond(request, toResponse(ruleFile.remove(request.params.mint))) },
           "/api/chart/:address": { GET: (request) => respond(request, api.chart(request.params.address, request.url)) }
         },
         fetch: () => new Response("Tidak ditemukan", { status: 404 })

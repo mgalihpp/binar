@@ -30,6 +30,7 @@ import { Bone, Card, CopyAddress, Facts, Icon, Live, Notice, TokenBadges, TokenI
 import { words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
 import { PoolPicker } from "./PoolPicker.tsx"
+import { TradesTab } from "./TradesTab.tsx"
 
 const WhenOk = <A,>({ children, section }: { section: Section<A>; children: (data: A) => ReactNode }) =>
   section.status === "ok" ? <>{children(section.data)}</> : <p className="unavailable">{say("Data tidak tersedia.", "Data unavailable.")} {tell(section.reason)}</p>
@@ -366,7 +367,7 @@ const VerdictSkeleton = () => (
   <div className="verdict-banner muted" aria-hidden="true"><b><Bone>{say("Pantau dulu", "Watch first")}</Bone></b><p><Bone>{say("Harga turun 45% dari puncak 24 jam.", "Price is down 45% from its 24h high.")}</Bone></p></div>
 )
 
-const TABS = { overview: words("Ringkasan", "Overview"), holders: words("Holder", "Holders"), lps: words("LP", "LPs") } as const
+const TABS = { overview: words("Ringkasan", "Overview"), trades: words("Trade", "Trades"), holders: words("Holder", "Holders"), lps: words("LP", "LPs") } as const
 type Tab = keyof typeof TABS
 
 interface TokenPageProps {
@@ -442,6 +443,7 @@ export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPage
         ))}
       </div>
       <div ref={panel} role="tabpanel" className="cards">
+        {tab === "trades" && mint !== null ? <TradesTab key={mint} token={{ mint, symbol: token?.symbol ?? "Token", icon: token?.icon ?? "", priceUsd: token?.priceUsd ?? 0 }} /> : null}
         {tab === "holders" ? report === null ? <WalletsSkeleton title={say("KOL dan top trader", "KOLs and top traders")} /> : <HolderTab report={report} /> : null}
         {tab === "lps" ? lps === "loading" ? <WalletsSkeleton title={`${say("LP di", "LPs in")} ${assessment?.pool.name ?? "pool"}`} /> : <LpTab name={assessment?.pool.name ?? "pool"} section={lps} /> : null}
         {tab === "overview" ? (

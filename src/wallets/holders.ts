@@ -15,6 +15,7 @@ import {
   type LabelReport,
   type WalletLabel
 } from "../domain/Wallet.ts"
+import type { WalletBalance } from "../domain/WalletSize.ts"
 import { reader, toUiAmount } from "../solana/bytes.ts"
 import { ASSOCIATED_TOKEN_PROGRAM, INCINERATOR, SYSTEM_PROGRAM, TOKEN_PROGRAMS } from "../solana/programs.ts"
 import { SolanaRpc } from "../solana/Rpc.ts"
@@ -183,6 +184,24 @@ const tokenAccountOf = async (owner: Address, mint: MintFacts): Promise<Address>
   })
   return address
 }
+
+/** Saldo SOL dan sisa token tiap wallet, terbaru dari chain. */
+export const readWalletBalances = Effect.fn("readWalletBalances")(function*(mint: MintFacts, wallets: ReadonlyArray<Address>) {
+  const rpc = yield* SolanaRpc
+  const tokenAccounts = yield* Effect.promise(() => Promise.all(wallets.map((wallet) => tokenAccountOf(wallet, mint))))
+  const [sol, tokens] = yield* Effect.all(
+    [rpc.solBalances(wallets), rpc.accounts(tokenAccounts, AMOUNT_ONLY)],
+    { concurrency: 2 }
+  )
+  return wallets.map((address, i): WalletBalance => {
+    const account = tokens.value[i]
+    return {
+      address,
+      sol: sol[i] ?? 0,
+      tokenAmount: account && account.data.length === AMOUNT_ONLY.length ? toUiAmount(reader(account.data).u64(0), mint) : 0
+    }
+  })
+})
 
 /** Daftar holder Jupiter sering basi, jadi saldo tiap wallet berlabel dibaca ulang dari chain. */
 export const readLabelHoldings = Effect.fn("readLabelHoldings")(function*(

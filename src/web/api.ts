@@ -1,7 +1,8 @@
 import { Effect } from "effect"
 import { Binar, DEFAULT_FILTER } from "../app/Binar.ts"
 import { parseAddress } from "../domain/Address.ts"
-import type { SourceError, UserInputError } from "../domain/Errors.ts"
+import { type SourceError, UserInputError } from "../domain/Errors.ts"
+import { words } from "../domain/Words.ts"
 import { POOL_KINDS, TIMEFRAMES } from "../domain/Pool.ts"
 
 const MAX_FILTER = 1e12
@@ -10,12 +11,21 @@ const amount = (raw: string | null, fallback: number): number => {
   return Number.isFinite(value) ? Math.min(MAX_FILTER, Math.max(0, Math.round(value))) : fallback
 }
 
-const toResponse = <A>(effect: Effect.Effect<A, SourceError | UserInputError>): Effect.Effect<Response> =>
+const MAX_WALLETS = 60
+
+export const toResponse = <A>(effect: Effect.Effect<A, SourceError | UserInputError>): Effect.Effect<Response> =>
   effect.pipe(Effect.match({
     onSuccess: (body) => Response.json(body, { headers: { "cache-control": "no-store" } }),
     onFailure: ({ _tag, words }) =>
       Response.json({ words }, { status: _tag === "UserInputError" ? 400 : 502, headers: { "cache-control": "no-store" } })
   }))
+
+const parseWallets = (raw: string | null) => {
+  const addresses = [...new Set((raw ?? "").split(",").filter((address) => address !== ""))]
+  return addresses.length > MAX_WALLETS
+    ? Effect.fail(new UserInputError({ words: words(`Maksimal ${MAX_WALLETS} wallet sekaligus.`, `Up to ${MAX_WALLETS} wallets at a time.`) }))
+    : Effect.forEach(addresses, parseAddress)
+}
 
 /** Dipakai bersama oleh server lokal dan function Vercel. */
 export const makeApi = Effect.map(Binar, (binar) => ({
@@ -28,6 +38,13 @@ export const makeApi = Effect.map(Binar, (binar) => ({
   },
   radar: toResponse(binar.radar),
   token: (address: string) => toResponse(Effect.flatMap(parseAddress(address), binar.inspect)),
+  wallets: (url: string) => {
+    const params = new URL(url).searchParams
+    return toResponse(Effect.gen(function*() {
+      const mint = yield* parseAddress(params.get("mint") ?? "")
+      return yield* binar.wallets(mint, yield* parseWallets(params.get("addresses")))
+    }))
+  },
   chart: (address: string, url: string) => {
     const params = new URL(url).searchParams
     const timeframe = TIMEFRAMES.find((key) => key === params.get("timeframe")) ?? "1h"

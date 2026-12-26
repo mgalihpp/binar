@@ -7,6 +7,13 @@ export const Choice = ({ children, isActive }: { children: ReactNode; isActive: 
   <>{children}{isActive ? <Icon name="check" /> : <span />}</>
 )
 
+interface SelectProps<K extends string> {
+  readonly label: string
+  readonly options: ReadonlyArray<{ readonly key: K; readonly name: string }>
+  readonly selected: K
+  readonly onChoose: (key: K) => void
+}
+
 interface MenuProps<K extends string> {
   readonly className: string
   /** Nama tombol untuk pembaca layar. */
@@ -82,3 +89,16 @@ export const Menu = <K extends string>({ children, className, hint, label, onCho
     </div>
   )
 }
+
+/** Pengganti `<select>` browser, supaya semua dropdown di Binar terlihat sama. */
+export const Select = <K extends string>({ label, onChoose, options, selected }: SelectProps<K>) => (
+  <Menu
+    className="select"
+    label={label}
+    options={options.map(({ key, name }) => ({ key, content: <Choice isActive={key === selected}><span>{name}</span></Choice> }))}
+    selected={selected}
+    onChoose={onChoose}
+  >
+    <span>{options.find(({ key }) => key === selected)?.name}</span>
+  </Menu>
+)

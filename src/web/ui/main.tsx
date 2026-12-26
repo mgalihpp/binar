@@ -9,10 +9,12 @@ import icon from "./icon.svg"
 import { WIDE } from "./motion.ts"
 import { Icon, ProgressLine } from "./parts.tsx"
 import { RadarPage } from "./RadarPage.tsx"
+import { AlertsButton } from "./AlertsSheet.tsx"
 import { SearchSheet } from "./SearchSheet.tsx"
 import { saveIdentity } from "./recent.ts"
 import { ScreenPage } from "./ScreenPage.tsx"
 import { TokenPage } from "./TokenPage.tsx"
+import { TradeAlerts } from "./TradeAlerts.tsx"
 import { say } from "../../report/language.ts"
 import { LanguageSwitch, useLanguage } from "./language.tsx"
 
@@ -48,6 +50,20 @@ const App = () => {
   // Daftar hanya bergeser masuk saat kembali dari laporan, bukan saat aplikasi pertama dibuka.
   const hasOpenedReport = useRef(false)
   if (route.page === "token") hasOpenedReport.current = true
+
+  useEffect(() => {
+    const openSearch = (event: KeyboardEvent) => {
+      const isTyping = event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]") !== null
+      const isSlash = event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey && !isTyping
+      const isCommand = event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)
+      // Panel lain yang sedang terbuka tidak ditimpa.
+      if (!(isSlash || isCommand) || document.querySelector("dialog.sheet[open]") !== null) return
+      event.preventDefault()
+      setIsSearching(true)
+    }
+    addEventListener("keydown", openSearch)
+    return () => removeEventListener("keydown", openSearch)
+  }, [])
 
   const listScroll = useRef(0)
   const shownRoute = useRef(route)
@@ -93,7 +109,8 @@ const App = () => {
       <header className="topbar">
         <button type="button" className="brand" onClick={() => switchTo("screen")}><img src={icon} alt="" />Binar</button>
         <nav aria-label={say("Halaman", "Pages")}>{tabs}</nav>
-        <button type="button" className="search-button" onClick={() => setIsSearching(true)}><Icon name="search" />{say("Cari token atau pool", "Search tokens or pools")}</button>
+        <button type="button" className="search-button" onClick={() => setIsSearching(true)}><Icon name="search" /><span>{say("Cari token atau pool", "Search tokens or pools")}</span><kbd>/</kbd></button>
+        <AlertsButton />
         <LanguageSwitch />
       </header>
       <main className="list-pane" {...listHold.handlers}>
@@ -110,6 +127,7 @@ const App = () => {
         <button type="button" className="search-fab" aria-label={say("Cari token atau pool", "Search tokens or pools")} onClick={() => setIsSearching(true)}><Icon name="search" /></button>
       </div>
       {isSearching ? <SearchSheet pools={screen.data?.pools ?? null} onClose={() => setIsSearching(false)} onInspect={inspect} /> : null}
+      <TradeAlerts />
     </div>
   )
 }

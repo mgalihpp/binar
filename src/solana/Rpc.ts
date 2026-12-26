@@ -7,6 +7,7 @@ import { requestJson } from "../http.ts"
 import { words } from "../domain/Words.ts"
 
 const PUBLIC_RPC = "https://api.mainnet-beta.solana.com"
+const LAMPORTS_PER_SOL = 1_000_000_000
 const MAX_ACCOUNTS_PER_CALL = 100
 const READ_TIMEOUT_MS = 15_000
 const SCAN_TIMEOUT_MS = 45_000
@@ -40,6 +41,7 @@ interface ScanRequest {
 const Base64Data = Schema.Tuple([Schema.String, Schema.Literals(["base64"])])
 const RawAccountWire = Schema.Struct({ owner: SolanaAddress, data: Base64Data })
 const ParsedAccountWire = Schema.Struct({ owner: SolanaAddress, data: Schema.Unknown })
+const BalanceWire = Schema.Struct({ lamports: Schema.Number })
 const Context_ = Schema.Struct({ slot: Schema.Number })
 
 const envelope = <S extends Schema.ConstraintDecoder<unknown>>(result: S) =>
@@ -50,6 +52,7 @@ const envelope = <S extends Schema.ConstraintDecoder<unknown>>(result: S) =>
 
 const RawAccounts = envelope(Schema.Struct({ context: Context_, value: Schema.Array(Schema.NullOr(RawAccountWire)) }))
 const ParsedAccounts = envelope(Schema.Struct({ context: Context_, value: Schema.Array(Schema.NullOr(ParsedAccountWire)) }))
+const Balances = envelope(Schema.Struct({ context: Context_, value: Schema.Array(Schema.NullOr(BalanceWire)) }))
 const ScannedAccounts = envelope(Schema.Struct({
   context: Context_,
   value: Schema.Array(Schema.Struct({ pubkey: SolanaAddress, account: RawAccountWire }))
@@ -80,6 +83,8 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
   readonly parsedAccounts: (
     addresses: ReadonlyArray<Address>
   ) => Effect.Effect<AtSlot<ReadonlyArray<{ readonly owner: Address; readonly data: unknown } | null>>, SourceError>
+  /** Saldo SOL. Wallet yang belum pernah menerima SOL bernilai nol. */
+  readonly solBalances: (addresses: ReadonlyArray<Address>) => Effect.Effect<ReadonlyArray<number>, SourceError>
   readonly scan: (
     request: ScanRequest
   ) => Effect.Effect<AtSlot<ReadonlyArray<RawAccount & { readonly address: Address }>>, SourceError>
@@ -150,6 +155,15 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
         return { slot: oldestSlot(pages), value: pages.flatMap(({ value }) => value) }
       })
 
+      const solBalances = Effect.fn("SolanaRpc.solBalances")(function*(addresses: ReadonlyArray<Address>) {
+        const pages = yield* Effect.forEach(
+          chunk(addresses, MAX_ACCOUNTS_PER_CALL),
+          (page) => call("getMultipleAccounts", [page, { encoding: "base64", dataSlice: { offset: 0, length: 0 } }], Balances, READ_TIMEOUT_MS),
+          { concurrency: 4 }
+        )
+        return pages.flatMap(({ value }) => value.map((account) => (account?.lamports ?? 0) / LAMPORTS_PER_SOL))
+      })
+
       const scan = Effect.fn("SolanaRpc.scan")(({ filters, program, slice }: ScanRequest) =>
         call(
           "getProgramAccounts",
@@ -173,7 +187,7 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
         )
       )
 
-      return SolanaRpc.of({ accounts, parsedAccounts, scan, largestTokenAccounts })
+      return SolanaRpc.of({ accounts, parsedAccounts, solBalances, scan, largestTokenAccounts })
     })
   ).pipe(Layer.provide(FetchHttpClient.layer))
 }

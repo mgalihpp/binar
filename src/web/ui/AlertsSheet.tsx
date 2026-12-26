@@ -1,0 +1,282 @@
+import { type ChangeEvent, type CSSProperties, type ReactNode, useRef, useState } from "react"
+import { type Trade, WATCHED_KINDS } from "../../domain/Trade.ts"
+import { type AlertRule, defaultRule, MAX_RULES, SIDES } from "../../domain/TradeAlert.ts"
+import type { Words } from "../../domain/Words.ts"
+import { usd } from "../../report/format.ts"
+import { say, tell } from "../../report/language.ts"
+import { KIND_LABELS, sideLabel, traderName } from "../../report/trades.ts"
+import { loadCustomSound, MAX_SOUND_BYTES, playSound, saveCustomSound, type SoundKey, TONE_KEYS, toneName } from "./alertSound.ts"
+import { clearHistory, deleteRule, DURATIONS, type Position, POSITIONS, saveRule, setLook, useAlerts } from "./alertStore.ts"
+import { visitToken } from "./data.ts"
+import { Elapsed, Icon, TokenIcon } from "./parts.tsx"
+import { Select } from "./Menu.tsx"
+import { Sheet } from "./Sheet.tsx"
+import { showAlerts } from "./TradeAlerts.tsx"
+import { sideTone } from "./trader.tsx"
+
+type Token = Pick<AlertRule, "mint" | "symbol" | "icon">
+type View = { readonly page: "list" } | { readonly page: "look" } | { readonly page: "rule"; readonly rule: AlertRule }
+
+const Switch = ({ children, isOn, onChange }: { children: ReactNode; isOn: boolean; onChange: (isOn: boolean) => void }) => (
+  <label className="switch"><span>{children}</span><input type="checkbox" role="switch" checked={isOn} onChange={(event) => onChange(event.target.checked)} /></label>
+)
+
+const toggled = <A,>(items: ReadonlyArray<A>, item: A, isIn: boolean): ReadonlyArray<A> =>
+  isIn ? [...items, item] : items.filter((other) => other !== item)
+
+const describeRule = ({ kinds, minUsd, sides }: AlertRule): string => {
+  const side = sides.length === SIDES.length ? say("Beli dan jual", "Buys and sells") : sides.map(sideLabel).join()
+  const kind = kinds.length === WATCHED_KINDS.length ? say("semua golongan", "all groups") : kinds.map((key) => KIND_LABELS[key]()).join(", ")
+  return `${side}, ${kind}, ≥ ${usd(minUsd)}`
+}
+
+const RuleForm = ({ initial, onDone }: { initial: AlertRule; onDone: () => void }) => {
+  const isSaved = useAlerts().rules.some(({ mint }) => mint === initial.mint)
+  const [rule, setRule] = useState(initial)
+  const [minimum, setMinimum] = useState(String(initial.minUsd))
+  const [error, setError] = useState<Words | null>(null)
+  const [isBusy, setIsBusy] = useState(false)
+  const minUsd = Number(minimum)
+  const isValid = rule.sides.length > 0 && rule.kinds.length > 0 && minUsd >= 1
+  const run = async (action: Promise<Words | null>) => {
+    setIsBusy(true)
+    const failure = await action
+    setIsBusy(false)
+    if (failure === null) onDone()
+    else setError(failure)
+  }
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (isValid) void run(saveRule({ ...rule, minUsd }))
+      }}
+    >
+      <div className="sheet-body">
+        <Switch isOn={rule.isOn} onChange={(isOn) => setRule({ ...rule, isOn })}><b>{say("Alert aktif", "Alert on")}</b></Switch>
+        <h3>{say("Kabari saat ada yang", "Notify me when someone")}</h3>
+        {SIDES.map((side) => <Switch key={side} isOn={rule.sides.includes(side)} onChange={(isIn) => setRule({ ...rule, sides: toggled(rule.sides, side, isIn) })}>{side === "buy" ? say("Beli", "Buys") : say("Jual", "Sells")}</Switch>)}
+        <h3>{say("Dari golongan", "From these groups")}</h3>
+        {WATCHED_KINDS.map((kind) => <Switch key={kind} isOn={rule.kinds.includes(kind)} onChange={(isIn) => setRule({ ...rule, kinds: toggled(rule.kinds, kind, isIn) })}>{KIND_LABELS[kind]()}</Switch>)}
+        <label className="field">
+          <span>{say("Nilai minimal (USD)", "Minimum value (USD)")}</span>
+          <input type="number" inputMode="decimal" min="1" step="any" value={minimum} onChange={(event) => setMinimum(event.target.value)} />
+        </label>
+        {isValid ? null : <p className="warn">{say("Pilih minimal satu arah dan satu golongan, dengan nilai mulai $1.", "Pick at least one side and one group, with a value of $1 or more.")}</p>}
+        {error === null ? null : <p className="bad" role="alert">{tell(error)}</p>}
+      </div>
+      <footer>
+        {isSaved ? <button type="button" className="button bad" disabled={isBusy} onClick={() => run(deleteRule(rule.mint))}>{say("Hapus", "Delete")}</button> : null}
+        <button type="submit" className="button primary" disabled={!isValid || isBusy}>{say("Simpan", "Save")}</button>
+      </footer>
+    </form>
+  )
+}
+
+const POSITION_LABELS: Record<Position, () => string> = {
+  "top-left": () => say("Kiri atas", "Top left"),
+  "top-center": () => say("Tengah atas", "Top center"),
+  "top-right": () => say("Kanan atas", "Top right"),
+  "bottom-left": () => say("Kiri bawah", "Bottom left"),
+  "bottom-center": () => say("Tengah bawah", "Bottom center"),
+  "bottom-right": () => say("Kanan bawah", "Bottom right")
+}
+
+const FILE_KEY = "file"
+
+/** Suara bawaan atau file milik pengguna, dipilih terpisah untuk beli dan jual. */
+const SoundPicker = ({ label, onChoose, onError, selected, side, volume }: { label: string; side: Trade["side"]; selected: SoundKey; volume: number; onChoose: (key: SoundKey) => void; onError: (error: string | null) => void }) => {
+  const [custom, setCustom] = useState(() => loadCustomSound(side))
+  const fileInput = useRef<HTMLInputElement>(null)
+  const play = (key: SoundKey) => void playSound(side, key, volume).catch(() => {})
+  const upload = async ({ currentTarget }: ChangeEvent<HTMLInputElement>) => {
+    const file = currentTarget.files?.[0]
+    currentTarget.value = ""
+    if (file === undefined) return
+    if (file.size > MAX_SOUND_BYTES) return onError(say("File terlalu besar. Maksimal 1 MB.", "That file is too large. The limit is 1 MB."))
+    try {
+      setCustom(await saveCustomSound(side, file))
+      onError(null)
+      onChoose("custom")
+      play("custom")
+    } catch {
+      onError(say("File itu tidak bisa dipakai. Coba MP3 atau WAV lain yang lebih kecil.", "That file can't be used. Try a smaller MP3 or WAV."))
+    }
+  }
+  return (
+    <div className="field">
+      <span>{label}</span>
+      <div className="sound-picker">
+        <Select<SoundKey | typeof FILE_KEY>
+          label={label}
+          selected={selected}
+          options={[
+            { key: "none", name: say("Tanpa suara", "No sound") },
+            ...TONE_KEYS.map((key) => ({ key, name: tell(toneName(key)) })),
+            ...(custom === null ? [] : [{ key: "custom" as const, name: custom.name }]),
+            { key: FILE_KEY, name: say("Pilih file sendiri", "Choose your own file") }
+          ]}
+          onChoose={(key) => {
+            if (key === FILE_KEY) return fileInput.current?.click()
+            onChoose(key)
+            play(key)
+          }}
+        />
+        <button type="button" className="round" aria-label={`${say("Putar", "Play")} ${label}`} onClick={() => play(selected)}><Icon name="play" /></button>
+      </div>
+      <input ref={fileInput} type="file" accept="audio/*" hidden onChange={upload} />
+    </div>
+  )
+}
+
+const sampleAlert = () => ({
+  mint: "So11111111111111111111111111111111111111112",
+  symbol: "SOL",
+  icon: "https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/So11111111111111111111111111111111111111112/logo.png",
+  trade: {
+    id: `contoh-${Date.now()}`,
+    side: Math.random() < .5 ? "buy" as const : "sell" as const,
+    trader: { address: "", name: say("Contoh alert", "Sample alert"), twitter: null, kinds: ["whale" as const] },
+    valueUsd: 12_300,
+    amount: 200,
+    tradedAt: Date.now(),
+    signature: ""
+  }
+})
+
+const LookForm = () => {
+  const { look } = useAlerts()
+  const [error, setError] = useState<string | null>(null)
+  const setNotifying = async (isOn: boolean) => {
+    if (!isOn) return setLook({ isNotifying: false })
+    const permission = "Notification" in window ? await Notification.requestPermission() : "denied"
+    setLook({ isNotifying: permission === "granted" })
+    setError(permission === "granted" ? null : say("Notifikasi diblokir browser. Izinkan dulu lewat pengaturan situs.", "Your browser is blocking notifications. Allow them in the site settings first."))
+  }
+
+  return (
+    <>
+      <div className="sheet-body">
+        <h3>{say("Posisi", "Position")}</h3>
+        <div className="screen-picker" role="group" aria-label={say("Posisi alert di layar", "Alert position on screen")}>
+          {POSITIONS.map((position) => <button key={position} type="button" title={POSITION_LABELS[position]()} aria-label={POSITION_LABELS[position]()} aria-pressed={look.position === position} onClick={() => setLook({ position })}><i /></button>)}
+        </div>
+        <p className="muted">{POSITION_LABELS[look.position]()}. {say("Di HP alert selebar layar, jadi hanya atas atau bawah yang berpengaruh.", "On phones alerts span the screen, so only top or bottom matters.")}</p>
+        <div className="field">
+          <span>{say("Lama tampil", "Show for")}</span>
+          <Select
+            label={say("Lama tampil", "Show for")}
+            selected={String(look.seconds)}
+            options={DURATIONS.map((seconds) => ({ key: String(seconds), name: seconds === 0 ? say("Sampai ditutup", "Until dismissed") : say(`${seconds} detik`, `${seconds} seconds`) }))}
+            onChoose={(seconds) => setLook({ seconds: Number(seconds) })}
+          />
+        </div>
+        <h3>{say("Suara", "Sound")}</h3>
+        <SoundPicker side="buy" label={say("Saat beli", "On buys")} selected={look.buySound} volume={look.volume} onError={setError} onChoose={(buySound) => setLook({ buySound })} />
+        <SoundPicker side="sell" label={say("Saat jual", "On sells")} selected={look.sellSound} volume={look.volume} onError={setError} onChoose={(sellSound) => setLook({ sellSound })} />
+        <label className="field">
+          <span>Volume <span className="muted">{Math.round(look.volume * 100)}%</span></span>
+          <input type="range" min="0" max="1" step="0.05" style={{ "--fill": `${look.volume * 100}%` } as CSSProperties} value={look.volume} onChange={(event) => setLook({ volume: Number(event.target.value) })} />
+        </label>
+        <p className="muted">{say("File sendiri: MP3 atau WAV, maksimal 1 MB.", "Your own file: MP3 or WAV, up to 1 MB.")}</p>
+        <Switch isOn={look.isNotifying} onChange={(isOn) => void setNotifying(isOn)}>{say("Notifikasi saat tab lain dibuka", "Notify me while in another tab")}</Switch>
+        {error === null ? null : <p className="bad" role="alert">{error}</p>}
+      </div>
+      <footer>
+        <button type="button" className="button primary" onClick={() => showAlerts([sampleAlert()])}>{say("Coba alert", "Test alert")}</button>
+      </footer>
+    </>
+  )
+}
+
+const RuleList = ({ onEdit, onLook, onVisit }: { onEdit: (rule: AlertRule) => void; onLook: () => void; onVisit: (mint: string) => void }) => {
+  const { history, isShared, rules } = useAlerts()
+  const [error, setError] = useState<Words | null>(null)
+  return (
+    <div className="sheet-body">
+      <button type="button" className="look-link" onClick={onLook}><Icon name="bell" /><span>{say("Suara, posisi, dan durasi", "Sound, position, and duration")}</span><Icon name="down" /></button>
+      <h3>{say("Token yang dipantau", "Watched tokens")} <span className="muted">{rules.length}/{MAX_RULES}</span></h3>
+      {rules.length === 0
+        ? <p className="muted">{say("Belum ada. Buka sebuah token, pilih Trade, lalu tekan Pasang alert.", "None yet. Open a token, go to Trades, then press Set alert.")}</p>
+        : (
+          <ul className="rules">
+            {rules.map((rule) => (
+              <li key={rule.mint}>
+                <button type="button" className="rule" onClick={() => onEdit(rule)}>
+                  <TokenIcon token={rule} />
+                  <span className="stack"><b>{rule.symbol}</b><small>{describeRule(rule)}</small></span>
+                </button>
+                <label className="switch"><input type="checkbox" role="switch" aria-label={`Alert ${rule.symbol}`} checked={rule.isOn} onChange={async ({ target }) => setError(await saveRule({ ...rule, isOn: target.checked }))} /></label>
+              </li>
+            ))}
+          </ul>
+        )}
+      {error === null ? null : <p className="bad" role="alert">{tell(error)}</p>}
+      <p className="muted">
+        {isShared
+          ? say("Muncul di sini selama web terbuka, dan di Telegram selama bot berjalan.", "Shown here while the web app is open, and on Telegram while the bot is running.")
+          : say("Hanya muncul selama web ini terbuka.", "Only shown while this web app is open.")}
+      </p>
+      <h3 className="with-action">{say("Riwayat", "History")}{history.length === 0 ? null : <button type="button" onClick={clearHistory}>{say("Hapus", "Clear")}</button>}</h3>
+      {history.length === 0
+        ? <p className="muted">{say("Alert yang muncul akan tercatat di sini.", "Alerts you receive are listed here.")}</p>
+        : (
+          <ul className="history">
+            {history.map(({ icon, mint, symbol, trade }) => (
+              <li key={trade.id}>
+                <button type="button" onClick={() => onVisit(mint)}>
+                  <TokenIcon token={{ icon, symbol }} />
+                  <span className="stack"><b><span className={sideTone(trade.side)}>{sideLabel(trade.side)} {usd(trade.valueUsd)}</span> {symbol}</b><small>{traderName(trade.trader)}</small></span>
+                  <small><Elapsed since={trade.tradedAt} /></small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+    </div>
+  )
+}
+
+const titleOf = (view: View): string =>
+  view.page === "rule" ? `Alert ${view.rule.symbol}` : view.page === "look" ? say("Suara dan tampilan", "Sound and display") : say("Alert", "Alerts")
+
+const AlertsSheet = ({ initial, onClose }: { initial: View; onClose: () => void }) => {
+  const [view, setView] = useState(initial)
+  const back = () => setView({ page: "list" })
+  return (
+    <Sheet title={titleOf(view)} className="alerts-sheet" onClose={onClose} {...(view.page === "list" ? {} : { onBack: back })}>
+      {(close) => view.page === "rule"
+        ? <RuleForm initial={view.rule} onDone={initial.page === "rule" ? close : back} />
+        : view.page === "look"
+        ? <LookForm />
+        : <RuleList onEdit={(rule) => setView({ page: "rule", rule })} onLook={() => setView({ page: "look" })} onVisit={(mint) => { close(); visitToken(mint) }} />}
+    </Sheet>
+  )
+}
+
+export const AlertsButton = () => {
+  const [isOpen, setIsOpen] = useState(false)
+  const active = useAlerts().rules.filter(({ isOn }) => isOn).length
+  return (
+    <>
+      <button type="button" className="round alerts-button" aria-label={say("Atur alert", "Manage alerts")} title={say("Atur alert", "Manage alerts")} onClick={() => setIsOpen(true)}>
+        <Icon name="bell" />{active === 0 ? null : <span className="count">{active}</span>}
+      </button>
+      {isOpen ? <AlertsSheet initial={{ page: "list" }} onClose={() => setIsOpen(false)} /> : null}
+    </>
+  )
+}
+
+/** Membuka aturan token yang sedang dilihat. */
+export const TokenAlertButton = ({ token }: { token: Token }) => {
+  const [isOpen, setIsOpen] = useState(false)
+  const rule = useAlerts().rules.find(({ mint }) => mint === token.mint)
+  return (
+    <>
+      <button type="button" className="chip-button" data-active={rule?.isOn ? "" : undefined} onClick={() => setIsOpen(true)}>
+        <Icon name="bell" />{rule === undefined ? say("Pasang alert", "Set alert") : rule.isOn ? `Alert ≥ ${usd(rule.minUsd)}` : say("Alert mati", "Alert off")}
+      </button>
+      {isOpen ? <AlertsSheet initial={{ page: "rule", rule: rule ?? defaultRule(token) }} onClose={() => setIsOpen(false)} /> : null}
+    </>
+  )
+}

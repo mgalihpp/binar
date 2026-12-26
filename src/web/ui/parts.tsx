@@ -1,11 +1,10 @@
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import type { Verdict } from "../../domain/Assessment.ts"
 import type { Pool, TokenInfo } from "../../domain/Pool.ts"
-import { age, compact, percent, shortAddress, usd } from "../../report/format.ts"
+import { age, compact, elapsed, percent, shortAddress, usd } from "../../report/format.ts"
 import { stepName, verdictLabel, VERDICTS } from "../../report/summary.ts"
 import { say } from "../../report/language.ts"
-import icon from "./icon.svg"
-import { LanguageSwitch } from "./language.tsx"
+import { useSecond } from "./data.ts"
 
 const PATHS = {
   screen: "M4 6h16M7 12h10M10 18h4",
@@ -30,6 +29,9 @@ const PATHS = {
   clock: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 6v6l4 2",
   pie: "M21 12A9 9 0 1 1 12 3v9ZM16 3.5A9 9 0 0 1 20.5 8H16Z",
   people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 3.2a4 4 0 0 1 0 7.6M22 21v-2a5 5 0 0 0-3.5-4.8",
+  bell: "M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9ZM10 20.5a2.3 2.3 0 0 0 4 0",
+  grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
+  play: "M8 5.5v13l10-6.5z",
   external: "M10 6H6v12h12v-4M14 5h5v5M19 5l-8 8"
 } as const
 
@@ -130,20 +132,11 @@ export const Facts = ({ items }: { items: ReadonlyArray<readonly [label: string,
   </dl>
 )
 
-interface PageHeadProps {
-  readonly title: string
-  readonly children?: ReactNode
-}
-
-export const PageHead = ({ children, title }: PageHeadProps) => (
-  <header className="page-head">
-    <h1>{title}<LanguageSwitch /><img src={icon} alt="" /></h1>
-    {children === undefined ? null : <p className="muted">{children}</p>}
-  </header>
-)
-
 /** Nilai yang berubah saat data diperbarui muncul halus, bukan berganti mendadak. */
 export const Live = ({ children }: { children: string }) => <span key={children} className="live">{children}</span>
+
+/** Berdetak tiap detik. */
+export const Elapsed = ({ since }: { since: number }) => <>{elapsed(since, useSecond() * 1_000)}</>
 
 /** Garis tipis yang berjalan selama data diambil. Tingginya nol, jadi tidak menggeser apa pun. */
 export const ProgressLine = ({ isActive }: { isActive: boolean }) => <i className="progress" data-active={isActive ? "" : undefined} aria-hidden="true" />
