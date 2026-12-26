@@ -1,3 +1,5 @@
+import type { Trader } from "./Trade.ts"
+
 /** Isi satu wallet yang dibaca dari Solana. */
 export interface WalletBalance {
   readonly address: string
@@ -15,3 +17,13 @@ export const FISH_USD = 1_000
 
 export const walletSize = (totalUsd: number): WalletSize =>
   totalUsd >= WHALE_USD ? "whale" : totalUsd >= DOLPHIN_USD ? "dolphin" : totalUsd >= FISH_USD ? "fish" : "shell"
+
+/**
+ * Whale hanya punya satu arti: total asetnya mencapai batas paus. Label whale dari
+ * Jupiter baru dipakai bila total asetnya tidak diketahui.
+ */
+export const withWhale = (trader: Trader, totalUsd: number | null | undefined): Trader => {
+  if (typeof totalUsd !== "number" || trader.kinds.includes("exchange")) return trader
+  const others = trader.kinds.filter((kind) => kind !== "whale")
+  return { ...trader, kinds: totalUsd >= WHALE_USD ? [...others, "whale"] : others }
+}

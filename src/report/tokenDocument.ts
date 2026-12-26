@@ -38,7 +38,7 @@ const kolSummary = ({ holdings }: LabelReport): string => {
 export const insiderFacts = (report: TokenReport): ReadonlyArray<readonly [string, Inline]> => [
   [`${ICON.kol} KOL`, summarise(report.labels, kolSummary)],
   [`${ICON.smart} Smart LP`, summarise(report.lps, ({ checkedCount, smartCount }) => say(`${smartCount} dari ${checkedCount} LP terbesar`, `${smartCount} of the ${checkedCount} largest LPs`))],
-  [`${ICON.whale} Whale`, summarise(report.holders, ({ whaleCount }) => (whaleCount === 0 ? say("tidak ada", "none") : `${whaleCount} ${say("wallet", whaleCount === 1 ? "wallet" : "wallets")}`))],
+  [`${ICON.whale} ${say("Holder besar", "Large holders")}`, summarise(report.holders, ({ whaleCount }) => (whaleCount === 0 ? say("tidak ada", "none") : `${whaleCount} ${say("wallet", whaleCount === 1 ? "wallet" : "wallets")}`))],
   [`${ICON.holders} ${say("10 holder terbesar", "Top 10 holders")}`, summarise(report.holders, ({ top10Pct }) => say(`${percent(top10Pct)} suplai`, `${percent(top10Pct)} of supply`))]
 ]
 
@@ -163,8 +163,8 @@ const lpBlocks = (lps: LpReport): ReadonlyArray<Block> => [
 const holderBlocks = (holders: HolderReport): ReadonlyArray<Block> => [
   paragraph(
     say(
-      `${holders.holderCount === null ? "Jumlah holder tidak dihitung." : `${compact(holders.holderCount)} holder dengan saldo.`} 10 wallet terbesar memegang ${percent(holders.top10Pct)}. Pool dan program memegang ${percent(holders.programPct)}, tapi tidak dihitung sebagai whale. Wallet disebut whale kalau memegang minimal 1% suplai atau $100K.`,
-      `${holders.holderCount === null ? "Holders were not counted." : `${compact(holders.holderCount)} holders with a balance.`} The 10 largest wallets hold ${percent(holders.top10Pct)}. Pools and programs hold ${percent(holders.programPct)} but don't count as whales. A whale holds at least 1% of supply or $100K.`
+      `${holders.holderCount === null ? "Jumlah holder tidak dihitung." : `${compact(holders.holderCount)} holder dengan saldo.`} 10 wallet terbesar memegang ${percent(holders.top10Pct)}. Pool dan program memegang ${percent(holders.programPct)}, tapi tidak dihitung sebagai holder besar. Holder besar memegang minimal 1% suplai atau $100K.`,
+      `${holders.holderCount === null ? "Holders were not counted." : `${compact(holders.holderCount)} holders with a balance.`} The 10 largest wallets hold ${percent(holders.top10Pct)}. Pools and programs hold ${percent(holders.programPct)} but don't count as large holders. A large holder has at least 1% of supply or $100K.`
     )
   ),
   {
@@ -173,7 +173,7 @@ const holderBlocks = (holders: HolderReport): ReadonlyArray<Block> => [
       { title: "Wallet", align: "left" },
       { title: say("Suplai", "Supply"), align: "right" },
       { title: say("Nilai", "Value"), align: "right" },
-      { title: "Whale", align: "left" },
+      { title: say("Besar", "Large"), align: "left" },
       { title: say("Nama", "Name"), align: "left", wideOnly: true }
     ],
     rows: holders.wallets.map(({ address, identity, isWhale, label, supplyPct, valueUsd }) => [

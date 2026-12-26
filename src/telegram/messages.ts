@@ -9,7 +9,7 @@ import { alertDocument, radarDocument } from "../report/radarDocument.ts"
 import { screenDocument } from "../report/screenDocument.ts"
 import { escapeHtml, toTelegramHtml } from "../report/telegramHtml.ts"
 import { tokenDocument } from "../report/tokenDocument.ts"
-import { KIND_LABELS, sideLabel, traderName } from "../report/trades.ts"
+import { groupLabel, KIND_LABELS, sideLabel, traderName } from "../report/trades.ts"
 import type { Button, RichMessage } from "./TelegramApi.ts"
 import { say } from "../report/language.ts"
 
@@ -107,7 +107,7 @@ const MAX_TRADES_PER_MESSAGE = 5
 export const tradeAlertMessage = ({ mint, symbol }: Pick<TradeAlert, "mint" | "symbol">, alerts: ReadonlyArray<TradeAlert>, now: number): RichMessage => {
   const rows = alerts.slice(0, MAX_TRADES_PER_MESSAGE).map(({ trade: { side, signature, tradedAt, trader, valueUsd } }) => {
     const profile = trader.twitter === null ? accountUrl(trader.address) : xUrl(trader.twitter)
-    const kinds = trader.kinds.map((kind) => KIND_LABELS[kind]()).join(", ")
+    const kinds = trader.kinds.length === 0 ? groupLabel("regular") : trader.kinds.map((kind) => KIND_LABELS[kind]()).join(", ")
     return `<p>${side === "buy" ? "🟢" : "🔴"} <b>${sideLabel(side)} <a href="${transactionUrl(signature)}">${usd(valueUsd)}</a> ${escapeHtml(symbol)}</b></p><p><a href="${escapeHtml(profile)}">${escapeHtml(traderName(trader))}</a>, ${kinds}, ${elapsed(tradedAt, now)}</p>`
   })
   const hidden = alerts.length - rows.length

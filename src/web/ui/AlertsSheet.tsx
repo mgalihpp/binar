@@ -1,10 +1,10 @@
 import { type ChangeEvent, type CSSProperties, type ReactNode, useRef, useState } from "react"
-import { type Trade, WATCHED_KINDS } from "../../domain/Trade.ts"
+import { type Trade, WATCHED_GROUPS } from "../../domain/Trade.ts"
 import { type AlertRule, defaultRule, MAX_RULES, SIDES, type TradeAlert } from "../../domain/TradeAlert.ts"
 import type { Words } from "../../domain/Words.ts"
 import { usd } from "../../report/format.ts"
 import { say, tell } from "../../report/language.ts"
-import { KIND_LABELS, sideLabel, traderName } from "../../report/trades.ts"
+import { groupLabel, sideLabel, traderName } from "../../report/trades.ts"
 import { loadCustomSound, MAX_SOUND_BYTES, playSound, saveCustomSound, type SoundKey, TONE_KEYS, toneName } from "./alertSound.ts"
 import { clearHistory, deleteRule, DURATIONS, type Position, POSITIONS, saveRule, setLook, useAlerts } from "./alertStore.ts"
 import { visitAlert, visitToken } from "./data.ts"
@@ -26,7 +26,7 @@ const toggled = <A,>(items: ReadonlyArray<A>, item: A, isIn: boolean): ReadonlyA
 
 const describeRule = ({ kinds, minUsd, sides }: AlertRule): string => {
   const side = sides.length === SIDES.length ? say("Beli dan jual", "Buys and sells") : sides.map(sideLabel).join()
-  const kind = kinds.length === WATCHED_KINDS.length ? say("semua golongan", "all groups") : kinds.map((key) => KIND_LABELS[key]()).join(", ")
+  const kind = kinds.length === WATCHED_GROUPS.length ? say("semua golongan", "all groups") : kinds.map(groupLabel).join(", ")
   return `${side}, ${kind}, ≥ ${usd(minUsd)}`
 }
 
@@ -65,7 +65,7 @@ const RuleForm = ({ initial, onDone, onVisit }: RuleFormProps) => {
         <h3>{say("Kabari saat ada yang", "Notify me when someone")}</h3>
         {SIDES.map((side) => <Switch key={side} isOn={rule.sides.includes(side)} onChange={(isIn) => setRule({ ...rule, sides: toggled(rule.sides, side, isIn) })}>{side === "buy" ? say("Beli", "Buys") : say("Jual", "Sells")}</Switch>)}
         <h3>{say("Dari golongan", "From these groups")}</h3>
-        {WATCHED_KINDS.map((kind) => <Switch key={kind} isOn={rule.kinds.includes(kind)} onChange={(isIn) => setRule({ ...rule, kinds: toggled(rule.kinds, kind, isIn) })}>{KIND_LABELS[kind]()}</Switch>)}
+        {WATCHED_GROUPS.map((kind) => <Switch key={kind} isOn={rule.kinds.includes(kind)} onChange={(isIn) => setRule({ ...rule, kinds: toggled(rule.kinds, kind, isIn) })}>{groupLabel(kind)}</Switch>)}
         <label className="field">
           <span>{say("Nilai minimal (USD)", "Minimum value (USD)")}</span>
           <input type="number" inputMode="decimal" min="1" step="any" value={minimum} onChange={(event) => setMinimum(event.target.value)} />

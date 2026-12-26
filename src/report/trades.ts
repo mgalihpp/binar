@@ -1,4 +1,4 @@
-import { feePayerApp, type Trade, type Trader, type TraderKind } from "../domain/Trade.ts"
+import { feePayerApp, type Trade, type Trader, type TraderKind, type WatchedGroup } from "../domain/Trade.ts"
 import { shortAddress } from "./format.ts"
 import { say } from "./language.ts"
 
@@ -9,6 +9,8 @@ export const KIND_LABELS: Record<TraderKind, () => string> = {
   "top-trader": () => "Top trader",
   exchange: () => say("Bursa", "Exchange")
 }
+
+export const groupLabel = (group: WatchedGroup): string => (group === "regular" ? say("Trader biasa", "Regular traders") : KIND_LABELS[group]())
 
 export const traderName = ({ address, name, twitter }: Trader): string => {
   const app = feePayerApp(address)

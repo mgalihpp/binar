@@ -1,10 +1,10 @@
 import { positionFromTrades, sumBySide, type Trade, type Trader, type WalletPosition } from "../../domain/Trade.ts"
-import { DOLPHIN_USD, FISH_USD, type WalletBalance, WHALE_USD, type WalletSize, walletSize } from "../../domain/WalletSize.ts"
+import { DOLPHIN_USD, FISH_USD, type WalletBalance, WHALE_USD, type WalletSize, walletSize, withWhale } from "../../domain/WalletSize.ts"
 import { compact, price, signed, signedPercent, usd } from "../../report/format.ts"
 import { say } from "../../report/language.ts"
 import { transactionUrl, walletLinks, xLink } from "../../report/links.ts"
 import { sideLabel, traderName } from "../../report/trades.ts"
-import { HISTORY, readTrades, readWalletSummary } from "../../wallets/jupiterTrades.ts"
+import { readWalletSummary, readWalletTrades } from "../../wallets/jupiterTrades.ts"
 import { LIVE_MS, usePoll } from "./data.ts"
 import { findRelays, findTraders } from "./findTraders.ts"
 import { Bone, CopyAddress, Elapsed, Facts, Icon, SiteIcon, toneOf } from "./parts.tsx"
@@ -59,13 +59,14 @@ export const WalletSheet = ({ onClose, token: { mint, priceUsd, supply, symbol }
   const balance = balanceOf(address)
   const total = totalOf(address)
   const { data: summary, hasFailed: hasNoSummary } = usePoll(`${mint}:${address}`, SUMMARY_MS, (signal) => readWalletSummary(mint, address, signal))
-  const { data: trades, hasFailed: hasNoTrades } = usePoll(`${mint}:${address}`, LIVE_MS, async (signal) =>
-    readTrades(mint, { kinds: [], minUsd: 0, trader: address, relays: await findRelays(mint, address, signal) }, findTraders, signal))
+  const { data: history, hasFailed: hasNoTrades } = usePoll(`${mint}:${address}`, LIVE_MS, async (signal) =>
+    readWalletTrades(mint, address, await findRelays(mint, address, signal), findTraders, signal))
+  const trades = history?.trades ?? null
   const pending = (text: string) => <Bone>{text}</Bone>
   const isWaiting = (trades === null && !hasNoTrades) || (balance === null && !hasFailed) || (summary === null && !hasNoSummary)
     || (trades?.some(({ ownership }) => ownership === "unread") ?? false)
   // Catatan Jupiter melewatkan trade lewat perantara dan sering kosong untuk token yang sudah habis, jadi hitungan sendiri didahulukan.
-  const calculated = trades === null || trades.length >= HISTORY || balance === null ? null : positionFromTrades(trades, balance.tokenAmount, priceUsd)
+  const calculated = history === null || trades === null || !history.isComplete || balance === null ? null : positionFromTrades(trades, balance.tokenAmount, priceUsd)
   const position = isWaiting ? undefined : calculated ?? (isMissingTrades(summary?.position, trades ?? []) ? undefined : summary?.position)
   const size = total === undefined || total === null ? null : SIZES[walletSize(total)]
   const money = (value: number | undefined) => position === undefined ? pending("$1.24K") : value === undefined ? "-" : usd(value)
@@ -77,7 +78,7 @@ export const WalletSheet = ({ onClose, token: { mint, priceUsd, supply, symbol }
       {() => (
         <div className="sheet-body">
           <div className="wallet-head">
-            <KindBadges trader={trader} />
+            <KindBadges trader={withWhale(trader, total)} />
             <CopyAddress address={address} label={say("alamat wallet", "wallet address")} />
             {[...(twitter === null ? [] : [xLink(twitter)]), ...walletLinks(address)].map(({ href, icon, label }) => (
               <a key={label} className="site-link" href={href} target="_blank" rel="noreferrer noopener" aria-label={label} title={label}><SiteIcon name={label} src={icon} /></a>

@@ -1,11 +1,11 @@
 import { afterEach, expect, test } from "bun:test"
-import { type FindTraders, observe, positionFromTrades, sumBySide, type Trade, tradeMarketCap, tradePrice } from "../../src/domain/Trade.ts"
+import { type FindTraders, isInGroup, observe, positionFromTrades, sumBySide, type Trade, tradeMarketCap, tradePrice, type WatchedGroup } from "../../src/domain/Trade.ts"
 import { traderName } from "../../src/report/trades.ts"
 import { tradeOwners } from "../../src/solana/Transactions.ts"
 import type { Address } from "@solana/addresses"
 import { elapsed } from "../../src/report/format.ts"
 import { setLanguage } from "../../src/report/language.ts"
-import { readTopTraders, readTrades, toTopTraders, toTrader, toTrades } from "../../src/wallets/jupiterTrades.ts"
+import { readTopTraders, readTrades, readWalletTrades, scanGroup, toTopTraders, toTrader, toTrades } from "../../src/wallets/jupiterTrades.ts"
 
 const identity = { label: null, categoryId: null, usernames: {}, tags: [] }
 const named = (site: string, username: string) => ({ ...identity, usernames: { [site]: { username } } })
@@ -15,6 +15,8 @@ const trade = (id: string, tradedAt: number): Trade =>
   ({ id, side: "sell", trader: toTrader("wallet", ["whale"], null), valueUsd: 1, amount: 1, tradedAt, signature: id, ownership: "confirmed" })
 
 const noTraders = async () => []
+const readGroup = async (mint: string, groups: ReadonlyArray<WatchedGroup>, minUsd: number, find: FindTraders, signal: AbortSignal) =>
+  (await scanGroup(mint, { groups, minUsd, depth: 60 }, find, signal)).checked.filter(isInGroup(groups))
 const ownedBy = (owner: string): FindTraders => async (_, signatures) => signatures.map((signature) => ({ signature, buyer: owner, seller: null }))
 const FOMO = "AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51"
 
@@ -78,10 +80,13 @@ test("trade tetap tampil saat identitas gagal dibaca, dan filter KOL membuang ya
       : new Response(null, { status: 500 })
   }) as unknown as typeof fetch
   const { signal } = new AbortController()
-  expect((await readTrades("mint", { kinds: ["whale"], minUsd: 500 }, ownedBy("gagal"), signal)).map(({ id }) => id)).toEqual(["1"])
+  expect((await readTrades("mint", ownedBy("gagal"), signal)).map(({ id }) => id)).toEqual(["1"])
+  // Golongannya belum pasti selama identitasnya gagal dibaca, jadi dihitung masih diperiksa.
+  requested.length = 0
+  expect(await scanGroup("mint", { groups: ["whale"], minUsd: 500, depth: 60 }, ownedBy("gagal"), signal)).toMatchObject({ checked: [], remaining: 1 })
   expect(requested[0]?.searchParams.get("categories")).toBe("whale")
   expect(requested[0]?.searchParams.get("minUsdVolume")).toBe("500")
-  expect(await readTrades("mint", { kinds: ["kol"], minUsd: 0 }, ownedBy("gagal"), signal)).toEqual([])
+  expect(await readGroup("mint", ["kol"], 0, ownedBy("gagal"), signal)).toEqual([])
 })
 
 const serveFomoTrade = (id: string) => {
@@ -99,20 +104,20 @@ test("trade yang gasnya dibayar FOMO memakai alamat dan golongan trader aslinya"
     return ownedBy("asli")(mint, signatures, signal)
   }
   const { signal } = new AbortController()
-  const read = () => readTrades("mint", { kinds: [], minUsd: 0 }, find, signal)
+  const read = () => readTrades("mint", find, signal)
   expect((await read())[0]?.trader).toEqual({ address: "asli", name: "orang", twitter: "orang", kinds: [] })
   await read()
   expect(asked).toEqual([["tx-fomo-1"]])
-  expect(await readTrades("mint", { kinds: ["whale"], minUsd: 0 }, find, signal)).toEqual([])
+  expect(await readGroup("mint", ["whale"], 0, find, signal)).toEqual([])
 })
 
 test("trader asli yang gagal dibaca tidak menahan trade, tidak dianggap whale, dan dicoba lagi", async () => {
   serveFomoTrade("fomo-2")
   const { signal } = new AbortController()
-  const [shown] = await readTrades("mint", { kinds: [], minUsd: 0 }, async () => { throw new Error("RPC mati") }, signal)
+  const [shown] = await readTrades("mint", async () => { throw new Error("RPC mati") }, signal)
   expect(shown?.trader.kinds).toEqual([])
   expect(shown === undefined ? null : traderName(shown.trader)).toBe("Pengguna FOMO")
-  const [retried] = await readTrades("mint", { kinds: [], minUsd: 0 }, ownedBy("asli"), signal)
+  const [retried] = await readTrades("mint", ownedBy("asli"), signal)
   expect(retried?.trader.address).toBe("asli")
 })
 
@@ -123,7 +128,7 @@ test("pembacaan yang gagal sebagian tetap memakai trader yang sudah ketemu", asy
     if (signatures.includes("tx-banyak-1")) throw new Error("lambat")
     return ownedBy("asli")(mint, signatures, signal)
   }
-  const trades = await readTrades("mint", { kinds: [], minUsd: 0 }, find, new AbortController().signal)
+  const trades = await readTrades("mint", find, new AbortController().signal)
   expect(trades).toHaveLength(12)
   expect(trades.at(1)?.trader.address).toBe(FOMO)
   expect(trades.at(-1)?.trader.address).toBe("asli")
@@ -164,17 +169,17 @@ test("trade lewat perantara mana pun pindah ke penerimanya, dan muncul di riwaya
   }) as unknown as typeof fetch
   const find: FindTraders = async (_, signatures) => signatures.map((signature) => ({ signature, buyer: signature === "tx-relay-1" ? BUYER : OTHER, seller: null }))
   const { signal } = new AbortController()
-  const trades = await readTrades("mint-relay", { kinds: [], minUsd: 0 }, find, signal)
+  const trades = await readTrades("mint-relay", find, signal)
   expect(trades.map(({ trader }) => [trader.address, trader.kinds])).toEqual([[BUYER, []], [OTHER, []]])
-  expect(await readTrades("mint-relay", { kinds: ["whale"], minUsd: 0 }, find, signal)).toEqual([])
-  expect((await readTrades("mint-relay", { kinds: [], minUsd: 0, trader: BUYER, relays: [RELAY] }, find, signal)).map(({ id }) => id)).toEqual(["relay-1"])
+  expect(await readGroup("mint-relay", ["whale"], 0, find, signal)).toEqual([])
+  expect((await readWalletTrades("mint-relay", BUYER, [RELAY], find, signal)).trades.map(({ id }) => id)).toEqual(["relay-1"])
 })
 
 test("wallet yang tidak memegang tokennya sendiri tidak diberi golongan", async () => {
   globalThis.fetch = (async (input: string) =>
     Response.json(String(input).includes("/txs/") ? { txs: [{ ...wire("tanpa-pemilik", "buy", 900, RELAY), walletCategories: ["whale"] }] } : { identities: {} })) as unknown as typeof fetch
   const find: FindTraders = async (_, signatures) => signatures.map((signature) => ({ signature, buyer: null, seller: null }))
-  const [shown] = await readTrades("mint-kosong", { kinds: [], minUsd: 0 }, find, new AbortController().signal)
+  const [shown] = await readTrades("mint-kosong", find, new AbortController().signal)
   expect(shown?.trader).toMatchObject({ address: RELAY, kinds: [] })
 })
 
@@ -182,10 +187,81 @@ test("golongan baru diberikan setelah pemilik trade-nya terbukti di Solana", asy
   globalThis.fetch = (async (input: string) =>
     Response.json(String(input).includes("/txs/") ? { txs: [{ ...wire("paus", "buy", 900, OTHER), walletCategories: ["whale"] }] } : { identities: {} })) as unknown as typeof fetch
   const { signal } = new AbortController()
-  const read = (kinds: ReadonlyArray<"whale">, find: FindTraders) => readTrades("mint-paus", { kinds, minUsd: 0 }, find, signal)
-  expect((await read([], noTraders))[0]).toMatchObject({ ownership: "unread", trader: { kinds: [] } })
-  expect((await read(["whale"], noTraders))[0]).toMatchObject({ ownership: "unread", trader: { kinds: [] } })
-  expect((await read(["whale"], ownedBy(OTHER)))[0]).toMatchObject({ ownership: "confirmed", trader: { kinds: ["whale"] } })
+  expect((await readTrades("mint-paus", noTraders, signal))[0]).toMatchObject({ ownership: "unread", trader: { kinds: [] } })
+  expect(await scanGroup("mint-paus", { groups: ["whale"], minUsd: 0, depth: 60 }, noTraders, signal)).toMatchObject({ checked: [], remaining: 1 })
+  expect((await readGroup("mint-paus", ["whale"], 0, ownedBy(OTHER), signal))[0]).toMatchObject({ ownership: "confirmed", trader: { kinds: ["whale"] } })
+})
+
+test("whale ditentukan dari total aset pemilik aslinya, bukan dari label Jupiter", async () => {
+  const assets: Record<string, number> = { "paus-asli": 61_000, "paus-palsu": 120 }
+  globalThis.fetch = (async (input: string) => {
+    const url = new URL(input)
+    if (url.pathname.includes("/balance/")) {
+      const address = url.searchParams.get("address") ?? ""
+      return Response.json({ [address]: { balanceValue: assets[address] } })
+    }
+    if (!url.pathname.includes("/txs/")) return Response.json({ identities: {} })
+    const labelled = { ...wire("berlabel", "buy", 900, "paus-palsu"), walletCategories: ["whale"] }
+    return Response.json({ txs: url.searchParams.has("categories") ? [labelled] : [wire("tanpa-label", "sell", 68, RELAY), labelled] })
+  }) as unknown as typeof fetch
+  const find: FindTraders = async (_, signatures) =>
+    signatures.map((signature) => (signature === "tx-berlabel" ? { signature, buyer: "paus-palsu", seller: null } : { signature, buyer: null, seller: "paus-asli" }))
+  const found = await readGroup("mint-aset", ["whale"], 0, find, new AbortController().signal)
+  expect(found.map(({ trader }) => [trader.address, trader.kinds])).toEqual([["paus-asli", ["whale"]]])
+  expect((await readGroup("mint-aset", ["regular"], 0, find, new AbortController().signal)).map(({ trader }) => trader.address)).toEqual(["paus-palsu"])
+})
+
+test("wallet yang total asetnya ditolak Jupiter tetap dihitung belum diperiksa, bukan dianggap bukan whale", async () => {
+  let isBusy = true
+  globalThis.fetch = (async (input: string) => {
+    const url = new URL(input)
+    if (url.pathname.includes("/balance/")) return isBusy ? new Response(null, { status: 429 }) : Response.json({ "paus-sibuk": { balanceValue: 61_000 } })
+    return Response.json(url.pathname.includes("/txs/") ? { txs: [wire("sibuk", "buy", 59, "paus-sibuk")] } : { identities: {} })
+  }) as unknown as typeof fetch
+  const scan = () => scanGroup("mint-sibuk", { groups: ["whale", "regular"], minUsd: 0, depth: 60 }, ownedBy("paus-sibuk"), new AbortController().signal)
+  expect(await scan()).toMatchObject({ checked: [], remaining: 1 })
+  isBusy = false
+  await scan()
+  await Bun.sleep(100)
+  expect((await scan()).checked[0]?.trader.kinds).toEqual(["whale"])
+})
+
+test("wallet yang tidak bisa dihitung Jupiter tidak menahan pemeriksaan dan tidak dicap trader biasa", async () => {
+  globalThis.fetch = (async (input: string) => {
+    const url = new URL(input)
+    if (url.pathname.includes("/balance/")) return new Response(null, { status: 500 })
+    return Response.json(url.pathname.includes("/txs/") ? { txs: [wire("rusak", "buy", 59, "wallet-rusak")] } : { identities: {} })
+  }) as unknown as typeof fetch
+  expect(await scanGroup("mint-rusak", { groups: ["whale", "regular"], minUsd: 0, depth: 60 }, ownedBy("wallet-rusak"), new AbortController().signal))
+    .toMatchObject({ checked: [], remaining: 0, unsized: 1 })
+})
+
+test("riwayat trade dibaca per halaman, trade baru disambung tanpa celah, dan yang terpotong tidak dianggap lengkap", async () => {
+  let total = 70
+  const at = (n: number) => ({ ...wire(`h-${n}`, "buy", 1, OTHER), timestamp: new Date(n * 1000).toISOString() })
+  globalThis.fetch = (async (input: string) => {
+    const url = new URL(input)
+    if (!url.pathname.includes("/txs/")) return Response.json({ identities: {} })
+    const from = Number(url.searchParams.get("cursor") ?? total)
+    const txs = Array.from({ length: Math.min(30, from) }, (_, i) => at(from - i))
+    return Response.json({ txs, ...(from > 30 ? { nextCursor: String(from - 30) } : {}) })
+  }) as unknown as typeof fetch
+  const read = () => readWalletTrades("mint-panjang", OTHER, [], ownedBy(OTHER), new AbortController().signal)
+  const first = await read()
+  expect([first.trades.length, first.isComplete]).toEqual([70, true])
+  total = 135
+  const second = await read()
+  expect([second.trades.length, new Set(second.trades.map(({ id }) => id)).size, second.isComplete]).toEqual([135, 135, true])
+  total = 160
+  const third = await read()
+  expect([third.trades.length, third.trades[0]?.id, third.isComplete]).toEqual([150, "h-160", false])
+})
+
+test("trader biasa tidak mencakup golongan lain, bursa, atau trade yang pemiliknya belum pasti", () => {
+  const isRegular = (kinds: Trade["trader"]["kinds"], ownership: Trade["ownership"] = "confirmed") =>
+    isInGroup(["regular"])({ ownership, trader: { address: "a", name: null, twitter: null, kinds } })
+  expect([isRegular([]), isRegular(["top-trader"])]).toEqual([true, true])
+  expect([isRegular(["whale"]), isRegular(["kol"]), isRegular(["smart-money"]), isRegular(["exchange"]), isRegular([], "unknown")]).toEqual([false, false, false, false, false])
 })
 
 test("untung rugi dihitung dari trade hanya bila cocok dengan sisa tokennya", () => {
