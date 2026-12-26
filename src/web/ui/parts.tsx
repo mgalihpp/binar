@@ -129,13 +129,13 @@ export const Facts = ({ items }: { items: ReadonlyArray<readonly [label: string,
 
 interface PageHeadProps {
   readonly title: string
-  readonly children: ReactNode
+  readonly children?: ReactNode
 }
 
 export const PageHead = ({ children, title }: PageHeadProps) => (
   <header className="page-head">
     <h1>{title}<LanguageSwitch /><img src={icon} alt="" /></h1>
-    <p className="muted">{children}</p>
+    {children === undefined ? null : <p className="muted">{children}</p>}
   </header>
 )
 
