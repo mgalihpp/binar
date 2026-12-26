@@ -15,6 +15,6 @@ export const parseAddress = (text: string): Effect.Effect<Address, UserInputErro
   return candidate !== undefined && isAddress(candidate)
     ? Effect.succeed(candidate)
     : Effect.fail(new UserInputError({ 
-      words: words("Alamat tidak valid. Tempel alamat token atau pool yang lengkap.", "That address is not valid. Paste the full token or pool address.")
+      words: words("Alamat tidak valid. Tempel alamat token atau pool yang lengkap.", "That address isn't valid. Paste the full token or pool address.")
     }))
 }

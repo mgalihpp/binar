@@ -71,7 +71,7 @@ export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; o
           ? say("Memeriksa 30 menit terakhir", "Checking the last 30 minutes")
           : say(`${data.hits.length} dari ${data.scanned} pool sedang lebih ramai dari biasanya`, `${data.hits.length} of ${data.scanned} pools are busier than usual`)}
       </PageHead>
-      {error === null ? null : <Notice isFloating={data !== null} onRetry={reload}>{tell(error)}{data === null ? null : ` ${say("Menampilkan data terakhir.", "Showing the last data.")}`}</Notice>}
+      {error === null ? null : <Notice isFloating={data !== null} onRetry={reload}>{tell(error)}{data === null ? null : ` ${say("Yang tampil masih data terakhir.", "You're seeing the last loaded data.")}`}</Notice>}
       {data?.hits.length === 0
         ? <Notice>{say("Belum ada lonjakan.", "No spikes right now.")}</Notice>
         : null}

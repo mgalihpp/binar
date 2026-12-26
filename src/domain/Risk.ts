@@ -75,8 +75,8 @@ export const isDevHeavy = ({ base }: Pool): boolean => !base.isVerified && base.
 
 const POOL_RULES: ReadonlyArray<Rule<PoolSubject>> = [
   [({ pool }) => pool.kind === "dlmm_pro", () => warn(words(
-    "DLMM Pro masih beta tertutup: buka posisi di web Meteora perlu wallet yang masuk whitelist",
-    "DLMM Pro is in private beta: opening a position on Meteora's site needs a whitelisted wallet"
+    "DLMM Pro masih beta tertutup, jadi hanya wallet yang masuk whitelist yang bisa buka posisi di web Meteora",
+    "DLMM Pro is in private beta, so only whitelisted wallets can open a position on Meteora's site"
   ))],
   [({ pool }) => pool.isBlacklisted, () => block(words("Pool masuk daftar hitam Meteora", "Pool is blacklisted by Meteora"))],
   [({ pool }) => drawdownPct(pool) >= 80, ({ pool }) => block(fellFromHigh(pool))],
@@ -114,8 +114,8 @@ const POOL_RULES: ReadonlyArray<Rule<PoolSubject>> = [
   [
     ({ estimate }) => estimate !== null && estimate.netPct < 0,
     ({ estimate }) => warn(words(
-      `Fee 24 jam belum menutup penurunan nilai posisi (${estimate?.netPct.toFixed(1)}%)`,
-      `24h fees do not cover the drop in position value (${estimate?.netPct.toFixed(1)}%)`
+      `Fee 24 jam belum cukup menutup turunnya nilai posisi (${estimate?.netPct.toFixed(1)}%)`,
+      `24h fees don't cover the drop in position value (${estimate?.netPct.toFixed(1)}%)`
     ))
   ],
   [({ pool }) => pool.totalLps > 0 && pool.totalLps < 3, ({ pool }) => hold(words(`Hanya ada ${pool.totalLps} LP`, `Only ${pool.totalLps} LP${pool.totalLps === 1 ? "" : "s"}`))]
@@ -130,7 +130,7 @@ const verificationRisks = (verification: Verification): ReadonlyArray<Risk> => {
     case "unavailable":
       return [hold(words(
         `Belum bisa dicek ke Solana: ${verification.reason.id}`,
-        `Could not be checked on Solana: ${verification.reason.en}`
+        `Couldn't check this on Solana: ${verification.reason.en}`
       ))]
   }
 }
@@ -150,13 +150,13 @@ export const verifyPool = (pool: Pool, state: PoolState): Verification => {
   const onChainPrice = state.kind === "dlmm" ? binPrice(state, pool) : quotePerBase(state.sqrtPrice ** 2, pool)
   const priceGapPct = pool.price > 0 ? Math.abs(onChainPrice / pool.price - 1) * 100 : Number.POSITIVE_INFINITY
   const problems = [
-    ...(state.mintX === mintX.address && state.mintY === mintY.address ? [] : [words("Isi token pool di chain berbeda", "Pool tokens differ on-chain")]),
-    ...(state.enabled ? [] : [words("Pool dinonaktifkan di chain", "Pool is disabled on-chain")]),
+    ...(state.mintX === mintX.address && state.mintY === mintY.address ? [] : [words("Token di pool ini berbeda dengan data Solana", "The pool's tokens don't match Solana")]),
+    ...(state.enabled ? [] : [words("Pool sudah dinonaktifkan di Solana", "The pool is disabled on Solana")]),
     ...(priceGapPct <= Math.max(MAX_PRICE_GAP_PCT, pool.step / 25)
       ? []
       : [words(
-        `Harga di chain beda ${priceGapPct.toFixed(1)}% dari indeks`,
-        `On-chain price differs ${priceGapPct.toFixed(1)}% from the index`
+        `Harga di Solana beda ${priceGapPct.toFixed(1)}% dari data Meteora`,
+        `The price on Solana is ${priceGapPct.toFixed(1)}% off from Meteora's data`
       )])
   ]
   return problems.length === 0

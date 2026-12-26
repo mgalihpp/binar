@@ -76,7 +76,7 @@ export const useRemote = <A>(url: string, hold: Hold): Remote<A> => {
         const body = await response.json()
         if (response.ok) return () => ({ url, data: body as A, error: null })
         // Hanya kesalahan input yang pesannya ditujukan untuk pengguna; sisanya rincian teknis.
-        return fail(response.status === 400 ? body.words : words("Data belum bisa dimuat.", "Data could not be loaded yet."))
+        return fail(response.status === 400 ? body.words : words("Data gagal dimuat.", "Couldn't load the data."))
       } catch {
         return fail(words("Koneksi terputus.", "Connection lost."))
       }

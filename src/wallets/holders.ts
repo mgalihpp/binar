@@ -94,8 +94,8 @@ const readLargestHolders = Effect.fnUntraced(function*(mint: MintFacts) {
         source,
         reason: "unsupported",
         words: words(
-          `Holder token ini lebih dari ${MAX_FULL_SCAN_HOLDERS / 1000} ribu, dan RPC yang dipakai tidak menyediakan daftar holder terbesar. Isi SOLANA_RPC_URL dengan RPC berkunci.`,
-          `This token has more than ${MAX_FULL_SCAN_HOLDERS / 1000}K holders, and the current RPC does not provide the largest holders. Set SOLANA_RPC_URL to a keyed RPC.`
+          `Token ini punya lebih dari ${MAX_FULL_SCAN_HOLDERS / 1000} ribu holder, dan RPC yang dipakai tidak menyediakan daftar holder terbesar. Isi SOLANA_RPC_URL dengan URL RPC yang memakai API key.`,
+          `This token has more than ${MAX_FULL_SCAN_HOLDERS / 1000}K holders, and the current RPC doesn't list the largest ones. Set SOLANA_RPC_URL to an RPC URL that includes an API key.`
         )
       })
     )

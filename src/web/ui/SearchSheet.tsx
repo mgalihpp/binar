@@ -24,7 +24,7 @@ const ResultSkeleton = () => (
   <li className="result" aria-hidden="true">
     <i className="token-icon bone" />
     <span className="stack"><b className="name"><Bone>TOKEN</Bone></b><span className="sub"><Bone>{say("Nama token, TVL $100K", "Token name, TVL $100K")}</Bone></span></span>
-    <span className="badge bone">{say("Layak pool", "Good to pool")}</span>
+    <span className="badge bone">{say("Pantau dulu", "Watch first")}</span>
   </li>
 )
 
@@ -129,7 +129,7 @@ export const SearchSheet = ({ onClose, onInspect, pools }: SearchSheetProps) => 
                     </button>
                   </li>
                 ))}
-              {address === undefined && pools !== null && results.length === 0 ? <li className="no-result">{say("Tidak ketemu. Coba tempel alamat token atau pool.", "Not found. Try pasting a token or pool address.")}</li> : null}
+              {address === undefined && pools !== null && results.length === 0 ? <li className="no-result">{say("Tidak ketemu. Coba tempel alamat token atau pool-nya.", "Nothing found. Try pasting the token or pool address.")}</li> : null}
             </ul>
           </>
         )

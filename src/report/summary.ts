@@ -17,10 +17,10 @@ interface VerdictText {
 }
 
 export const VERDICTS: Record<Verdict, VerdictText> = {
-  layak: { icon: "✅", label: words("Layak pool", "Good to pool"), tone: "good", meaning: words("Skor tinggi, hasil LP 24 jam positif, dan cocok dengan data chain.", "High score, positive 24h LP return, and matches on-chain data.") },
-  pantau: { icon: "👀", label: words("Pantau dulu", "Watch first"), tone: "warn", meaning: words("Belum memenuhi semua syarat layak.", "Does not meet every requirement yet.") },
-  lewati: { icon: "💤", label: words("Lewati", "Skip"), tone: "muted", meaning: words("Imbal hasil atau aktivitasnya kalah dari pool lain.", "Its yield or activity trails other pools.") },
-  hindari: { icon: "⛔", label: words("Hindari", "Avoid"), tone: "bad", meaning: words("Ada risiko serius yang ditemukan.", "Serious risks were found.") }
+  layak: { icon: "✅", label: words("Layak", "Good"), tone: "good", meaning: words("Skornya tinggi, hasil LP 24 jam positif, dan datanya cocok dengan Solana.", "High score, positive 24h LP return, and the data matches Solana.") },
+  pantau: { icon: "👀", label: words("Pantau dulu", "Watch first"), tone: "warn", meaning: words("Lumayan, tapi belum memenuhi semua syarat untuk dinilai layak.", "Decent, but it doesn't meet every requirement for Good yet.") },
+  lewati: { icon: "💤", label: words("Lewati", "Skip"), tone: "muted", meaning: words("Skornya di bawah 50.", "It scores below 50.") },
+  hindari: { icon: "⛔", label: words("Hindari", "Avoid"), tone: "bad", meaning: words("Ada risiko serius.", "It has serious risks.") }
 }
 
 export const verdictLabel = (verdict: Verdict): string => tell(VERDICTS[verdict].label)
@@ -39,9 +39,9 @@ export const describeVerification = (verification: Verification): { text: string
     case "verified":
       return { text: say(`Cocok dengan akun pool di Solana (slot ${verification.slot})`, `Matches the pool account on Solana (slot ${verification.slot})`), tone: "good" }
     case "mismatch":
-      return { text: `${say("Tidak cocok dengan Solana", "Does not match Solana")}. ${verification.problems.map(tell).join(". ")}`, tone: "bad" }
+      return { text: `${say("Tidak cocok dengan Solana", "Doesn't match Solana")}. ${verification.problems.map(tell).join(". ")}`, tone: "bad" }
     case "unavailable":
-      return { text: `${say("Belum bisa dicek ke Solana", "Could not be checked on Solana")}: ${tell(verification.reason)}`, tone: "warn" }
+      return { text: `${say("Belum bisa dicek ke Solana", "Couldn't check this on Solana")}: ${tell(verification.reason)}`, tone: "warn" }
   }
 }
 
@@ -95,10 +95,10 @@ export const resultLabel = ({ pool }: PoolAssessment, now: number): string =>
   now - pool.createdAt < 86_400_000 ? say("Hasil LP sejak pool lahir", "LP return since pool launch") : say("Hasil LP 24 jam", "LP return 24h")
 
 export const ESTIMATE_NOTE = words(
-  "Hasil LP 24 jam = fee ditambah perubahan nilai posisi bila modal disebar rata di rentang harga 24 jam terakhir. Ini hitungan ke belakang, bukan ramalan.",
-  "24h LP return = fees plus the change in position value if capital was spread evenly across the last 24 hours' price range. It looks backward and is not a forecast."
+  "Hasil LP 24 jam adalah fee ditambah perubahan nilai posisi, kalau modalnya disebar rata di rentang harga 24 jam terakhir. Angka ini dihitung dari data yang sudah lewat, bukan ramalan.",
+  "24h LP return is fees plus the change in position value, assuming capital was spread evenly across the last 24 hours' price range. It uses past data and isn't a forecast."
 )
 export const LABEL_NOTE = words(
-  "Label KOL berasal dari Jupiter atau data/wallet-labels.json, bukan dari chain. Saldonya sudah dibaca ulang dari Solana. KOL yang tidak berlabel tidak akan terlihat di sini.",
-  "KOL labels come from Jupiter or data/wallet-labels.json, not from the chain. Balances were read again from Solana. Unlabelled KOLs will not show up here."
+  "Label KOL diambil dari Jupiter atau data/wallet-labels.json, sedangkan saldonya dibaca langsung dari Solana. KOL yang belum punya label tidak muncul di sini.",
+  "KOL labels come from Jupiter or data/wallet-labels.json, while balances are read directly from Solana. KOLs without a label don't show up here."
 )

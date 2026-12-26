@@ -26,7 +26,7 @@ import { LiquidityChart, LiquiditySkeleton, Sparkline } from "./charts.tsx"
 import { PoolChart, PoolChartSkeleton } from "./PoolChart.tsx"
 import type { Remote } from "./data.ts"
 import { PullToRefresh } from "./PullToRefresh.tsx"
-import { Bone, Card, CopyAddress, Facts, Icon, Live, Notice, TokenIcon, toneOf } from "./parts.tsx"
+import { Bone, Card, CopyAddress, Facts, Icon, Live, Notice, TokenBadges, TokenIcon, toneOf } from "./parts.tsx"
 import { words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
 import { PoolPicker } from "./PoolPicker.tsx"
@@ -78,7 +78,7 @@ const Insiders = ({ lps, report: { holders, labels } }: { report: TokenReport; l
     [say("KOL memegang", "KOLs holding"), kols === null ? "n/a" : String(kols.length), kols === null ? say("tidak tersedia", "unavailable") : `${percent(kols.reduce((sum, { supplyPct }) => sum + supplyPct, 0))} ${say("suplai", "of supply")}`],
     lps === "loading" ? ["Smart LP", null, ""] : ["Smart LP", lps.status === "ok" ? String(lps.data.smartCount) : "n/a", lps.status === "ok" ? say(`dari ${lps.data.checkedCount} LP terbesar`, `of ${lps.data.checkedCount} largest LPs`) : say("tidak tersedia", "unavailable")],
     [say("Whale", "Whales"), holders.status === "ok" ? String(holders.data.whaleCount) : "n/a", holders.status === "ok" ? say("wallet besar", "large wallets") : say("tidak tersedia", "unavailable")],
-    [say("10 holder teratas", "Top 10 holders"), holders.status === "ok" ? percent(holders.data.top10Pct) : "n/a", holders.status === "ok" ? say("dari suplai", "of supply") : say("tidak tersedia", "unavailable")]
+    [say("10 holder terbesar", "Top 10 holders"), holders.status === "ok" ? percent(holders.data.top10Pct) : "n/a", holders.status === "ok" ? say("dari suplai", "of supply") : say("tidak tersedia", "unavailable")]
   ]
   return (
     <ul className="tiles">
@@ -89,7 +89,7 @@ const Insiders = ({ lps, report: { holders, labels } }: { report: TokenReport; l
 
 const InsidersSkeleton = () => (
   <ul className="tiles" aria-hidden="true">
-    {[say("KOL memegang", "KOLs holding"), "Smart LP", say("Whale", "Whales"), say("10 holder teratas", "Top 10 holders")].map((label) => (
+    {[say("KOL memegang", "KOLs holding"), "Smart LP", say("Whale", "Whales"), say("10 holder terbesar", "Top 10 holders")].map((label) => (
       <li key={label}><span>{label}</span><TileBones /></li>
     ))}
   </ul>
@@ -153,7 +153,7 @@ const PoolOverview = ({ assessment, bins: liquidity, now }: PoolOverviewProps) =
           <Facts
             items={[
               [say("Dari fee", "From fees"), signedPercent(estimate.feePct), toneOf(estimate.feePct)],
-              [say("Dari perubahan nilai posisi", "From position value change"), signedPercent(estimate.valueChangePct), toneOf(estimate.valueChangePct)],
+              [say("Dari perubahan nilai posisi", "From change in position value"), signedPercent(estimate.valueChangePct), toneOf(estimate.valueChangePct)],
               [say("Dibanding hold", "Versus holding"), signedPercent(estimate.divergencePct), toneOf(estimate.divergencePct)],
               [say("Rentang harga", "Price range"), `${price(estimate.rangeLow)} ${say("sampai", "to")} ${price(estimate.rangeHigh)}`],
               ...(bins === null ? [] : [[say("Bin untuk menutupnya", "Bins to cover it"), String(bins)] as const])
@@ -161,10 +161,10 @@ const PoolOverview = ({ assessment, bins: liquidity, now }: PoolOverviewProps) =
           />
         )}
       </Card>
-      <Card title={say("Fee per jendela waktu", "Fees per time window")}>
+      <Card title={say("Fee per periode", "Fees by period")}>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>{say("Jendela", "Window")}</th><th className="num">Fee/TVL</th><th className="num">{say("Per jam", "Per hour")}</th><th className="num">Fee</th><th className="num">Volume</th></tr></thead>
+            <thead><tr><th>{say("Periode", "Period")}</th><th className="num">Fee/TVL</th><th className="num">{say("Per jam", "Per hour")}</th><th className="num">Fee</th><th className="num">Volume</th></tr></thead>
             <tbody>
               {pool.pace.map(({ fee, feeTvlPct, hours, timeframe, volume }) => (
                 <tr key={timeframe}><td>{timeframeLabel(timeframe)}</td><td className="num">{percent(feeTvlPct)}</td><td className="num">{percent(feeTvlPct / hours)}</td><td className="num">{usd(fee)}</td><td className="num">{usd(volume)}</td></tr>
@@ -240,7 +240,7 @@ const Labels = ({ report }: { report: TokenReport }) => (
   <Card title={say("KOL dan top trader", "KOLs and top traders")}>
     <WhenOk section={report.labels}>
       {({ checkedCount, holdings }) => holdings.length === 0
-        ? <p>{say(`Tidak ada wallet berlabel yang masih memegang token ini. ${checkedCount} wallet dicek.`, `No labelled wallet still holds this token. ${checkedCount} wallets checked.`)}</p>
+        ? <p>{say(`Dari ${checkedCount} wallet berlabel yang dicek, tidak ada yang masih memegang token ini.`, `None of the ${checkedCount} labelled wallets checked still hold this token.`)}</p>
         : (
           <ul className="wallets">
             {holdings.map(({ label, supplyPct, valueUsd }) => (
@@ -266,7 +266,7 @@ const HolderTab = ({ report }: { report: TokenReport }) => (
             <Facts
               items={[
                 [say("Holder dengan saldo", "Holders with a balance"), holders.holderCount === null ? say("tidak dihitung", "not counted") : compact(holders.holderCount)],
-                [say("10 wallet teratas", "Top 10 wallets"), percent(holders.top10Pct)],
+                [say("10 wallet terbesar", "Top 10 wallets"), percent(holders.top10Pct)],
                 [say("Dipegang pool dan program", "Held by pools and programs"), percent(holders.programPct)],
                 ["Whale", String(holders.whaleCount)]
               ]}
@@ -339,11 +339,8 @@ const PriceLine = ({ now, token, trend }: { now: number; token: TokenInfo | null
     {token === null ? <i className="sparkline bone" /> : <Sparkline points={trend} width={120} height={48} />}
     <span className="sub">
       {token === null
-        ? <Bone>{say("Market cap $5.36M, 9.71K holder, umur 3 bulan", "Market cap $5.36M, 9.71K holders, 3 months old")}</Bone>
-        : say(
-          `Market cap ${usd(token.marketCap)}, ${compact(token.holders)} holder, umur ${age(token.createdAt, now)}`,
-          `Market cap ${usd(token.marketCap)}, ${compact(token.holders)} holders, ${age(token.createdAt, now)} old`
-        )}
+        ? ["00 MC $5.36M", "00 9.71K", say("00 3 bulan", "00 3 months")].map((text) => <span key={text} className="stat-badge bone" aria-hidden="true">{text}</span>)
+        : <TokenBadges token={token} now={now} />}
     </span>
   </div>
 )
@@ -351,12 +348,12 @@ const PriceLine = ({ now, token, trend }: { now: number; token: TokenInfo | null
 const VerdictBanner = ({ risks, verdict }: { risks: ReadonlyArray<Risk>; verdict: Verdict | null }) => (
   <div className={`verdict-banner ${verdict === null ? "warn" : VERDICTS[verdict].tone}`}>
     <b>{verdict === null ? say("Belum ada pool", "No pool yet") : verdictLabel(verdict)}</b>
-    <p>{verdict === null ? say("Token ini tidak punya pool Meteora DLMM.", "This token has no Meteora DLMM pool.") : <Live>{explainVerdict(verdict, risks)}</Live>}</p>
+    <p>{verdict === null ? say("Token ini belum punya pool Meteora DLMM.", "This token has no Meteora DLMM pool yet.") : <Live>{explainVerdict(verdict, risks)}</Live>}</p>
   </div>
 )
 
 const VerdictSkeleton = () => (
-  <div className="verdict-banner muted" aria-hidden="true"><b><Bone>{say("Layak pool", "Good to pool")}</Bone></b><p><Bone>{say("Skor tinggi dan cocok dengan data chain.", "High score and matches on-chain data.")}</Bone></p></div>
+  <div className="verdict-banner muted" aria-hidden="true"><b><Bone>{say("Pantau dulu", "Watch first")}</Bone></b><p><Bone>{say("Harga turun 45% dari puncak 24 jam.", "Price is down 45% from its 24h high.")}</Bone></p></div>
 )
 
 const TABS = { overview: words("Ringkasan", "Overview"), holders: words("Holder", "Holders"), lps: words("LP", "LPs") } as const
@@ -417,7 +414,7 @@ export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPage
       <PullToRefresh isLoading={isLoading} onRefresh={reload} />
       <TokenHead isLoading={report === null} mint={mint} pool={assessment?.pool ?? null} token={token} onBack={onBack} />
       {token === null && report !== null ? null : <PriceLine token={token} trend={assessment?.pool.day.priceTrend ?? []} now={now} />}
-      {error === null ? null : <Notice isFloating onRetry={reload}>{tell(error)} {say("Menampilkan data terakhir.", "Showing the last data.")}</Notice>}
+      {error === null ? null : <Notice isFloating onRetry={reload}>{tell(error)} {say("Yang tampil masih data terakhir.", "You're seeing the last loaded data.")}</Notice>}
       {report === null && assessment === undefined
         ? <VerdictSkeleton />
         : (

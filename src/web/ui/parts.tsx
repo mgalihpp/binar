@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import type { Verdict } from "../../domain/Assessment.ts"
 import type { Pool, TokenInfo } from "../../domain/Pool.ts"
-import { age, percent, shortAddress, usd } from "../../report/format.ts"
+import { age, compact, percent, shortAddress, usd } from "../../report/format.ts"
 import { stepName, verdictLabel, VERDICTS } from "../../report/summary.ts"
 import { say } from "../../report/language.ts"
 import icon from "./icon.svg"
@@ -28,6 +28,8 @@ const PATHS = {
   coin: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 18V6",
   droplet: "M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7Z",
   clock: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 6v6l4 2",
+  pie: "M21 12A9 9 0 1 1 12 3v9ZM16 3.5A9 9 0 0 1 20.5 8H16Z",
+  people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 3.2a4 4 0 0 1 0 7.6M22 21v-2a5 5 0 0 0-3.5-4.8",
   external: "M10 6H6v12h12v-4M14 5h5v5M19 5l-8 8"
 } as const
 
@@ -59,10 +61,12 @@ interface StatBadgeProps {
   readonly icon: keyof typeof PATHS
   readonly label: string
   readonly value: string
+  /** Singkatan yang ikut tampil, untuk angka yang tidak jelas dari ikonnya saja. */
+  readonly prefix?: string
 }
 
-const StatBadge = ({ className, icon, label, value }: StatBadgeProps) => (
-  <span className={`stat-badge ${className}`} role="img" aria-label={`${label} ${value}`} title={`${label} ${value}`}><Icon name={icon} />{value}</span>
+const StatBadge = ({ className, icon, label, prefix, value }: StatBadgeProps) => (
+  <span className={`stat-badge ${className}`} role="img" aria-label={`${label} ${value}`} title={`${label} ${value}`}><Icon name={icon} />{prefix === undefined ? null : `${prefix} `}{value}</span>
 )
 
 /** Jejak kaki untuk bin step, penggaris untuk tick spacing. */
@@ -81,6 +85,14 @@ export const TvlBadge = ({ className = "", pool }: { pool: Pool; className?: str
 
 export const AgeBadge = ({ now, pool }: { pool: Pool; now: number }) => (
   <StatBadge className="age" icon="clock" label={say("Umur pool", "Pool age")} value={age(pool.createdAt, now)} />
+)
+
+export const TokenBadges = ({ now, token }: { token: TokenInfo; now: number }) => (
+  <>
+    <StatBadge className="market-cap" icon="pie" label="Market cap" prefix="MC" value={usd(token.marketCap)} />
+    <StatBadge className="holders" icon="people" label="Holder" value={compact(token.holders)} />
+    <StatBadge className="age" icon="clock" label={say("Umur token", "Token age")} value={age(token.createdAt, now)} />
+  </>
 )
 
 export const VerdictBadge = ({ verdict }: { verdict: Verdict }) => (

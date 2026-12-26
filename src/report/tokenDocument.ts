@@ -29,9 +29,9 @@ const kindOf = ({ kind }: WalletLabel): string =>
 
 const kolSummary = ({ holdings }: LabelReport): string => {
   const kols = holdings.filter(({ label }) => label.kind === "kol")
-  if (kols.length === 0) return say("tidak ada yang berlabel", "none labelled")
+  if (kols.length === 0) return say("tidak ada", "none")
   const total = kols.reduce((sum, { supplyPct }) => sum + supplyPct, 0)
-  return say(`${kols.length} memegang, total ${percent(total)} suplai`, `${kols.length} holding, ${percent(total)} of supply in total`)
+  return say(`${kols.length} KOL, total ${percent(total)} suplai`, `${kols.length} ${kols.length === 1 ? "KOL" : "KOLs"}, ${percent(total)} of supply`)
 }
 
 /** Ringkasan siapa yang ada di token ini. */
@@ -51,7 +51,7 @@ const conclusion = (report: TokenReport): ReadonlyArray<Block> => {
   const { focus } = report
   return [
     verdict === null
-      ? paragraph(say("Belum bisa dinilai karena token ini tidak punya pool Meteora DLMM.", "Cannot be rated because this token has no Meteora DLMM pool."), "warn")
+      ? paragraph(say("Belum bisa dinilai karena token ini belum punya pool Meteora DLMM.", "Can't rate this token yet because it has no Meteora DLMM pool."), "warn")
       : paragraph(`${VERDICTS[verdict].icon} ${verdictLabel(verdict)}. ${explainVerdict(verdict, [...report.mintRisks, ...(focus?.risks ?? [])])}`, VERDICTS[verdict].tone),
     {
       kind: "facts",
@@ -102,12 +102,12 @@ const warnings = ({ mintRisks, token }: TokenReport): Block => {
     ...riskItems(mintRisks),
     ...(token?.warnings ?? []).map(({ message }) => text(`${say("Catatan Meteora", "Meteora note")}: ${message}`, "warn"))
   ]
-  return items.length === 0 ? paragraph(say("Tidak ada risiko kontrak yang ditemukan.", "No contract risks found."), "good") : { kind: "list", items }
+  return items.length === 0 ? paragraph(say("Tidak ditemukan risiko di kontraknya.", "No contract risks found."), "good") : { kind: "list", items }
 }
 
 const labelBlocks = ({ checkedCount, holdings }: LabelReport): ReadonlyArray<Block> => [
   holdings.length === 0
-    ? paragraph(say(`Tidak ada wallet berlabel yang masih memegang token ini (${checkedCount} dicek).`, `No labelled wallet still holds this token (${checkedCount} checked).`))
+    ? paragraph(say(`Dari ${checkedCount} wallet berlabel yang dicek, tidak ada yang masih memegang token ini.`, `None of the ${checkedCount} labelled wallets checked still hold this token.`))
     : {
       kind: "table",
       columns: [
@@ -133,8 +133,8 @@ const labelBlocks = ({ checkedCount, holdings }: LabelReport): ReadonlyArray<Blo
 const lpBlocks = (lps: LpReport): ReadonlyArray<Block> => [
   paragraph(
     say(
-      `${lps.ownerCount} LP memegang ${lps.positionCount} posisi. Dari ${lps.checkedCount} LP terbesar, ${lps.smartCount} masuk smart LP: minimal 30 posisi ditutup dan untung bersih minimal 5 SOL di seluruh pool DLMM.`,
-      `${lps.ownerCount} LPs hold ${lps.positionCount} positions. Of the ${lps.checkedCount} largest, ${lps.smartCount} count as smart LPs: at least 30 closed positions and at least 5 SOL net profit across all DLMM pools.`
+      `${lps.ownerCount} LP memegang ${lps.positionCount} posisi. Dari ${lps.checkedCount} LP terbesar, ${lps.smartCount} termasuk smart LP. Syaratnya sudah menutup minimal 30 posisi dan untung bersih minimal 5 SOL di semua pool DLMM.`,
+      `${lps.ownerCount} LPs hold ${lps.positionCount} positions. Of the ${lps.checkedCount} largest, ${lps.smartCount} ${lps.smartCount === 1 ? "is a smart LP" : "are smart LPs"}. A smart LP has closed at least 30 positions with at least 5 SOL net profit across all DLMM pools.`
     )
   ),
   {
@@ -163,8 +163,8 @@ const lpBlocks = (lps: LpReport): ReadonlyArray<Block> => [
 const holderBlocks = (holders: HolderReport): ReadonlyArray<Block> => [
   paragraph(
     say(
-      `${holders.holderCount === null ? "Jumlah holder tidak dihitung." : `${compact(holders.holderCount)} holder dengan saldo.`} 10 wallet terbesar memegang ${percent(holders.top10Pct)}. Pool dan program memegang ${percent(holders.programPct)}, dan tidak dihitung sebagai whale. Whale berarti minimal 1% suplai atau $100K.`,
-      `${holders.holderCount === null ? "Holders were not counted." : `${compact(holders.holderCount)} holders with a balance.`} The 10 largest wallets hold ${percent(holders.top10Pct)}. Pools and programs hold ${percent(holders.programPct)} and do not count as whales. A whale holds at least 1% of supply or $100K.`
+      `${holders.holderCount === null ? "Jumlah holder tidak dihitung." : `${compact(holders.holderCount)} holder dengan saldo.`} 10 wallet terbesar memegang ${percent(holders.top10Pct)}. Pool dan program memegang ${percent(holders.programPct)}, tapi tidak dihitung sebagai whale. Wallet disebut whale kalau memegang minimal 1% suplai atau $100K.`,
+      `${holders.holderCount === null ? "Holders were not counted." : `${compact(holders.holderCount)} holders with a balance.`} The 10 largest wallets hold ${percent(holders.top10Pct)}. Pools and programs hold ${percent(holders.programPct)} but don't count as whales. A whale holds at least 1% of supply or $100K.`
     )
   ),
   {

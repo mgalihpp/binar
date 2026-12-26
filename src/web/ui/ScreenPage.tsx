@@ -99,8 +99,8 @@ const Summary = ({ result: { generatedAt, pools, scanned } }: { result: ScreenRe
     <span className="summary">
       <span>{scanned} {say("pool", scanned === 1 ? "pool" : "pools")}</span>
       {pools.length === 0 ? null : unverified === 0
-        ? <span className="good"><Icon name="check" />{say("Cocok dengan Solana", "Matches Solana")}</span>
-        : <span className="warn">{unverified} {say("belum cocok atau belum dicek", "unmatched or unchecked")}</span>}
+        ? <span className="good"><Icon name="check" />{say("Cocok dengan Solana", "Verified on Solana")}</span>
+        : <span className="warn">{unverified} {say("belum terverifikasi", "not verified")}</span>}
       <span>{say("Diperbarui", "Updated")} {time}</span>
     </span>
   )

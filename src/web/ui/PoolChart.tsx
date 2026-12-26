@@ -288,7 +288,7 @@ export const PoolChart = ({ now, pool }: { pool: Pool; now: number }) => {
         <>
           <Menu
             className="timeframe-menu"
-            label={say("Lama satu candle", "Candle length")}
+            label={say("Durasi candle", "Candle length")}
             options={TIMEFRAMES.map((key) => ({ key, content: <Choice isActive={key === timeframe}><span>{timeframeLabel(key)}</span></Choice> }))}
             selected={timeframe}
             onChoose={setTimeframe}
@@ -297,7 +297,7 @@ export const PoolChart = ({ now, pool }: { pool: Pool; now: number }) => {
           </Menu>
           <Menu
             className="measure-menu"
-            label={say("Yang ditampilkan", "Shown value")}
+            label={say("Tampilkan harga atau market cap", "Show price or market cap")}
             options={measures.map((key) => ({ key, content: <Choice isActive={key === measure}><span>{MEASURES[key].label()}</span></Choice> }))}
             selected={measure}
             onChoose={setMeasure}
@@ -331,7 +331,7 @@ export const PoolChart = ({ now, pool }: { pool: Pool; now: number }) => {
           : candles !== null
           ? <p className="chart-empty">{say("Belum ada transaksi.", "No trades yet.")}</p>
           : data !== null
-          ? <p className="chart-empty">{say("Market cap belum bisa dihitung. Pilih Harga dulu.", "Market cap is not available yet. Choose Price for now.")}</p>
+          ? <p className="chart-empty">{say("Market cap belum bisa dihitung. Untuk sekarang, pilih Harga.", "Market cap isn't available yet. Choose Price for now.")}</p>
           : error === null
           ? <div className="canvas bone" />
           : <div className="chart-empty"><p>{tell(error)}</p><button type="button" className="button" onClick={reload}>{say("Coba lagi", "Try again")}</button></div>}

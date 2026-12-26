@@ -35,16 +35,16 @@ export const requestJson = Effect.fnUntraced(function*<S extends Schema.Constrai
 
   const attempt = Effect.gen(function*() {
     const response = yield* client.execute(request).pipe(
-      Effect.mapError(() => fail("unavailable", "tidak bisa dihubungi", "cannot be reached"))
+      Effect.mapError(() => fail("unavailable", "tidak bisa dihubungi", "can't be reached"))
     )
-    if (response.status === 429) return yield* fail("rate-limited", "batas permintaan tercapai", "rate limit reached")
-    if (response.status >= 500) return yield* fail("unavailable", `server menjawab ${response.status}`, `server answered ${response.status}`)
+    if (response.status === 429) return yield* fail("rate-limited", "terlalu banyak permintaan, coba lagi sebentar lagi", "too many requests, try again shortly")
+    if (response.status >= 500) return yield* fail("unavailable", `servernya sedang bermasalah (${response.status})`, `server error (${response.status})`)
     if (response.status >= 400) return yield* fail("rejected", `permintaan ditolak (${response.status})`, `request rejected (${response.status})`)
-    return yield* response.json.pipe(Effect.mapError(() => fail("invalid-data", "jawaban bukan JSON", "response is not JSON")))
+    return yield* response.json.pipe(Effect.mapError(() => fail("invalid-data", "jawabannya tidak bisa dibaca (bukan JSON)", "couldn't read the response (not JSON)")))
   }).pipe(
     Effect.timeoutOrElse({
       duration: timeoutMs,
-      orElse: () => Effect.fail(fail("unavailable", "tidak menjawab tepat waktu", "did not answer in time"))
+      orElse: () => Effect.fail(fail("unavailable", "terlalu lama tidak menjawab", "took too long to respond"))
     }),
     Effect.retry(retryPolicy(isRepeatable))
   )

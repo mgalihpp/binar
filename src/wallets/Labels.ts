@@ -56,7 +56,7 @@ const readLabelFile = Effect.gen(function*() {
       reason: "invalid-data",
       words: words(
         "data/wallet-labels.json tidak bisa dibaca. Cek formatnya di README.",
-        "data/wallet-labels.json cannot be read. Check its format in the README."
+        "Couldn't read data/wallet-labels.json. Check the format in the README."
       )
     })
   if (!existsSync(LABEL_FILE)) return []

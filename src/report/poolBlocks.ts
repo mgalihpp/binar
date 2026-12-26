@@ -20,7 +20,7 @@ import { say, tell } from "./language.ts"
 const DAY_MS = 86_400_000
 /** API mengisi tepat 0 bila hari sebelumnya belum ada datanya. */
 const versusPreviousDay = (value: number, createdAt: number, now: number): string =>
-  value === 0 || now - createdAt < 2 * DAY_MS ? say("belum ada pembanding", "nothing to compare yet") : signedPercent(value)
+  value === 0 || now - createdAt < 2 * DAY_MS ? say("belum ada data pembanding", "no earlier data yet") : signedPercent(value)
 
 const signTone = (value: number): Tone => (value > 0 ? "good" : value < 0 ? "bad" : "muted")
 const change = (value: number): Text => text(signedPercent(value), signTone(value))
@@ -69,8 +69,8 @@ const yieldFacts = (assessment: PoolAssessment, now: number): Block => {
     : [
       [resultLabel(assessment, now), netCell(assessment)],
       [say("Dari fee", "From fees"), change(estimate.feePct)],
-      [say("Dari perubahan nilai posisi", "From position value change"), change(estimate.valueChangePct)],
-      [say("Selisih dibanding hold", "Versus holding"), change(estimate.divergencePct)],
+      [say("Dari perubahan nilai posisi", "From change in position value"), change(estimate.valueChangePct)],
+      [say("Dibanding hold", "Versus holding"), change(estimate.divergencePct)],
       [
         say("Rentang harga", "Price range"),
         text(`${price(estimate.rangeLow)} ${say("sampai", "to")} ${price(estimate.rangeHigh)} ${pool.quote.symbol}`)
@@ -88,11 +88,11 @@ const yieldFacts = (assessment: PoolAssessment, now: number): Block => {
 
 const paceTable = ({ pool }: PoolAssessment): Block =>
   pool.pace.length === 0
-    ? { kind: "text", content: text(say("Rincian per jendela waktu tidak tersedia dari Meteora.", "Meteora has no per-window breakdown."), "muted") }
+    ? { kind: "text", content: text(say("Meteora tidak menyediakan rincian fee per periode untuk pool ini.", "Meteora doesn't provide a fee breakdown by period for this pool."), "muted") }
     : {
       kind: "table",
       columns: [
-        { title: say("Jendela", "Window"), align: "left" },
+        { title: say("Periode", "Period"), align: "left" },
         { title: "Fee/TVL", align: "right" },
         { title: say("Per jam", "Per hour"), align: "right" },
         { title: "Fee", align: "right" },
@@ -132,7 +132,7 @@ const activityFacts = ({ pool: { createdAt, day } }: PoolAssessment, now: number
     [say("Swap", "Swaps"), text(compact(day.swapCount))],
     [say("Trader unik", "Unique traders"), text(compact(day.uniqueTraders))],
     [say("Volatilitas", "Volatility"), text(day.volatility.toFixed(2))],
-    [say("Korelasi harga kedua token", "Price correlation of both tokens"), text(day.correlation.toFixed(2))]
+    [say("Korelasi harga kedua token", "Price correlation between the tokens"), text(day.correlation.toFixed(2))]
   ]
 })
 
@@ -166,7 +166,7 @@ export const poolDetail = (assessment: PoolAssessment, now: number): ReadonlyArr
     { kind: "text", content: text(verification.text, verification.tone) },
     section(`${ICON.reasons} ${say("Alasan", "Reasons")}`, [reasonList(assessment)]),
     section(`${ICON.yield} ${say("Imbal hasil", "Yield")}`, [yieldFacts(assessment, now)]),
-    section(`${ICON.time} ${say("Fee per jendela waktu", "Fees per time window")}`, [paceTable(assessment)]),
+    section(`${ICON.time} ${say("Fee per periode", "Fees by period")}`, [paceTable(assessment)]),
     section(`${ICON.activity} ${say("Aktivitas", "Activity")}`, [activityFacts(assessment, now)]),
     section(`${ICON.liquidity} ${say("Likuiditas", "Liquidity")}`, [liquidityFacts(assessment, now)]),
     section(`${ICON.score} ${say("Rincian skor", "Score breakdown")}`, [criteriaTable(assessment)], false)

@@ -68,7 +68,7 @@ const radar = Command.make(
   {
     watch: Flag.Boolean("watch").pipe(
       Flag.withAlias("w"),
-      Flag.withDescription(say("Perbarui terus tiap satu menit", "Keep refreshing every minute")),
+      Flag.withDescription(say("Perbarui otomatis tiap menit", "Refresh every minute")),
       Flag.withDefault(false)
     ),
     json
@@ -89,7 +89,7 @@ const serve = Command.make("serve", {}, () =>
 ).pipe(Command.withDescription(say("Jalankan web dan bot Telegram sekaligus", "Run the web app and the Telegram bot together")))
 
 Command.make("binar").pipe(
-  Command.withDescription(say("Screener pool Meteora DLMM dengan data asli dari Solana", "Meteora DLMM pool screener with real data from Solana")),
+  Command.withDescription(say("Cari dan cek pool Meteora DLMM, dengan data yang dicek ke Solana", "Find and check Meteora DLMM pools, with data checked on Solana")),
   Command.withSubcommands([screen, token, radar, web, telegram, serve]),
   Command.run({ version: "0.1.0" }),
   Effect.catchTags({

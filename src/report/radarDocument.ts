@@ -22,8 +22,8 @@ export const signalLabel = ({ kind, ratio }: Signal): string =>
 const signalLabels = ({ signals }: RadarHit): string => signals.map(signalLabel).join(" + ")
 
 const RADAR_NOTE = words(
-  "Kali lipat dihitung dari rata-rata 30 menit pool itu sendiri selama 24 jam. Ramai bukan berarti untung, jadi cek risikonya dulu.",
-  "Multiples compare with the pool's own 30-minute average over 24 hours. Busy does not mean profitable, so check the risks first."
+  "Lonjakan dibandingkan dengan rata-rata per 30 menit pool itu sendiri selama 24 jam. Pool yang ramai belum tentu untung, jadi cek dulu risikonya.",
+  "Spikes are measured against the pool's own 30-minute average over 24 hours. A busy pool isn't always a profitable one, so check the risks first."
 )
 
 const pulseFacts = ({ assessment, pulse }: RadarHit, now: number): Block => ({
@@ -54,7 +54,7 @@ export const radarDocument = (
   blocks: hits.length === 0
     ? [paragraph(say(`Belum ada lonjakan. ${scanned} pool dipantau dalam 30 menit terakhir.`, `No spikes right now. ${scanned} pools watched over the last 30 minutes.`))]
     : [
-      paragraph(say(`${allHits.length} pool sedang tidak biasa dari ${scanned} pool yang dipantau.`, `${allHits.length} of ${scanned} watched pools are unusually active.`)),
+      paragraph(say(`${allHits.length} dari ${scanned} pool yang dipantau sedang lebih ramai dari biasanya.`, `${allHits.length} of ${scanned} watched pools are busier than usual.`)),
       {
         kind: "table",
         columns: [
@@ -112,8 +112,8 @@ export const alertDocument = (hit: RadarHit, report: TokenReport | null, now: nu
           [say("Alamat token", "Token address"), { copy: pool.base.address }]
         ]
       },
-      section(`${ICON.holders} ${say("Siapa di dalamnya", "Who is in it")}`, report === null
-        ? [paragraph(say("Data wallet belum bisa dibaca. Tekan Cek token untuk mencoba lagi.", "Wallet data could not be read. Tap Check token to try again."), "warn")]
+      section(`${ICON.holders} ${say("Siapa yang pegang", "Who's in it")}`, report === null
+        ? [paragraph(say("Data wallet belum bisa dibaca. Tekan Cek token untuk mencoba lagi.", "Couldn't read wallet data. Tap Check token to try again."), "warn")]
         : [{ kind: "facts", facts: insiderFacts(report) }]),
       section(`${ICON.reasons} ${say("Alasan dan risiko", "Reasons and risks")}`, [reasonList(assessment)]),
       section(`${ICON.pool} ${say("Data lengkap pool", "Full pool data")}`, poolDetail(assessment, now), false)

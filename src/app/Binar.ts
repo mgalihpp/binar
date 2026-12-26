@@ -183,7 +183,7 @@ const readBins = Effect.fn("readBins")(function*(pool: Pool) {
   const rpc = yield* SolanaRpc
   const [state] = yield* readStates([pool.address], BIN_POOL)
   if (state === undefined) {
-    return yield* new SourceError({ source: "solana", reason: "invalid-data", words: words("Akun pool tidak terbaca.", "Pool account could not be read.") })
+    return yield* new SourceError({ source: "solana", reason: "invalid-data", words: words("Akun pool tidak terbaca.", "Couldn't read the pool account.") })
   }
   const indexes = NEIGHBOUR_ARRAYS.map((offset) => binArrayIndex(state.activeBin) + offset)
   const addresses = yield* Effect.promise(() =>
@@ -227,7 +227,7 @@ const resolveMint = Effect.fn("resolveMint")(function*(address: Address) {
   const poolFacts = pool === null ? undefined : (yield* readMints([pool.base.address])).get(pool.base.address)
   if (pool !== null && poolFacts !== undefined) return { facts: poolFacts, requested: pool }
   return yield* new UserInputError({
-    words: words("Alamat itu bukan token Solana dan bukan pool Meteora DLMM.", "That address is neither a Solana token nor a Meteora DLMM pool.")
+    words: words("Alamat itu bukan token Solana dan bukan pool Meteora DLMM.", "That address isn't a Solana token or a Meteora DLMM pool.")
   })
 })
 
@@ -274,8 +274,8 @@ const buildReport = Effect.fn("buildReport")(function*(address: Address, cache: 
     const noPool = Effect.succeed(unavailable(words("Token ini belum punya pool Meteora DLMM.", "This token has no Meteora DLMM pool yet.")))
     if (focus?.pool.kind === "dlmm_pro") {
       return Effect.succeed({
-        bins: unavailable(words("Peta likuiditas DLMM Pro belum didukung.", "The liquidity map is not supported for DLMM Pro yet.")),
-        lps: unavailable(words("Daftar LP DLMM Pro belum didukung.", "The LP list is not supported for DLMM Pro yet."))
+        bins: unavailable(words("Peta likuiditas belum tersedia untuk DLMM Pro.", "The liquidity map isn't available for DLMM Pro yet.")),
+        lps: unavailable(words("Daftar LP belum tersedia untuk DLMM Pro.", "The LP list isn't available for DLMM Pro yet."))
       })
     }
     return Effect.all({

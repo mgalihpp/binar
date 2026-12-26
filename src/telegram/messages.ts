@@ -99,12 +99,12 @@ export const alertMessage = (hit: RadarHit, report: TokenReport | null, now: num
 export const alertStatusMessage = (isOn: boolean): RichMessage => ({
   html: isOn
     ? say(
-      "<p>🔔 <b>Alert aktif.</b> Kabar dikirim saat volume melonjak, banyak orang buka LP, atau ada pool baru yang ramai. Pool berisiko tinggi tidak dikirim.</p>",
-      "<p>🔔 <b>Alerts are on.</b> You get a message when volume spikes, many people open LPs, or a new pool gets busy. High-risk pools are not sent.</p>"
+      "<p>🔔 <b>Alert aktif.</b> Kamu dapat pesan kalau ada volume yang melonjak, banyak yang buka LP, atau pool baru yang langsung ramai. Pool yang dinilai Hindari tidak dikirim.</p>",
+      "<p>🔔 <b>Alerts are on.</b> You'll get a message when volume spikes, lots of people open LP positions, or a new pool gets busy. Pools rated Avoid aren't sent.</p>"
     )
     : say(
-      "<p>🔕 <b>Alert mati.</b> Kamu tetap bisa membuka /radar kapan saja.</p>",
-      "<p>🔕 <b>Alerts are off.</b> You can still open /radar any time.</p>"
+      "<p>🔕 <b>Alert mati.</b> Kamu tetap bisa cek /radar kapan saja.</p>",
+      "<p>🔕 <b>Alerts are off.</b> You can still check /radar any time.</p>"
     ),
   keyboard: [[isOn
     ? { text: `${ICON.alertOff} ${say("Matikan alert", "Turn off alerts")}`, callback_data: ALERT_OFF_ACTION }
@@ -113,17 +113,17 @@ export const alertStatusMessage = (isOn: boolean): RichMessage => ({
 
 export const helpMessage = (): RichMessage => ({
   html: say(
-    "<h2>💧 Binar</h2><p>Screener pool Meteora DLMM. Datanya dari API resmi Meteora dan dicek ulang ke Solana.</p>" +
-      "<ul><li>🪙 Tempel alamat token, alamat pool, atau tautannya untuk laporan lengkap: KOL, smart LP, whale, keamanan, dan pool terbaik.</li>" +
+    "<h2>💧 Binar</h2><p>Cari dan cek pool Meteora DLMM sebelum buka LP. Datanya dari API resmi Meteora dan dicek ulang ke Solana.</p>" +
+      "<ul><li>🪙 Tempel alamat atau tautan token maupun pool untuk melihat laporan lengkapnya: KOL, smart LP, whale, keamanan, dan pool terbaik.</li>" +
       "<li>🔎 /screen menampilkan pool terbaik saat ini.</li>" +
       "<li>📡 /radar menampilkan pool yang volume atau jumlah LP-nya melonjak.</li>" +
-      "<li>🔔 /alert menyalakan atau mematikan kabar otomatis.</li>" +
-      "<li>🌐 /language mengganti bahasa.</li></ul><p>Ketuk alamat yang ringkas untuk menyalin versi utuhnya.</p>",
-    "<h2>💧 Binar</h2><p>Meteora DLMM pool screener. Data comes from Meteora's official API and is checked again on Solana.</p>" +
+      "<li>🔔 /alert menyalakan atau mematikan alert.</li>" +
+      "<li>🌐 /language mengganti bahasa.</li></ul><p>Ketuk alamat yang disingkat untuk menyalin alamat lengkapnya.</p>",
+    "<h2>💧 Binar</h2><p>Find and check Meteora DLMM pools before you open an LP position. Data comes from Meteora's official API and is double-checked on Solana.</p>" +
       "<ul><li>🪙 Paste a token address, pool address, or link for a full report: KOLs, smart LPs, whales, safety, and the best pool.</li>" +
       "<li>🔎 /screen shows the best pools right now.</li>" +
       "<li>📡 /radar shows pools with a spike in volume or LPs.</li>" +
-      "<li>🔔 /alert turns automatic messages on or off.</li>" +
+      "<li>🔔 /alert turns alerts on or off.</li>" +
       "<li>🌐 /language changes the language.</li></ul><p>Tap a shortened address to copy it in full.</p>"
   ),
   keyboard: [[refreshScreen(), refreshRadar]]

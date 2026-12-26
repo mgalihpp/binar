@@ -34,7 +34,7 @@ Binar only reads data. It never asks for a private key and never sends transacti
 - **Screening.** Every pool is scored on 21 criteria, such as net LP returns, volume, volatility, and the share held by top holders.
 - **Token report.** Paste a token or pool address to see KOLs, smart LPs, whales, contract security, and liquidity per bin.
 - **Pool chart.** Candles show market cap or price along with volume, on timeframes from 5 minutes to 24 hours. Bollinger Bands (20, 2) and a stochastic (5, 5, 5) are on by default and can be turned off. The latest candle updates every 5 seconds.
-- **Radar.** Lists pools with a volume spike, pools with a sudden rush of new LP positions, and new pools that are busy right away.
+- **Radar.** Lists pools with a volume spike, pools where many people are opening LP positions, and new pools that are already busy.
 - **Telegram alerts.** The bot sends a message when a pool enters the radar, unless the pool is rated as one to avoid.
 
 The web app fetches new data every minute, even when its tab is in the background.
