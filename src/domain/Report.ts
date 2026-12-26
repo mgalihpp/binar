@@ -20,6 +20,12 @@ export interface ScreenResult {
   readonly pools: ReadonlyArray<PoolAssessment>
 }
 
+/** Pool yang diminta lewat alamatnya. Yang tidak dikenal Meteora tidak ikut. */
+export interface PoolsResult {
+  readonly generatedAt: number
+  readonly pools: ReadonlyArray<PoolAssessment>
+}
+
 export interface TokenReport {
   readonly generatedAt: number
   readonly mint: Address

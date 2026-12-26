@@ -11,7 +11,7 @@ const amount = (raw: string | null, fallback: number): number => {
   return Number.isFinite(value) ? Math.min(MAX_FILTER, Math.max(0, Math.round(value))) : fallback
 }
 
-const MAX_WALLETS = 60
+const MAX_ADDRESSES = 60
 
 export const toResponse = <A>(effect: Effect.Effect<A, SourceError | UserInputError>): Effect.Effect<Response> =>
   effect.pipe(Effect.match({
@@ -20,10 +20,10 @@ export const toResponse = <A>(effect: Effect.Effect<A, SourceError | UserInputEr
       Response.json({ words }, { status: _tag === "UserInputError" ? 400 : 502, headers: { "cache-control": "no-store" } })
   }))
 
-const parseWallets = (raw: string | null) => {
+const parseAddresses = (raw: string | null) => {
   const addresses = [...new Set((raw ?? "").split(",").filter((address) => address !== ""))]
-  return addresses.length > MAX_WALLETS
-    ? Effect.fail(new UserInputError({ words: words(`Maksimal ${MAX_WALLETS} wallet sekaligus.`, `Up to ${MAX_WALLETS} wallets at a time.`) }))
+  return addresses.length > MAX_ADDRESSES
+    ? Effect.fail(new UserInputError({ words: words(`Maksimal ${MAX_ADDRESSES} alamat sekaligus.`, `Up to ${MAX_ADDRESSES} addresses at a time.`) }))
     : Effect.forEach(addresses, parseAddress)
 }
 
@@ -36,13 +36,14 @@ export const makeApi = Effect.map(Binar, (binar) => ({
       minVolume: amount(params.get("minVolume"), DEFAULT_FILTER.minVolume)
     }))
   },
+  pools: (url: string) => toResponse(Effect.flatMap(parseAddresses(new URL(url).searchParams.get("addresses")), binar.pools)),
   radar: toResponse(binar.radar),
   token: (address: string) => toResponse(Effect.flatMap(parseAddress(address), binar.inspect)),
   wallets: (url: string) => {
     const params = new URL(url).searchParams
     return toResponse(Effect.gen(function*() {
       const mint = yield* parseAddress(params.get("mint") ?? "")
-      return yield* binar.wallets(mint, yield* parseWallets(params.get("addresses")))
+      return yield* binar.wallets(mint, yield* parseAddresses(params.get("addresses")))
     }))
   },
   chart: (address: string, url: string) => {

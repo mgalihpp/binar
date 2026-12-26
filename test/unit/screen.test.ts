@@ -51,7 +51,7 @@ const screenDev = async (devBalancePct: number, walletAmount: number | "rpc-gaga
     screen: () => Effect.succeed({ matched: 1, pools: [poolWithDev(devBalancePct)] }),
     pulses: () => unused,
     poolsOf: () => unused,
-    pool: () => unused,
+    poolsAt: () => unused,
     candles: () => unused,
     lpRecord: () => unused
   })

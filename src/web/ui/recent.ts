@@ -19,7 +19,7 @@ export interface RecentSearch {
 const hasTexts = (value: unknown, keys: ReadonlyArray<string>): boolean =>
   typeof value === "object" && value !== null && keys.every((key) => typeof (value as Record<string, unknown>)[key] === "string")
 
-const isRecent = (value: unknown): value is RecentSearch => {
+export const isRecent = (value: unknown): value is RecentSearch => {
   if (!hasTexts(value, ["address", "symbol", "icon", "note"])) return false
   const { quote } = value as { quote?: unknown }
   return quote === undefined || hasTexts(quote, ["symbol", "icon"])

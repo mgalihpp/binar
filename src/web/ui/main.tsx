@@ -2,8 +2,8 @@ import { type ComponentProps, StrictMode, useEffect, useLayoutEffect, useRef, us
 import { createRoot } from "react-dom/client"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { RadarResult } from "../../domain/Radar.ts"
-import type { ScreenResult, TokenReport } from "../../domain/Report.ts"
-import { useHold, useRemote, useRoute } from "./data.ts"
+import type { PoolsResult, ScreenResult, TokenReport } from "../../domain/Report.ts"
+import { type ListPage, useHold, useRemote, useRoute } from "./data.ts"
 import { DetailDialog } from "./DetailDialog.tsx"
 import icon from "./icon.svg"
 import { WIDE } from "./motion.ts"
@@ -15,6 +15,8 @@ import { saveIdentity } from "./recent.ts"
 import { ScreenPage } from "./ScreenPage.tsx"
 import { TokenPage } from "./TokenPage.tsx"
 import { TradeAlerts } from "./TradeAlerts.tsx"
+import { useWatchlist } from "./watchlist.ts"
+import { WatchlistPage } from "./WatchlistPage.tsx"
 import { say } from "../../report/language.ts"
 import { LanguageSwitch, useLanguage } from "./language.tsx"
 
@@ -41,11 +43,17 @@ const App = () => {
   useLanguage()
   const { go, route, showTab } = useRoute()
   const listHold = useHold()
-  const [listPage, setListPage] = useState<"screen" | "radar">(route.page === "radar" ? "radar" : "screen")
+  const [listPage, setListPage] = useState<ListPage>(route.page === "token" ? "screen" : route.page)
   const [isSearching, setIsSearching] = useState(false)
   const screen = useRemote<ScreenResult>("/api/screen", listHold)
   const radar = useRemote<RadarResult>("/api/radar", listHold)
   const list = route.page === "token" ? listPage : route.page
+  const watchlist = useWatchlist()
+  const watched = useRemote<PoolsResult>(
+    list === "watchlist" && watchlist.length > 0 ? `/api/pools?addresses=${watchlist.map(({ address }) => address).join()}` : null,
+    listHold
+  )
+  const remotes = { screen, radar, watchlist: watched }
 
   // Daftar hanya bergeser masuk saat kembali dari laporan, bukan saat aplikasi pertama dibuka.
   const hasOpenedReport = useRef(false)
@@ -77,11 +85,11 @@ const App = () => {
     if (!matchMedia(WIDE).matches) scrollTo(0, route.page === "token" ? 0 : listScroll.current)
   }, [route])
 
-  const open = (page: "screen" | "radar") => {
+  const open = (page: ListPage) => {
     setListPage(page)
     go({ page })
   }
-  const switchTo = (page: "screen" | "radar") => {
+  const switchTo = (page: ListPage) => {
     listScroll.current = 0
     open(page)
     scrollTo(0, 0)
@@ -94,8 +102,10 @@ const App = () => {
   }
   const select = ({ pool }: PoolAssessment) => inspect(pool.address)
   // Hanya pool yang diklik dari daftar yang boleh tampil duluan; alamat token menunggu laporannya selesai.
-  const clicked = route.page === "token" ? screen.data?.pools.find(({ pool }) => pool.address === route.address) : undefined
-  const known = clicked === undefined ? [] : screen.data?.pools.filter(({ pool }) => pool.base.address === clicked.pool.base.address) ?? []
+  const listed = (list === "watchlist" ? watched.data : screen.data)?.pools ?? []
+  const clicked = route.page === "token" ? listed.find(({ pool }) => pool.address === route.address) : undefined
+  const known = clicked === undefined ? [] : listed.filter(({ pool }) => pool.base.address === clicked.pool.base.address)
+  const selected = route.page === "token" ? route.address : null
 
   const tabs = (
     <>
@@ -103,6 +113,7 @@ const App = () => {
       <button type="button" aria-current={list === "radar" ? "page" : undefined} onClick={() => switchTo("radar")}>
         <Icon name="radar" />Radar{radar.data === null || radar.data.hits.length === 0 ? null : <span key={radar.data.hits.length} className="count">{radar.data.hits.length}</span>}
       </button>
+      <button type="button" aria-current={list === "watchlist" ? "page" : undefined} onClick={() => switchTo("watchlist")}><Icon name="star" />Watchlist</button>
     </>
   )
 
@@ -111,15 +122,17 @@ const App = () => {
       <header className="topbar">
         <button type="button" className="brand" onClick={() => switchTo("screen")}><img src={icon} alt="" />Binar</button>
         <nav aria-label={say("Halaman", "Pages")}>{tabs}</nav>
-        <button type="button" className="search-button" onClick={() => setIsSearching(true)}><Icon name="search" /><span>{say("Cari token atau pool", "Search tokens or pools")}</span><kbd>/</kbd></button>
+        <button type="button" className="search-button" aria-label={say("Cari token atau pool", "Search tokens or pools")} onClick={() => setIsSearching(true)}><Icon name="search" /><span>{say("Cari token atau pool", "Search tokens or pools")}</span><kbd>/</kbd></button>
         <AlertsButton />
         <LanguageSwitch />
       </header>
       <main className="list-pane" {...listHold.handlers}>
-        <ProgressLine isActive={(list === "radar" ? radar : screen).isRefreshing} />
+        <ProgressLine isActive={remotes[list].isRefreshing} />
         {list === "radar"
           ? <RadarPage remote={radar} onSelect={select} />
-          : <ScreenPage remote={screen} selected={route.page === "token" ? route.address : null} onSelect={select} />}
+          : list === "watchlist"
+            ? <WatchlistPage remote={watched} watchlist={watchlist} selected={selected} onSelect={select} onInspect={inspect} />
+            : <ScreenPage remote={screen} selected={selected} onSelect={select} />}
       </main>
       {route.page === "token"
         ? <TokenRoute key={route.address} address={route.address} tab={route.tab} onTab={showTab} alert={route.alert} known={known} onBack={() => open(listPage)} />

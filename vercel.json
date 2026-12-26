@@ -9,6 +9,7 @@
   },
   "rewrites": [
     { "source": "/radar", "destination": "/index.html" },
+    { "source": "/watchlist", "destination": "/index.html" },
     { "source": "/token/:address", "destination": "/index.html" }
   ]
 }
