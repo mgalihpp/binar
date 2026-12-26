@@ -1,20 +1,10 @@
 import { feePayerApp, type FindTraders, isInGroup, type Ownership, type TopTrader, type Trade, type TradeOwners, type Trader, type TraderKind, type WalletPosition, WATCHED_KINDS, type WatchedGroup, type WatchedKind } from "../domain/Trade.ts"
 import { withWhale } from "../domain/WalletSize.ts"
 import { getJson } from "./jupiterApi.ts"
+import { tradeStream, type WireTrade } from "./jupiterStream.ts"
 import { readTotals, totalOf } from "./walletTotals.ts"
 
 const SHOWN_TOP_TRADERS = 20
-
-interface WireTrade {
-  readonly actionId: string
-  readonly type: string
-  readonly traderAddress: string
-  readonly txHash: string
-  readonly usdVolume: number
-  readonly amount: number
-  readonly timestamp: string
-  readonly walletCategories?: ReadonlyArray<string>
-}
 
 interface WireIdentity {
   readonly label: string | null
@@ -173,6 +163,11 @@ const readPage = (mint: string, { kinds = [], minUsd = 0, traderAddress }: Trade
     ...(cursor === undefined ? {} : { cursor })
   }, signal)
 
+const matches = ({ kinds = [], minUsd = 0, traderAddress }: TradeQuery) => (tx: WireTrade): boolean =>
+  tx.usdVolume >= minUsd
+  && (traderAddress === undefined || tx.traderAddress === traderAddress)
+  && (kinds.length === 0 || kinds.some((kind) => tx.walletCategories?.includes(CATEGORIES[kind])))
+
 const mergeTrades = (...pages: ReadonlyArray<ReadonlyArray<WireTrade>>): ReadonlyArray<WireTrade> =>
   [...new Map(pages.flat().map((tx) => [tx.actionId, tx])).values()].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
 
@@ -183,36 +178,67 @@ interface Feed {
   readonly nextCursor: string | undefined
   /** Semua trade sejak awal sudah terbaca. */
   readonly isComplete: boolean
+  /** Kapan REST terakhir ditanya, dan waktu trade terbaru di jawabannya. */
+  readonly restAt: number
+  readonly restNewestAt: number
+}
+
+const overlaps = (page: TradePage, { txs }: Feed): boolean => {
+  const ids = new Set(txs.map(({ actionId }) => actionId))
+  return page.txs.some(({ actionId }) => ids.has(actionId))
 }
 
 const feeds = new Map<string, Feed>()
 const MAX_FEEDS = 50
 
+/** Selama WebSocket mengirim semua trade, REST cukup ditanya sesekali untuk memastikan tidak ada yang terlewat. */
+const RECHECK_MS = 30_000
+/** Sebelum isi WebSocket pernah dicocokkan, REST tetap ditanya sesering tanpa WebSocket. */
+const UNVERIFIED_RECHECK_MS = 5_000
+
 /** Setiap pembacaan mengambil yang baru, lalu menambah yang lebih tua sampai `depth`. */
 const readFeed = async (mint: string, query: TradeQuery, depth: number, signal: AbortSignal): Promise<Feed> => {
   const key = JSON.stringify([mint, query, depth])
-  const known = feeds.get(key)
-  const knownIds = new Set(known?.txs.map(({ actionId }) => actionId))
+  let known = feeds.get(key)
+  let live = known === undefined ? null : tradeStream.since(mint, known.restAt)
+  let { restAt, restNewestAt } = known ?? { restAt: 0, restNewestAt: 0 }
   let txs: ReadonlyArray<WireTrade> = []
   let nextCursor: string | undefined
   let isJoined = false
   let pages = 0
-  do {
+  const join = (feed: Feed) => {
+    isJoined = true
+    txs = mergeTrades(txs, live?.txs.filter(matches(query)) ?? [], feed.txs)
+    nextCursor = feed.nextCursor
+  }
+  if (known !== undefined && live !== null && Date.now() - restAt < (live.isVerified ? RECHECK_MS : UNVERIFIED_RECHECK_MS)) join(known)
+  while ((pages === 0 && !isJoined) || (nextCursor !== undefined && txs.length < depth && pages < MAX_PAGES_PER_READ)) {
+    const askedAt = Date.now()
     const page = await readPage(mint, query, signal, nextCursor)
     pages += 1
     txs = mergeTrades(txs, page.txs)
     nextCursor = page.nextCursor
-    if (known !== undefined && !isJoined && page.txs.some(({ actionId }) => knownIds.has(actionId))) {
-      isJoined = true
-      txs = mergeTrades(txs, known.txs)
-      nextCursor = known.nextCursor
+    if (isJoined) continue
+    if (pages === 1) {
+      // Label golongan bisa ditambahkan Jupiter belakangan ke trade lama, jadi hanya bacaan tanpa golongan yang dicocokkan.
+      const fresh = live === null || query.kinds !== undefined ? [] : page.txs.filter(({ timestamp }) => Date.parse(timestamp) > restNewestAt)
+      if (!tradeStream.verify(mint, fresh)) {
+        // Yang tersimpan ikut memuat trade dari WebSocket yang ternyata bolong.
+        known = undefined
+        live = null
+      }
+      restAt = askedAt
+      restNewestAt = Math.max(0, ...page.txs.map(({ timestamp }) => Date.parse(timestamp)))
     }
-  } while (nextCursor !== undefined && txs.length < depth && pages < MAX_PAGES_PER_READ)
+    if (known !== undefined && (live !== null || overlaps(page, known))) join(known)
+  }
   const wasCut = txs.length > depth
   const feed: Feed = {
     txs: txs.slice(0, depth),
     nextCursor: wasCut ? undefined : nextCursor,
-    isComplete: !wasCut && nextCursor === undefined && (!isJoined || known?.isComplete === true || known?.nextCursor !== undefined)
+    isComplete: !wasCut && nextCursor === undefined && (!isJoined || known?.isComplete === true || known?.nextCursor !== undefined),
+    restAt,
+    restNewestAt
   }
   if (feeds.size >= MAX_FEEDS) feeds.clear()
   feeds.set(key, feed)
@@ -227,7 +253,7 @@ const ownedTrades = async (mint: string, recorded: ReadonlyArray<WireTrade>, fin
 
 /** 30 trade terbaru dari semua DEX. */
 export const readTrades = async (mint: string, findTraders: FindTraders, signal: AbortSignal): Promise<ReadonlyArray<Trade>> => {
-  const { identityOf, owned } = await ownedTrades(mint, (await readPage(mint, {}, signal)).txs, findTraders, signal)
+  const { identityOf, owned } = await ownedTrades(mint, (await readFeed(mint, {}, PAGE, signal)).txs, findTraders, signal)
   return toTrades(owned, identityOf)
 }
 
@@ -280,7 +306,7 @@ export const scanGroup = async (
   const kinds = WATCHED_KINDS.filter((kind) => groups.includes(kind))
   // Trader biasa baru pasti setelah terbukti bukan whale.
   const needsTotals = groups.includes("whale") || groups.includes("regular")
-  const [labelled, recent] = await Promise.all([kinds.length === 0 ? { txs: [] } : readPage(mint, { kinds, minUsd }, signal), readFeed(mint, { minUsd }, depth, signal)])
+  const [labelled, recent] = await Promise.all([kinds.length === 0 ? { txs: [] } : readFeed(mint, { kinds, minUsd }, PAGE, signal), readFeed(mint, { minUsd }, depth, signal)])
   const recorded = mergeTrades(recent.txs, labelled.txs).filter(({ type }) => type === "buy" || type === "sell")
   const { identityOf, owned } = await ownedTrades(mint, recorded, findTraders, signal)
   const wallets = owned.flatMap(({ ownership, tx }) => (ownership === "confirmed" ? [tx.traderAddress] : []))
