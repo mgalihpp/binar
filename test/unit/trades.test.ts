@@ -1,10 +1,11 @@
-import { afterEach, expect, test } from "bun:test"
+import { afterEach, expect, test, beforeEach } from "bun:test"
 import { type FindTraders, isInGroup, observe, positionFromTrades, sumBySide, type Trade, tradeMarketCap, tradePrice, type WatchedGroup } from "../../src/domain/Trade.ts"
 import { traderName } from "../../src/report/trades.ts"
 import { tradeOwners } from "../../src/solana/Transactions.ts"
 import type { Address } from "@solana/addresses"
 import { elapsed } from "../../src/report/format.ts"
 import { setLanguage } from "../../src/report/language.ts"
+import { jupiterPace, makePace } from "../../src/wallets/jupiterPace.ts"
 import { readTopTraders, readTrades, readWalletTrades, scanGroup, toTopTraders, toTrader, toTrades } from "../../src/wallets/jupiterTrades.ts"
 
 const identity = { label: null, categoryId: null, usernames: {}, tags: [] }
@@ -24,6 +25,25 @@ const realFetch = globalThis.fetch
 afterEach(() => {
   globalThis.fetch = realFetch
   setLanguage("id")
+})
+
+beforeEach(() => jupiterPace.reset())
+
+test("permintaan latar menyisakan tempat untuk daftar trade, dan blokir Jupiter menghentikan keduanya", () => {
+  let now = 0
+  const pace = makePace(() => now)
+  let background = 0
+  for (; now < 9_900; now += 100) background += pace.take("background") ? 1 : 0
+  expect(background).toBe(24)
+  expect(Array.from({ length: 7 }, () => pace.take("shown"))).toEqual([true, true, true, true, true, true, false])
+  now = 60_000
+  pace.block()
+  now += 4_999
+  expect(pace.take("shown")).toBe(false)
+  now += 1
+  expect([pace.take("shown"), pace.take("background")]).toEqual([true, false])
+  now += 10_000
+  expect(pace.take("background")).toBe(true)
 })
 
 test("KOL wajib punya akun X, dan bursa tidak pernah dianggap KOL", () => {
@@ -221,6 +241,7 @@ test("wallet yang total asetnya ditolak Jupiter tetap dihitung belum diperiksa, 
   const scan = () => scanGroup("mint-sibuk", { groups: ["whale", "regular"], minUsd: 0, depth: 60 }, ownedBy("paus-sibuk"), new AbortController().signal)
   expect(await scan()).toMatchObject({ checked: [], remaining: 1 })
   isBusy = false
+  jupiterPace.reset()
   await scan()
   await Bun.sleep(100)
   expect((await scan()).checked[0]?.trader.kinds).toEqual(["whale"])

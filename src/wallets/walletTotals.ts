@@ -1,13 +1,11 @@
 import { getJson, JupiterError } from "./jupiterApi.ts"
 
-const FRESH_MS = 5 * 60_000
+const FRESH_MS = 15 * 60_000
 const RETRY_MS = 30_000
-const TIMEOUT_MS = 10_000
+/** Termasuk menunggu giliran. */
+const TIMEOUT_MS = 60_000
 const AT_ONCE = 6
 const MAX_CACHED = 5_000
-/** Jupiter menolak lonjakan permintaan, dan delapan per detik pun ditolak setelah sekitar 90 wallet. */
-const GAP_MS = 200
-const REJECTED_PAUSE_MS = 2_500
 
 const totals = new Map<string, { readonly dueAt: number; readonly usd: number | null }>()
 const pending = new Map<string, Promise<void>>()
@@ -15,27 +13,17 @@ const pending = new Map<string, Promise<void>>()
 /** Nilai semua aset wallet dalam USD. Undefined selama belum terbaca, null bila Jupiter tidak bisa menghitungnya. */
 export const totalOf = (address: string): number | null | undefined => totals.get(address)?.usd
 
-let nextTurnAt = 0
-const takeTurn = async (): Promise<void> => {
-  const now = Date.now()
-  const at = Math.max(now, nextTurnAt)
-  nextTurnAt = at + GAP_MS
-  if (at > now) await new Promise((resolve) => setTimeout(resolve, at - now))
-}
-
 /**
  * Jupiter hanya melayani satu wallet per permintaan. Yang gagal karena jaringan atau
  * ditolak tetap dianggap belum terbaca, supaya paus tidak dikira wallet kecil.
  */
 const readTotal = async (address: string): Promise<void> => {
-  await takeTurn()
   try {
-    const found = await getJson<Readonly<Record<string, { readonly balanceValue: number }>>>("/v1/balance/value", { address }, AbortSignal.timeout(TIMEOUT_MS))
+    const found = await getJson<Readonly<Record<string, { readonly balanceValue: number }>>>("/v1/balance/value", { address }, AbortSignal.timeout(TIMEOUT_MS), "background")
     const usd = found[address]?.balanceValue ?? null
     totals.set(address, { dueAt: Date.now() + (usd === null ? RETRY_MS : FRESH_MS), usd })
   } catch (error) {
     const status = error instanceof JupiterError ? error.status : null
-    if (status === 429) nextTurnAt = Math.max(nextTurnAt, Date.now() + REJECTED_PAUSE_MS)
     // Untuk sebagian wallet, Jupiter selalu menjawab dengan error dan tidak akan pernah bisa menghitungnya.
     if (status === 400 || (status !== null && status >= 500)) totals.set(address, { dueAt: Date.now() + RETRY_MS, usd: totalOf(address) ?? null })
   }

@@ -19,9 +19,9 @@ const GROUPS = ["all", ...WATCHED_GROUPS] as const
 type Group = typeof GROUPS[number]
 const choiceLabel = (group: Group): string => (group === "all" ? say("Semua wallet", "All wallets") : groupLabel(group))
 
-const BoneRows = ({ columns, count = 10 }: { columns: ReadonlyArray<string>; count?: number }) => (
+const BoneRows = ({ columns }: { columns: ReadonlyArray<string> }) => (
   <>
-    {Array.from({ length: count }, (_, row) => (
+    {Array.from({ length: 10 }, (_, row) => (
       <tr key={row} aria-hidden="true">{columns.map((className, i) => <td key={i} className={className}><Bone>$1.24K</Bone></td>)}</tr>
     ))}
   </>
@@ -57,12 +57,12 @@ const WalletCells = ({ onOpen, priceUsd, trader, wallets: { balanceOf, hasFailed
 /** Pemilik trade ini belum terbukti, jadi aset wallet yang tercatat tidak ditampilkan supaya tidak menyesatkan. */
 const UnprovenCells = ({ onOpen, trade: { ownership, trader } }: { trade: Trade; onOpen: (trader: Trader) => void }) => (
   <>
-    <td className="wallet-cell">
+    <td className="wallet-cell unproven">
       <WalletButton trader={trader} onOpen={onOpen} />
       <small className="muted">{ownership === "unread" ? say("Pemilik sedang diperiksa", "Checking the owner") : say("Pemilik tidak bisa dipastikan", "Owner can't be confirmed")}</small>
     </td>
-    <td className="num wide muted">-</td>
-    <td className="num wide muted">-</td>
+    <td className="wide" />
+    <td className="wide" />
   </>
 )
 const WalletHeads = () => <><th className="wallet-cell">Wallet</th><th className="num wide">{say("Total aset", "Assets")}</th><th className="num wide">{say("Dipegang", "Holding")}</th></>
@@ -115,10 +115,12 @@ const SearchProgress = ({ found, group, scan }: { found: number; group: Group; s
       <div className={`track${progress === null ? " unknown" : ""}`} role="progressbar" aria-label={say(`Mencari ${name}`, `Searching for ${name}`)} aria-valuemin={0} aria-valuemax={progress?.total} aria-valuenow={progress?.done}>
         <b style={progress === null ? undefined : { width: `${Math.max(4, (progress.done / progress.total) * 100)}%` }} />
       </div>
-      <small className="muted">{found === 0 ? say("Pemilik setiap trade diperiksa satu per satu. Biasanya kurang dari satu menit.", "Checking who owns each trade, one by one. This usually takes under a minute.") : say(`${found} trade ketemu sejauh ini.`, `${found} trades found so far.`)}</small>
+      <small className="muted">{found === 0 ? say("Pemilik setiap trade diperiksa satu per satu. Token yang ramai bisa butuh sekitar satu menit.", "Checking who owns each trade, one by one. Busy tokens can take about a minute.") : say(`${found} trade ketemu sejauh ini.`, `${found} trades found so far.`)}</small>
     </div>
   )
 }
+
+const FlowBones = () => <div className="flow" aria-hidden="true"><Bone>Beli $1.24K</Bone><Bone>30 trade</Bone><Bone>Jual $1.24K</Bone><i className="bone" /></div>
 
 /** Daftar yang kosong tidak boleh dikira pasti kosong selama pemeriksaannya belum selesai. */
 const ScanNote = ({ scan: { depth, remaining, since, unsized } }: { scan: GroupScan }) => (
@@ -163,20 +165,28 @@ const RecentTrades = ({ onOpen, token }: TokenProps) => {
           <TokenAlertButton token={{ mint, symbol, icon: token.icon }} />
         </div>
       </header>
-      {isLooking ? <SearchProgress group={group} scan={scan} found={trades?.length ?? 0} /> : scan === null ? null : <ScanNote scan={scan} />}
-      {trades === null || trades.length === 0 ? null : <Flow trades={trades} />}
+      <div className={`trade-status${group === "all" ? "" : " of-group"}`}>
+        {isLooking
+          ? <SearchProgress group={group} scan={scan} found={trades?.length ?? 0} />
+          : (
+            <>
+              {scan === null ? null : <ScanNote scan={scan} />}
+              {trades === null ? hasFailed ? null : <FlowBones /> : trades.length === 0 ? null : <Flow trades={trades} />}
+            </>
+          )}
+      </div>
       <div
         className="trade-scroll"
         onPointerEnter={({ pointerType }) => { if (pointerType === "mouse") setHeld(data?.trades ?? null) }}
         onPointerLeave={() => setHeld(null)}
       >
-        <table>
+        <table className="recent-table">
           <thead><tr><th>{say("Waktu", "Time")}</th><th>{say("Tipe", "Type")}</th><th className="num">{say("Nilai", "Value")}</th><th className="num wide">{symbol}</th><th className="num wide">{say("Harga", "Price")}</th><th className="num wide">Market cap</th><WalletHeads /><th className="num">Tx</th></tr></thead>
           <tbody>
             {trades === null
               ? hasFailed ? <EmptyRow>{failedText()}</EmptyRow> : <BoneRows columns={TRADE_COLUMNS} />
               : trades.length === 0
-              ? isLooking ? <BoneRows columns={TRADE_COLUMNS} count={4} /> : <EmptyRow>{scan === null ? say("Belum ada trade.", "No trades yet.") : say(`Tidak ada trade ${choiceLabel(group)}.`, `No ${choiceLabel(group)} trades.`)}</EmptyRow>
+              ? isLooking ? <BoneRows columns={TRADE_COLUMNS} /> : <EmptyRow>{scan === null ? say("Belum ada trade.", "No trades yet.") : say(`Tidak ada trade ${choiceLabel(group)}.`, `No ${choiceLabel(group)} trades.`)}</EmptyRow>
               : trades.map((trade) => <TradeRow key={trade.id} trade={trade} supply={supply} wallets={wallets} priceUsd={priceUsd} onOpen={onOpen} />)}
           </tbody>
         </table>
@@ -203,7 +213,7 @@ const TopTraders = ({ onOpen, token: { mint, priceUsd } }: TokenProps) => {
     <section className="card trade-card">
       <header><h2>{say("Top trader", "Top traders")}</h2></header>
       <div className="trade-scroll">
-        <table>
+        <table className="top-table">
           <thead><tr><th>#</th><WalletHeads /><th className="num wide">{say("Beli", "Bought")}</th><th className="num wide">{say("Jual", "Sold")}</th><th className="num">{say("Terjual", "% sold")}</th><th className="num">{say("Untung", "Profit")}</th></tr></thead>
           <tbody>
             {data === null
