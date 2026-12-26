@@ -340,7 +340,8 @@ kbd { padding: 0 6px; border-radius: 5px; background: var(--surface-3); color: v
 .screen-picker { display: grid; grid-template-columns: repeat(3, 1fr); width: 210px; height: 118px; margin: 4px auto; padding: 6px; border-radius: 14px; background: var(--surface-2); }
 .screen-picker button { display: grid; place-items: start center; padding: 4px; border-radius: 8px; } .screen-picker button:nth-child(n + 4) { place-items: end center; }
 .screen-picker i { width: 46px; height: 14px; border-radius: 4px; background: var(--surface-3); } .screen-picker [aria-pressed="true"] i { background: var(--primary); }
-.look-link { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: 14px; background: var(--surface-2); font-size: 15px; font-weight: 500; } .look-link span { flex: 1; } .look-link .icon:last-child { rotate: -90deg; width: 16px; color: var(--text-2); }
+.look-link { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: 14px; background: var(--surface-2); font-size: 15px; font-weight: 500; } .look-link > span:not(.token-icon) { flex: 1; min-width: 0; } .look-link .icon:last-child { rotate: -90deg; width: 16px; color: var(--text-2); }
+.token-link { min-height: 60px; margin-bottom: 4px; line-height: 20px; } .token-link .token-icon { background: var(--surface-3); }
 .rules li { display: flex; align-items: center; gap: 12px; min-height: 60px; }
 .rule { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; min-height: 60px; font-size: 15px; line-height: 20px; }
 .with-action { display: flex; justify-content: space-between; } .with-action button { color: var(--primary); }

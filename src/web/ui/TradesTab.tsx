@@ -164,13 +164,19 @@ const TopTraders = ({ onOpen, token: { mint, priceUsd } }: TokenProps) => {
   )
 }
 
-export const TradesTab = ({ token }: Pick<TokenProps, "token">) => {
-  const [opened, setOpened] = useState<Trader | null>(null)
+interface TradesTabProps {
+  readonly token: TokenProps["token"]
+  /** Wallet yang rinciannya sedang terbuka. */
+  readonly opened: Trader | null
+  readonly onOpen: (trader: Trader | null) => void
+}
+
+export const TradesTab = ({ onOpen, opened, token }: TradesTabProps) => {
   return (
     <>
-      <RecentTrades token={token} onOpen={setOpened} />
-      <TopTraders token={token} onOpen={setOpened} />
-      {opened === null ? null : <WalletSheet key={opened.address} trader={opened} token={token} onClose={() => setOpened(null)} />}
+      <RecentTrades token={token} onOpen={onOpen} />
+      <TopTraders token={token} onOpen={onOpen} />
+      {opened === null ? null : <WalletSheet key={opened.address} trader={opened} token={token} onClose={() => onOpen(null)} />}
     </>
   )
 }

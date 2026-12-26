@@ -1,6 +1,7 @@
 import { type PointerEvent, useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import type { Candle } from "../../domain/Chart.ts"
 import type { Pool, Timeframe } from "../../domain/Pool.ts"
+import type { TradeAlert } from "../../domain/TradeAlert.ts"
 import { type Words, words } from "../../domain/Words.ts"
 import { cycleSort, type Direction, flipSort, parseSorting, type Sorting, toggleSort } from "./poolSort.ts"
 import { DATA_API, ohlcvParams, toCandles } from "../../meteora/ohlcv.ts"
@@ -195,24 +196,44 @@ export const useSecond = (): number =>
     }
   }, () => Math.floor(Date.now() / 1_000))
 
-export type Route = { readonly page: "screen" } | { readonly page: "radar" } | { readonly page: "token"; readonly address: string }
+export const TOKEN_TABS = ["overview", "trades", "holders", "lps"] as const
+export type TokenTab = typeof TOKEN_TABS[number]
+
+export type Route =
+  | { readonly page: "screen" }
+  | { readonly page: "radar" }
+  /** `alert` hanya ada bila laporannya dibuka dari alert. Tidak ikut di URL, jadi hilang saat halaman dimuat ulang. */
+  | { readonly page: "token"; readonly address: string; readonly tab: TokenTab; readonly alert?: TradeAlert }
+
+const visits = new Set<(route: Route) => void>()
 
 /** Untuk komponen yang tidak menerima `go`. */
-export const visitToken = (address: string): void => {
-  history.pushState(null, "", pathOf({ page: "token", address }))
-  dispatchEvent(new PopStateEvent("popstate"))
+const visit = (route: Route): void => {
+  for (const go of visits) go(route)
 }
+export const visitToken = (address: string): void => visit({ page: "token", address, tab: "overview" })
+/** Membuka laporan token di tab Trade beserta wallet yang memicu alert. */
+export const visitAlert = (alert: TradeAlert): void => visit({ page: "token", address: alert.mint, tab: "trades", alert })
 
 const readRoute = (): Route => {
   const [, first, second] = location.pathname.split("/")
-  if (first === "token" && second !== undefined && second !== "") return { page: "token", address: decodeURIComponent(second) }
+  if (first === "token" && second !== undefined && second !== "") {
+    return { page: "token", address: decodeURIComponent(second), tab: TOKEN_TABS.find((tab) => `#${tab}` === location.hash) ?? "overview" }
+  }
   return first === "radar" ? { page: "radar" } : { page: "screen" }
 }
 
 export const pathOf = (route: Route): string =>
-  route.page === "token" ? `/token/${encodeURIComponent(route.address)}` : route.page === "radar" ? "/radar" : "/"
+  route.page === "token" ? `/token/${encodeURIComponent(route.address)}${route.tab === "overview" ? "" : `#${route.tab}`}` : route.page === "radar" ? "/radar" : "/"
 
-export const useRoute = (): readonly [Route, (route: Route) => void] => {
+interface Navigation {
+  readonly route: Route
+  readonly go: (route: Route) => void
+  /** Pindah tab tidak menambah riwayat, jadi tombol kembali tetap menutup laporan. */
+  readonly showTab: (tab: TokenTab) => void
+}
+
+export const useRoute = (): Navigation => {
   const [route, setRoute] = useState(readRoute)
   useEffect(() => {
     const sync = () => setRoute(readRoute())
@@ -223,7 +244,17 @@ export const useRoute = (): readonly [Route, (route: Route) => void] => {
     history.pushState(null, "", pathOf(next))
     setRoute(next)
   }, [])
-  return [route, go]
+  useEffect(() => {
+    visits.add(go)
+    return () => void visits.delete(go)
+  }, [go])
+  const showTab = (tab: TokenTab) => {
+    if (route.page !== "token") return
+    const next = { ...route, tab }
+    history.replaceState(null, "", pathOf(next))
+    setRoute(next)
+  }
+  return { route, go, showTab }
 }
 
 /** Pilihan yang tetap sama setelah halaman dimuat ulang. Nilai tersimpan yang sudah tidak dikenal diabaikan. */
