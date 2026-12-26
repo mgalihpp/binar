@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from "react"
+import { type ReactNode, useMemo, useRef, useState } from "react"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import { groupHits, TOKEN_GROUPS, type RadarHit, type RadarResult, type SignalKind, type TokenGroup } from "../../domain/Radar.ts"
 import { compact, percent, usd } from "../../report/format.ts"
@@ -9,6 +9,7 @@ import { applyRadarFilters, countFilters, loadFilters, saveFilters } from "./poo
 import { ListControls, VERDICT_TABS, type VerdictTab } from "./ListControls.tsx"
 import { RADAR_SORT_KEYS, RADAR_SORTS, sortHits } from "./poolSort.ts"
 import { PullToRefresh } from "./PullToRefresh.tsx"
+import { useSidewaysWheel } from "./sidewaysWheel.ts"
 import { AgeBadge, Bone, FeeBadge, Notice, PageHead, PoolIcons, PoolName, StepBadge, toneOf, VerdictBadge } from "./parts.tsx"
 import { type Words, words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
@@ -84,6 +85,8 @@ export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; o
   const { flip, reset, sorting, toggle } = useSavedSorting("radarSorting", RADAR_SORTS)
   const [filters, setFilters] = useState(() => loadFilters("binar.radarFilters"))
   const [isFilterOpen, setIsFilterOpen] = useState(false)
+  const board = useRef<HTMLDivElement>(null)
+  useSidewaysWheel(board)
   const isFirstLoad = data === null && error === null
 
   const matching = useMemo(
@@ -116,7 +119,7 @@ export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; o
         onFilter={() => setIsFilterOpen(true)}
       />
       {error === null ? null : <Notice isFloating={data !== null} onRetry={reload}>{tell(error)}{data === null ? null : ` ${say("Yang tampil masih data terakhir.", "You're seeing the last loaded data.")}`}</Notice>}
-      <div className="board">
+      <div className="board" ref={board}>
         {isFirstLoad
           ? TOKEN_GROUPS.map((group) => (
             <section key={group} className="column">

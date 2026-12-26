@@ -144,6 +144,8 @@ div.hit, li.pool-row { pointer-events: none; }
 .list-pane:has(.board) { flex-direction: column; height: calc(100dvh - var(--top)); }
 .app:not(.has-token) .list-pane:has(.board) { display: flex; }
 .board { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 4px 16px 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 16px; }
+/* Snap menarik balik langkah kecil roda mouse. */
+@media (hover: hover) and (pointer: fine) { .board { scroll-snap-type: none; } }
 .column { flex: 1 0 min(304px, 82vw); max-width: 400px; display: flex; flex-direction: column; min-height: 0; border-radius: 20px 20px 0 0; background: color-mix(in srgb, var(--surface-1) 50%, var(--bg)); scroll-snap-align: start; }
 .column h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px 10px; font-size: 16px; line-height: 22px; font-weight: 600; white-space: nowrap; }
 .column ul { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 0 8px calc(100px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; }
