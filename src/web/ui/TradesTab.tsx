@@ -54,6 +54,17 @@ const WalletCells = ({ onOpen, priceUsd, trader, wallets: { balanceOf, hasFailed
     </>
   )
 }
+/** Pemilik trade ini belum terbukti, jadi aset wallet yang tercatat tidak ditampilkan supaya tidak menyesatkan. */
+const UnprovenCells = ({ onOpen, trade: { ownership, trader } }: { trade: Trade; onOpen: (trader: Trader) => void }) => (
+  <>
+    <td className="wallet-cell">
+      <WalletButton trader={trader} onOpen={onOpen} />
+      <small className="muted">{ownership === "unread" ? say("Pemilik sedang diperiksa", "Checking the owner") : say("Pemilik tidak bisa dipastikan", "Owner can't be confirmed")}</small>
+    </td>
+    <td className="num wide muted">-</td>
+    <td className="num wide muted">-</td>
+  </>
+)
 const WalletHeads = () => <><th className="wallet-cell">Wallet</th><th className="num wide">{say("Total aset", "Assets")}</th><th className="num wide">{say("Dipegang", "Holding")}</th></>
 
 const TradeRow = ({ supply, trade, ...wallet }: { trade: Trade; supply: number | null } & Omit<WalletCellsProps, "trader">) => {
@@ -66,7 +77,7 @@ const TradeRow = ({ supply, trade, ...wallet }: { trade: Trade; supply: number |
       <td className={`num wide ${tone}`}>{compact(trade.amount)}</td>
       <td className="num wide">{tradePriceText(trade)}</td>
       <td className="num wide">{tradeMarketCapText(trade, supply)}</td>
-      <WalletCells trader={trade.trader} {...wallet} />
+      {trade.ownership === "confirmed" ? <WalletCells trader={trade.trader} {...wallet} /> : <UnprovenCells trade={trade} onOpen={wallet.onOpen} />}
       <td className="num">
         <a className="tx-link" href={transactionUrl(trade.signature)} target="_blank" rel="noreferrer noopener" aria-label={say("Lihat transaksi di Solscan", "View transaction on Solscan")}><Icon name="external" /></a>
       </td>

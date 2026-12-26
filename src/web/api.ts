@@ -56,7 +56,20 @@ export const makeApi = Effect.map(Binar, (binar) => ({
       return yield* binar.wallets(mint, yield* parseAddresses(params.get("addresses")))
     }))
   },
-  traders: (url: string) => toResponse(Effect.flatMap(parseSignatures(new URL(url).searchParams.get("signatures")), binar.traders)),
+  traders: (url: string) => {
+    const params = new URL(url).searchParams
+    return toResponse(Effect.gen(function*() {
+      const mint = yield* parseAddress(params.get("mint") ?? "")
+      return yield* binar.traders(mint, yield* parseSignatures(params.get("signatures")))
+    }))
+  },
+  relays: (url: string) => {
+    const params = new URL(url).searchParams
+    return toResponse(Effect.gen(function*() {
+      const mint = yield* parseAddress(params.get("mint") ?? "")
+      return yield* binar.relays(mint, yield* parseAddress(params.get("wallet") ?? ""))
+    }))
+  },
   chart: (address: string, url: string) => {
     const params = new URL(url).searchParams
     const timeframe = TIMEFRAMES.find((key) => key === params.get("timeframe")) ?? "1h"

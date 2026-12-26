@@ -9,7 +9,7 @@ import { isCommonQuote, type Pool, type PoolKind, type Timeframe, type TokenInfo
 import type { PoolsResult, ScreenFilter, ScreenResult, TokenReport } from "../domain/Report.ts"
 import { compareHits, detectSignals, type RadarResult } from "../domain/Radar.ts"
 import { isDevHeavy, mintRisks, verifyPool } from "../domain/Risk.ts"
-import type { TradeOwner } from "../domain/Trade.ts"
+import type { SignedOwners } from "../domain/Trade.ts"
 import type { HolderReport } from "../domain/Wallet.ts"
 import { Meteora } from "../meteora/Meteora.ts"
 import {
@@ -23,7 +23,7 @@ import { decodeProPoolState, PRO_POOL_STATE_SLICE } from "../solana/DlmmProAccou
 import { decodeMint } from "../solana/Mints.ts"
 import { DLMM_PRO_PROGRAM, DLMM_PROGRAM } from "../solana/programs.ts"
 import { SolanaRpc } from "../solana/Rpc.ts"
-import { canScanAllHolders, readHolders, readLabelHoldings, readLargestWalletPct, readWalletBalances } from "../wallets/holders.ts"
+import { canScanAllHolders, readHolders, readLabelHoldings, readLargestWalletPct, readWalletBalances, tokenAccountOf } from "../wallets/holders.ts"
 import { Labels } from "../wallets/Labels.ts"
 import { readLiquidityProviders } from "../wallets/liquidityProviders.ts"
 import type { WalletBalance } from "../domain/WalletSize.ts"
@@ -42,6 +42,8 @@ const TOKEN_TTL = Duration.seconds(20)
 const MINT_TTL = Duration.hours(1)
 /** Isi transaksi tidak pernah berubah. Batas waktunya hanya untuk membebaskan memori. */
 const TRADER_TTL = Duration.hours(1)
+const RELAYS_TTL = Duration.seconds(20)
+const RELAY_HISTORY = 40
 /** Daftar tidak boleh lama tertahan oleh satu token yang lambat dipindai. */
 const DEV_CHECK_TIMEOUT = Duration.seconds(10)
 const REPORT_POOLS = 10
@@ -367,7 +369,9 @@ export class Binar extends Context.Service<Binar, {
   /** Saldo SOL dan sisa token `mint` di tiap wallet. */
   readonly wallets: (mint: Address, addresses: ReadonlyArray<Address>) => Effect.Effect<ReadonlyArray<WalletBalance>, SourceError | UserInputError>
   /** Trader asli di transaksi yang gasnya dibayar aplikasi. Transaksi yang gagal dibaca dilewati. */
-  readonly traders: (signatures: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<TradeOwner>>
+  readonly traders: (mint: Address, signatures: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<SignedOwners>>
+  /** Perantara yang pernah membeli atau menjual token ini untuk satu wallet. */
+  readonly relays: (mint: Address, wallet: Address) => Effect.Effect<ReadonlyArray<Address>, SourceError | UserInputError>
   /** Harga dan volume satu pool. */
   readonly chart: (pool: Pick<Pool, "address" | "kind">, timeframe: Timeframe) => Effect.Effect<PoolCandles, SourceError>
 }>()("binar/app/Binar") {
@@ -426,8 +430,25 @@ export class Binar extends Context.Service<Binar, {
         { capacity: 256, timeToLive: onlySuccess(MINT_TTL) }
       )
       const traders = yield* Cache.makeWith(
-        (signature: string) => Effect.flatMap(SolanaRpc, (rpc) => rpc.sponsoredTrader(signature)).pipe(Effect.provideContext(sources)),
+        (key: string) => {
+          const [mint = "", signature = ""] = key.split(":")
+          return Effect.flatMap(SolanaRpc, (rpc) => rpc.tradeOwners(mint as Address, signature)).pipe(Effect.provideContext(sources))
+        },
         { capacity: 5_000, timeToLive: onlySuccess(TRADER_TTL) }
+      )
+      const ownersOf = (mint: Address, signature: string) => Cache.get(traders, `${mint}:${signature}`)
+      const relays = yield* Cache.makeWith(
+        Effect.fnUntraced(function*(key: string) {
+          const [mint, wallet] = key.split(":") as [Address, Address]
+          const facts = yield* Cache.get(mints, mint)
+          const account = yield* Effect.promise(() => tokenAccountOf(wallet, facts))
+          const signatures = yield* Effect.flatMap(SolanaRpc, (rpc) => rpc.signatures(account, RELAY_HISTORY))
+          const reads = yield* Effect.forEach(signatures, (signature) => Effect.option(ownersOf(mint, signature)), { concurrency: 4 })
+          return [...new Set(reads.flatMap((read) =>
+            Option.isSome(read) && read.value.payer !== null && read.value.payer !== wallet && (read.value.buyer === wallet || read.value.seller === wallet) ? [read.value.payer] : []
+          ))]
+        }, Effect.provideContext(sources)),
+        { capacity: 1_000, timeToLive: onlySuccess(RELAYS_TTL) }
       )
       const screen = ({ minTvl, minVolume }: ScreenFilter) => Cache.get(screens, `${minTvl}:${minVolume}`)
       return Binar.of({
@@ -437,11 +458,12 @@ export class Binar extends Context.Service<Binar, {
         inspect: (address) => Cache.get(reports, address),
         wallets: (mint, addresses) =>
           Effect.flatMap(Cache.get(mints, mint), (facts) => readWalletBalances(facts, addresses)).pipe(Effect.provideContext(sources)),
-        traders: (signatures) =>
+        relays: (mint, wallet) => Cache.get(relays, `${mint}:${wallet}`),
+        traders: (mint, signatures) =>
           Effect.forEach(
             signatures,
-            (signature) => Cache.get(traders, signature).pipe(
-              Effect.match({ onSuccess: (trader): ReadonlyArray<TradeOwner> => [{ signature, trader }], onFailure: () => [] })
+            (signature) => ownersOf(mint, signature).pipe(
+              Effect.match({ onSuccess: ({ buyer, seller }): ReadonlyArray<SignedOwners> => [{ signature, buyer, seller }], onFailure: () => [] })
             ),
             { concurrency: 4 }
           ).pipe(Effect.map((owners) => owners.flat())),

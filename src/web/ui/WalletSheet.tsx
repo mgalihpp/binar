@@ -1,18 +1,19 @@
-import type { Trader } from "../../domain/Trade.ts"
+import { positionFromTrades, sumBySide, type Trade, type Trader, type WalletPosition } from "../../domain/Trade.ts"
 import { DOLPHIN_USD, FISH_USD, type WalletBalance, WHALE_USD, type WalletSize, walletSize } from "../../domain/WalletSize.ts"
 import { compact, price, signed, signedPercent, usd } from "../../report/format.ts"
 import { say } from "../../report/language.ts"
 import { transactionUrl, walletLinks, xLink } from "../../report/links.ts"
 import { sideLabel, traderName } from "../../report/trades.ts"
-import { readTrades, readWalletSummary } from "../../wallets/jupiterTrades.ts"
+import { HISTORY, readTrades, readWalletSummary } from "../../wallets/jupiterTrades.ts"
 import { LIVE_MS, usePoll } from "./data.ts"
-import { findTraders } from "./findTraders.ts"
+import { findRelays, findTraders } from "./findTraders.ts"
 import { Bone, CopyAddress, Elapsed, Facts, Icon, SiteIcon, toneOf } from "./parts.tsx"
 import { Sheet } from "./Sheet.tsx"
 import { KindBadges, sideTone, type TradedToken, tradeMarketCapText, tradePriceText } from "./trader.tsx"
 import { useWalletBalances } from "./walletBalances.ts"
 
 const SUMMARY_MS = 30_000
+const SHOWN_TRADES = 30
 
 const SIZES: Record<WalletSize, { readonly emoji: string; readonly name: () => string; readonly range: () => string }> = {
   shell: { emoji: "🐚", name: () => say("Kerang", "Shell"), range: () => say(`aset di bawah ${usd(FISH_USD)}`, `under ${usd(FISH_USD)} in assets`) },
@@ -41,6 +42,10 @@ export const Holding = ({ balance, hasFailed, priceUsd }: BalanceProps & { price
   return value < .01 ? <span className="bad">{say("Habis", "None")}</span> : <span>{usd(value)}</span>
 }
 
+/** Catatan Jupiter yang nilai belinya lebih kecil dari trade yang kita tahu pasti melewatkan sebagian trade. */
+const isMissingTrades = (recorded: WalletPosition | undefined, trades: ReadonlyArray<Trade>): boolean =>
+  recorded !== undefined && sumBySide(trades).buy > recorded.boughtUsd * 1.01
+
 interface WalletSheetProps {
   readonly trader: Trader
   readonly token: TradedToken
@@ -54,13 +59,18 @@ export const WalletSheet = ({ onClose, token: { mint, priceUsd, supply, symbol }
   const balance = balanceOf(address)
   const total = totalOf(address)
   const { data: summary, hasFailed: hasNoSummary } = usePoll(`${mint}:${address}`, SUMMARY_MS, (signal) => readWalletSummary(mint, address, signal))
-  const { data: trades, hasFailed: hasNoTrades } = usePoll(`${mint}:${address}`, LIVE_MS, (signal) => readTrades(mint, { kinds: [], minUsd: 0, trader: address }, findTraders, signal))
-  const pending = (text: string) => hasNoSummary ? <span className="muted">-</span> : <Bone>{text}</Bone>
-  const position = summary?.position
+  const { data: trades, hasFailed: hasNoTrades } = usePoll(`${mint}:${address}`, LIVE_MS, async (signal) =>
+    readTrades(mint, { kinds: [], minUsd: 0, trader: address, relays: await findRelays(mint, address, signal) }, findTraders, signal))
+  const pending = (text: string) => <Bone>{text}</Bone>
+  const isWaiting = (trades === null && !hasNoTrades) || (balance === null && !hasFailed) || (summary === null && !hasNoSummary)
+    || (trades?.some(({ ownership }) => ownership === "unread") ?? false)
+  // Catatan Jupiter melewatkan trade lewat perantara dan sering kosong untuk token yang sudah habis, jadi hitungan sendiri didahulukan.
+  const calculated = trades === null || trades.length >= HISTORY || balance === null ? null : positionFromTrades(trades, balance.tokenAmount, priceUsd)
+  const position = isWaiting ? undefined : calculated ?? (isMissingTrades(summary?.position, trades ?? []) ? undefined : summary?.position)
   const size = total === undefined || total === null ? null : SIZES[walletSize(total)]
-  const money = (value: number | undefined) => summary === null ? pending("$1.24K") : value === undefined ? "-" : usd(value)
+  const money = (value: number | undefined) => position === undefined ? pending("$1.24K") : value === undefined ? "-" : usd(value)
   const profit = (value: number | undefined, pct?: number) =>
-    summary === null ? pending("+$1.24K") : value === undefined ? "-" : `${signed(usd(value), value)}${pct === undefined ? "" : ` (${signedPercent(pct)})`}`
+    position === undefined ? pending("+$1.24K") : value === undefined ? "-" : `${signed(usd(value), value)}${pct === undefined ? "" : ` (${signedPercent(pct)})`}`
 
   return (
     <Sheet title={traderName(trader)} className="wallet-sheet" onClose={onClose}>
@@ -82,17 +92,18 @@ export const WalletSheet = ({ onClose, token: { mint, priceUsd, supply, symbol }
           <Facts
             items={[
               [say("Masih dipegang", "Still holding"), <Holding balance={balance} hasFailed={hasFailed} priceUsd={priceUsd} />],
-              ...(summary !== null && position === undefined ? [] : [
+              ...(!isWaiting && position === undefined ? [] : [
                 [say("Total beli", "Total bought"), <>{money(position?.boughtUsd)}{position ? <span className="muted"> ({compact(position.buys)}x)</span> : null}</>],
                 [say("Total jual", "Total sold"), <>{money(position?.soldUsd)}{position ? <span className="muted"> ({compact(position.sells)}x)</span> : null}</>],
-                [say("Harga beli rata-rata", "Average buy price"), summary === null ? pending("$0.00028") : position && position.averageCostUsd > 0 ? `$${price(position.averageCostUsd)}` : "-"],
+                [say("Harga beli rata-rata", "Average buy price"), position === undefined ? pending("$0.00028") : position.averageCostUsd > 0 ? `$${price(position.averageCostUsd)}` : "-"],
                 [say("Untung yang sudah diambil", "Realized profit"), profit(position?.realizedUsd), toneOf(position?.realizedUsd ?? 0)],
                 [say("Untung yang belum diambil", "Unrealized profit"), profit(position?.unrealizedUsd), toneOf(position?.unrealizedUsd ?? 0)],
                 [say("Total untung", "Total profit"), profit(position?.totalUsd, position?.totalPct), toneOf(position?.totalUsd ?? 0)]
               ] satisfies Parameters<typeof Facts>[0]["items"])
             ]}
           />
-          {summary !== null && position === undefined ? <p className="muted">{say("Jupiter belum punya catatan untung rugi wallet ini.", "Jupiter has no profit record for this wallet.")}</p> : null}
+          {isWaiting || position !== undefined ? null : <p className="muted">{say("Untung ruginya tidak bisa dihitung karena riwayat trade wallet ini tidak lengkap.", "Profit can't be calculated because this wallet's trade history is incomplete.")}</p>}
+          {position?.isEstimate ? <p className="muted">{say("Untung ruginya perkiraan karena ada sedikit token yang bukan dari trade.", "Profit is an estimate because a few tokens didn't come from trades.")}</p> : null}
           <h3>{say("Trade terakhirnya", "Latest trades")}</h3>
           {trades === null
             ? <p className="muted">{hasNoTrades ? say("Data Jupiter belum bisa dibaca.", "Couldn't read data from Jupiter.") : <Bone>{say("Membaca trade wallet ini", "Reading this wallet's trades")}</Bone>}</p>
@@ -100,7 +111,7 @@ export const WalletSheet = ({ onClose, token: { mint, priceUsd, supply, symbol }
             ? <p className="muted">{say("Belum ada trade.", "No trades yet.")}</p>
             : (
               <ul className="mini-trades">
-                {trades.map((trade) => (
+                {trades.slice(0, SHOWN_TRADES).map((trade) => (
                   <li key={trade.id}>
                     <span className="muted"><Elapsed since={trade.tradedAt} /></span>
                     <span className={sideTone(trade.side)}>{sideLabel(trade.side)}</span>

@@ -2,6 +2,7 @@ import { Clock, Config, Context, Duration, Effect, Layer, Option, Ref, Schedule 
 import { Binar, DEFAULT_FILTER } from "../app/Binar.ts"
 import { type RuleFile, ruleFile } from "../alerts/ruleFile.ts"
 import { makeTradeWatcher } from "../alerts/tradeWatcher.ts"
+import type { Address } from "@solana/addresses"
 import { parseAddress } from "../domain/Address.ts"
 import type { FindTraders } from "../domain/Trade.ts"
 import { type SourceError, UserInputError } from "../domain/Errors.ts"
@@ -207,7 +208,7 @@ export const makeTradeAlertCheck = (file: Pick<RuleFile, "read">, findTraders: F
 const watchTradesForever = Effect.gen(function*() {
   const binar = yield* Binar
   const run = Effect.runPromiseWith(yield* Effect.context<never>())
-  yield* makeTradeAlertCheck(ruleFile, (signatures, signal) => run(binar.traders(signatures), { signal })).pipe(
+  yield* makeTradeAlertCheck(ruleFile, (mint, signatures, signal) => run(binar.traders(mint as Address, signatures), { signal })).pipe(
     Effect.catch((error) => Effect.logWarning(tell(error.words))),
     Effect.andThen(Effect.sleep(Duration.seconds(TRADE_CHECK_SECONDS))),
     Effect.forever

@@ -14,7 +14,13 @@ export const makeTradeWatcher = (findTraders: FindTraders) => {
       if (!active.some((rule) => rule.mint === mint)) watches.delete(mint)
     }
     const checks = await Promise.allSettled(active.map(async ({ icon, kinds, minUsd, mint, sides, symbol }): Promise<ReadonlyArray<TradeAlert>> => {
-      const { fresh, watch } = observe(watches.get(mint) ?? null, `${kinds.join()}:${minUsd}`, await readTrades(mint, { kinds, minUsd }, findTraders, signal))
+      const key = `${kinds.join()}:${minUsd}`
+      const trades = await readTrades(mint, { kinds, minUsd }, findTraders, signal)
+      const proven = trades.filter(({ ownership }) => ownership !== "unread")
+      const previous = watches.get(mint) ?? null
+      // Titik awal harus lengkap. Kalau tidak, trade lama yang baru terbaca belakangan dikira baru.
+      if (previous?.key !== key && proven.length < trades.length) return []
+      const { fresh, watch } = observe(previous, key, proven)
       watches.set(mint, watch)
       return fresh.filter(({ side }) => sides.includes(side)).map((trade) => ({ mint, symbol, icon, trade }))
     }))

@@ -58,6 +58,7 @@ test("file yang rusak tidak ditimpa", async () => {
 
 test("bot mengirim trade baru yang cocok saja, dan diam selama alert dimatikan", async () => {
   let trades: ReadonlyArray<object> = []
+  let isRpcDown = true
   const trade = (actionId: string, type: string, second: number) => ({
     actionId, type, traderAddress: "paus<b>", txHash: `tx-${actionId}`, usdVolume: 1200, amount: 5,
     timestamp: new Date(1_000_000 + second * 1000).toISOString(), walletCategories: ["whale"]
@@ -72,11 +73,17 @@ test("bot mengirim trade baru yang cocok saja, dan diam selama alert dimatikan",
   })
   await Effect.runPromise(Effect.gen(function*() {
     const isOn = yield* Ref.make(true)
-    const check = makeTradeAlertCheck({ read: Effect.succeed([rule({ sides: ["sell"] })]) }, async () => []).pipe(
+    const check = makeTradeAlertCheck({ read: Effect.succeed([rule({ sides: ["sell"] })]) }, async (_, signatures) => {
+      if (isRpcDown) throw new Error("RPC mati")
+      return signatures.map((signature) => ({ signature, buyer: "paus<b>", seller: "paus<b>" }))
+    }).pipe(
       Effect.provideService(TelegramApi, telegram),
       Effect.provideService(AlertSwitch, isOn)
     )
     trades = [trade("lama", "sell", 1)]
+    yield* check
+    // Trade lama yang pemiliknya baru terbaca belakangan bukan kabar baru.
+    isRpcDown = false
     yield* check
     trades = [trade("beli", "buy", 3), trade("jual", "sell", 2), ...trades]
     yield* check
