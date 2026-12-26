@@ -4,6 +4,7 @@ import { withWhale } from "../../domain/WalletSize.ts"
 import { compact, signed, signedPercent, usd } from "../../report/format.ts"
 import { say } from "../../report/language.ts"
 import { transactionUrl } from "../../report/links.ts"
+import { tradeStream } from "../../wallets/jupiterStream.ts"
 import { GROUP_DEPTH, type GroupScan, isSearchDone, readTopTraders, readTrades, scanGroup } from "../../wallets/jupiterTrades.ts"
 import { LIVE_MS, usePoll } from "./data.ts"
 import { findTraders } from "./findTraders.ts"
@@ -139,7 +140,7 @@ const RecentTrades = ({ onOpen, token }: TokenProps) => {
     if (group === "all") return { trades: await readTrades(mint, findTraders, signal), scan: null }
     const scan = await scanGroup(mint, { groups: [group], minUsd: 0, depth: GROUP_DEPTH }, findTraders, signal)
     return { trades: scan.checked.filter(isInGroup([group])), scan }
-  })
+  }, (wake) => tradeStream.watch(mint, wake))
   // Baris yang sedang ditunjuk kursor tidak boleh bergeser karena ada trade baru.
   const [held, setHeld] = useState<ReadonlyArray<Trade> | null>(null)
   const trades = held ?? data?.trades ?? null

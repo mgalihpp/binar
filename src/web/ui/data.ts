@@ -147,29 +147,72 @@ interface Poll<A> {
 }
 const NOT_POLLED: Poll<never> = { data: null, isLive: false, hasFailed: false }
 
+/** Token yang ramai bisa punya belasan trade per detik, dan tiap pembacaan memeriksa pemilik trade di server. */
+const MIN_GAP_MS = 2_000
+
+/** Mengulang `run` dengan jeda `everyMs`. `wake` memajukan giliran berikutnya. */
+export const repeat = (run: () => Promise<void>, everyMs: number): { readonly wake: () => void; readonly stop: () => void } => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let startedAt = 0
+  let isRunning = false
+  let isWoken = false
+  let isStopped = false
+  const next = async () => {
+    clearTimeout(timer)
+    startedAt = Date.now()
+    isRunning = true
+    isWoken = false
+    await run()
+    isRunning = false
+    if (isStopped) return
+    if (isWoken) wake()
+    else timer = setTimeout(next, everyMs)
+  }
+  const wake = () => {
+    if (isStopped) return
+    if (isRunning) {
+      isWoken = true
+      return
+    }
+    clearTimeout(timer)
+    const waitMs = startedAt + MIN_GAP_MS - Date.now()
+    // Tanpa timer bila sudah boleh, karena browser menahan timer di tab yang tidak dilihat.
+    if (waitMs <= 0) void next()
+    else timer = setTimeout(next, waitMs)
+  }
+  void next()
+  return {
+    wake,
+    stop: () => {
+      isStopped = true
+      clearTimeout(timer)
+    }
+  }
+}
+
 /**
  * Membaca ulang terus selama komponennya tampil. `key` harus memuat semua yang dipakai `read`;
  * null menghentikannya. Data terakhir tetap dipakai saat satu pembacaan gagal.
+ * `listen` mendaftarkan kabar yang membuat pembacaan berikutnya langsung dijalankan.
  */
-export const usePoll = <A>(key: string | null, everyMs: number, read: (signal: AbortSignal) => Promise<A>): Poll<A> => {
+export const usePoll = <A>(key: string | null, everyMs: number, read: (signal: AbortSignal) => Promise<A>, listen?: (wake: () => void) => () => void): Poll<A> => {
   const [poll, setPoll] = useState<Poll<A> & { readonly key: string | null }>({ ...NOT_POLLED, key })
   useEffect(() => {
     if (key === null) return
     const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const next = async () => {
+    const loop = repeat(async () => {
       try {
         const data = await read(AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)]))
         if (!controller.signal.aborted) setPoll({ key, data, isLive: true, hasFailed: false })
       } catch {
         if (!controller.signal.aborted) setPoll((current) => ({ key, data: current.key === key ? current.data : null, isLive: false, hasFailed: true }))
       }
-      if (!controller.signal.aborted) timer = setTimeout(next, everyMs)
-    }
-    void next()
+    }, everyMs)
+    const stopListening = listen?.(loop.wake)
     return () => {
       controller.abort()
-      clearTimeout(timer)
+      loop.stop()
+      stopListening?.()
     }
   }, [key, everyMs])
   return poll.key === key ? poll : NOT_POLLED

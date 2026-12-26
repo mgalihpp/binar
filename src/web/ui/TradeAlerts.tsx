@@ -6,8 +6,9 @@ import { usd } from "../../report/format.ts"
 import { say } from "../../report/language.ts"
 import { sideLabel, traderName } from "../../report/trades.ts"
 import { playSound } from "./alertSound.ts"
+import { tradeStream } from "../../wallets/jupiterStream.ts"
 import { addHistory, alertState, syncRules, useAlerts } from "./alertStore.ts"
-import { LIVE_MS, visitAlert } from "./data.ts"
+import { LIVE_MS, repeat, visitAlert } from "./data.ts"
 import { findTraders } from "./findTraders.ts"
 import icon from "./icon.svg"
 import { Elapsed, Icon, TokenIcon } from "./parts.tsx"
@@ -85,10 +86,11 @@ const topLayer = (): Element => [...document.querySelectorAll("dialog:modal")].a
 
 /** Memantau semua aturan selama web terbuka, di halaman mana pun. */
 export const TradeAlerts = () => {
-  const { look } = useAlerts()
+  const { look, rules } = useAlerts()
   const [toasts, setToasts] = useState<ReadonlyArray<Shown>>([])
   const [host, setHost] = useState<Element>(document.body)
   const hasToasts = toasts.length > 0
+  const wake = useRef(() => {})
 
   useEffect(() => {
     const add = (alerts: ReadonlyArray<TradeAlert>) => {
@@ -109,7 +111,7 @@ export const TradeAlerts = () => {
   useEffect(() => {
     const controller = new AbortController()
     const watch = makeTradeWatcher(findTraders)
-    let timer: ReturnType<typeof setTimeout> | undefined
+    let stop = () => {}
     const check = async () => {
       const alerts = await watch(alertState().rules, AbortSignal.any([controller.signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]))
       if (controller.signal.aborted) return
@@ -117,17 +119,28 @@ export const TradeAlerts = () => {
         addHistory(alerts)
         showAlerts(alerts)
       }
-      timer = setTimeout(check, LIVE_MS)
     }
     const syncWhenVisible = () => { if (document.visibilityState === "visible") void syncRules() }
-    void syncRules().then(() => { if (!controller.signal.aborted) void check() })
+    void syncRules().then(() => {
+      if (controller.signal.aborted) return
+      const loop = repeat(check, LIVE_MS)
+      wake.current = loop.wake
+      stop = loop.stop
+    })
     document.addEventListener("visibilitychange", syncWhenVisible)
     return () => {
       controller.abort()
-      clearTimeout(timer)
+      stop()
       document.removeEventListener("visibilitychange", syncWhenVisible)
     }
   }, [])
+
+  const watched = JSON.stringify(rules.filter(({ isOn }) => isOn).map(({ mint, minUsd }) => [mint, minUsd]))
+  useEffect(() => {
+    const stops = (JSON.parse(watched) as ReadonlyArray<readonly [string, number]>).map(([mint, minUsd]) =>
+      tradeStream.watch(mint, ({ usdVolume }) => { if (usdVolume >= minUsd) wake.current() }))
+    return () => { for (const stopWatching of stops) stopWatching() }
+  }, [watched])
 
   return createPortal(
     <ul className="toasts" data-position={look.position} role="status">

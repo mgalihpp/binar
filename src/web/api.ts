@@ -13,15 +13,18 @@ const amount = (raw: string | null, fallback: number): number => {
 
 const MAX_ADDRESSES = 60
 
-export const toResponse = <A>(effect: Effect.Effect<A, SourceError | UserInputError>): Effect.Effect<Response> =>
+/** Jawaban yang belum lengkap tidak boleh disimpan CDN, supaya pertanyaan yang sama berikutnya dibaca ulang. */
+export const toResponse = <A>(effect: Effect.Effect<A, SourceError | UserInputError>, isComplete: (body: A) => boolean = () => true): Effect.Effect<Response> =>
   effect.pipe(Effect.match({
-    onSuccess: (body) => Response.json(body, { headers: { "cache-control": "no-store" } }),
+    onSuccess: (body) => Response.json(body, { headers: { "cache-control": "no-store", ...(isComplete(body) ? {} : { "vercel-cdn-cache-control": "no-store" }) } }),
     onFailure: ({ _tag, words }) =>
       Response.json({ words }, { status: _tag === "UserInputError" ? 400 : 502, headers: { "cache-control": "no-store" } })
   }))
 
+const listOf = (raw: string | null): ReadonlyArray<string> => [...new Set((raw ?? "").split(",").filter((item) => item !== ""))]
+
 const parseAddresses = (raw: string | null) => {
-  const addresses = [...new Set((raw ?? "").split(",").filter((address) => address !== ""))]
+  const addresses = listOf(raw)
   return addresses.length > MAX_ADDRESSES
     ? Effect.fail(new UserInputError({ words: words(`Maksimal ${MAX_ADDRESSES} alamat sekaligus.`, `Up to ${MAX_ADDRESSES} addresses at a time.`) }))
     : Effect.forEach(addresses, parseAddress)
@@ -31,7 +34,7 @@ const MAX_SIGNATURES = 30
 const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/
 
 const parseSignatures = (raw: string | null) => {
-  const signatures = [...new Set((raw ?? "").split(",").filter((signature) => signature !== ""))]
+  const signatures = listOf(raw)
   return signatures.length > MAX_SIGNATURES || !signatures.every((signature) => SIGNATURE.test(signature))
     ? Effect.fail(new UserInputError({ words: words(`Isi maksimal ${MAX_SIGNATURES} signature transaksi yang sah.`, `Enter up to ${MAX_SIGNATURES} valid transaction signatures.`) }))
     : Effect.succeed(signatures)
@@ -58,10 +61,11 @@ export const makeApi = Effect.map(Binar, (binar) => ({
   },
   traders: (url: string) => {
     const params = new URL(url).searchParams
+    const signatures = params.get("signatures")
     return toResponse(Effect.gen(function*() {
       const mint = yield* parseAddress(params.get("mint") ?? "")
-      return yield* binar.traders(mint, yield* parseSignatures(params.get("signatures")))
-    }))
+      return yield* binar.traders(mint, yield* parseSignatures(signatures))
+    }), (owners) => owners.length === listOf(signatures).length)
   },
   relays: (url: string) => {
     const params = new URL(url).searchParams
