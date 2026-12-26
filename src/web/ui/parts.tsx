@@ -32,6 +32,7 @@ const PATHS = {
   bell: "M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9ZM10 20.5a2.3 2.3 0 0 0 4 0",
   grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
   play: "M8 5.5v13l10-6.5z",
+  upload: "M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4",
   external: "M10 6H6v12h12v-4M14 5h5v5M19 5l-8 8"
 } as const
 
