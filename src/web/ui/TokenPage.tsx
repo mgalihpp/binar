@@ -6,7 +6,7 @@ import type { TokenReport } from "../../domain/Report.ts"
 import type { Pool, TokenInfo } from "../../domain/Pool.ts"
 import type { OnChainIdentity, WalletLabel } from "../../domain/Wallet.ts"
 import { age, compact, percent, price, signedPercent, timeframeLabel, usd, withUnit } from "../../report/format.ts"
-import { poolLinks, tokenLinks, xUrl } from "../../report/links.ts"
+import { poolLinks, tokenLinks } from "../../report/links.ts"
 import {
   binsInRange,
   describeVerification,
@@ -26,29 +26,19 @@ import { LiquidityChart, LiquiditySkeleton, Sparkline } from "./charts.tsx"
 import { PoolChart, PoolChartSkeleton } from "./PoolChart.tsx"
 import type { Remote, TokenTab } from "./data.ts"
 import { PullToRefresh } from "./PullToRefresh.tsx"
-import { Bone, Card, CopyAddress, Facts, Icon, Live, Notice, TokenBadges, TokenIcon, toneOf } from "./parts.tsx"
+import { Bone, Card, CopyAddress, Facts, Icon, Live, Notice, SiteIcon, TokenBadges, TokenIcon, toneOf } from "./parts.tsx"
 import { words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
 import { PoolPicker } from "./PoolPicker.tsx"
 import { TradesTab } from "./TradesTab.tsx"
-import { MAX_WATCHED, toggleWatchedPool, useWatchlist } from "./watchlist.ts"
-import type { Trader } from "../../domain/Trade.ts"
+import { WalletSheet } from "./WalletSheet.tsx"
+import { useWatchToggle } from "./watchlist.ts"
+import { type Trader, tradePrice } from "../../domain/Trade.ts"
+import type { TradedToken } from "./trader.tsx"
 import type { TradeAlert } from "../../domain/TradeAlert.ts"
 
 const WhenOk = <A,>({ children, section }: { section: Section<A>; children: (data: A) => ReactNode }) =>
   section.status === "ok" ? <>{children(section.data)}</> : <p className="unavailable">{say("Data tidak tersedia.", "Data unavailable.")} {tell(section.reason)}</p>
-
-const External = ({ children, href }: { children: ReactNode; href: string }) => (
-  <a href={href} target="_blank" rel="noreferrer noopener">{children}</a>
-)
-
-/** Bila ikon gagal dimuat, dua huruf nama situsnya tampil di tempat yang sama. */
-const SiteIcon = ({ name, src }: { name: string; src: string }) => {
-  const [hasFailed, setHasFailed] = useState(false)
-  return hasFailed
-    ? <span className="site-icon" aria-hidden="true">{name.slice(0, 2)}</span>
-    : <img className="site-icon" src={src} alt="" referrerPolicy="no-referrer" onError={() => setHasFailed(true)} />
-}
 
 /** Menu di bawah tombolnya pada layar sempit, deretan ikon pada layar lebar. Popover membuat ketukan di luar dan Escape menutupnya. */
 const Links = ({ mint, pool }: { mint: string; pool: Pool | null }) => {
@@ -66,12 +56,9 @@ const Links = ({ mint, pool }: { mint: string; pool: Pool | null }) => {
 }
 
 const WatchButton = ({ pool }: { pool: Pool }) => {
-  const watchlist = useWatchlist()
-  const isWatched = watchlist.some(({ address }) => address === pool.address)
-  const isFull = !isWatched && watchlist.length >= MAX_WATCHED
-  const label = isWatched ? say("Hapus dari watchlist", "Remove from watchlist") : isFull ? say(`Watchlist penuh, maksimal ${MAX_WATCHED} pool`, `Watchlist is full, ${MAX_WATCHED} pools max`) : say("Simpan ke watchlist", "Save to watchlist")
+  const { isFull, isWatched, label, toggle } = useWatchToggle(pool)
   return (
-    <button type="button" className="watch-button" aria-pressed={isWatched} aria-label={`${label}: ${pool.name}`} title={label} disabled={isFull} onClick={() => toggleWatchedPool(pool)}><Icon name="star" /></button>
+    <button type="button" className="watch-button" aria-pressed={isWatched} aria-label={`${label}: ${pool.name}`} title={label} disabled={isFull} onClick={toggle}><Icon name="star" /></button>
   )
 }
 
@@ -84,11 +71,28 @@ const LinksSkeleton = () => (
   </>
 )
 
-const WalletName = ({ identity, label }: { label: WalletLabel | null; identity?: OnChainIdentity }) => {
-  const twitter = label === null ? identity?.twitter : label.twitter
-  if (twitter) return <External href={xUrl(twitter)}>@{twitter}</External>
-  const name = label?.name ?? identity?.domain
-  return name ? <span>{name}</span> : <span className="muted">{say("Tanpa nama", "Unnamed")}</span>
+type OpenWallet = (trader: Trader) => void
+
+interface WalletOwnerProps {
+  readonly address: string
+  readonly label: WalletLabel | null
+  readonly identity?: OnChainIdentity
+  readonly isWhale?: boolean
+  readonly onOpen: OpenWallet
+  /** Keterangan di bawah nama. */
+  readonly children: ReactNode
+}
+
+/** Pemilik wallet di daftar holder dan LP. Kliknya membuka rincian dan trade wallet itu. */
+const WalletOwner = ({ address, children, identity, isWhale = false, label, onOpen }: WalletOwnerProps) => {
+  const twitter = (label === null ? identity?.twitter : label.twitter) ?? null
+  const name = label?.name ?? identity?.domain ?? null
+  const trader: Trader = { address, name, twitter, kinds: [...(label === null ? [] : [label.kind]), ...(isWhale ? ["whale" as const] : [])] }
+  return (
+    <button type="button" className="stack wallet-owner" title={say("Lihat trade wallet ini", "View this wallet's trades")} onClick={() => onOpen(trader)}>
+      <b>{twitter === null ? name ?? say("Tanpa nama", "Unnamed") : `@${twitter}`}</b>{children}
+    </button>
+  )
 }
 
 /** Data milik satu pool. "loading" selama pool yang dipilih belum selesai dibaca. */
@@ -260,7 +264,7 @@ const Safety = ({ report: { facts, mintRisks, token } }: { report: TokenReport }
   )
 }
 
-const Labels = ({ report }: { report: TokenReport }) => (
+const Labels = ({ onOpen, report }: { report: TokenReport; onOpen: OpenWallet }) => (
   <Card title={say("KOL dan top trader", "KOLs and top traders")}>
     <WhenOk section={report.labels}>
       {({ checkedCount, holdings }) => holdings.length === 0
@@ -269,7 +273,7 @@ const Labels = ({ report }: { report: TokenReport }) => (
           <ul className="wallets">
             {holdings.map(({ label, supplyPct, valueUsd }) => (
               <li key={label.address}>
-                <span className="stack"><b><WalletName label={label} /></b><small>{label.kind === "kol" ? "KOL" : "Top trader"}, {say("menurut", "per")} {label.source}</small></span>
+                <WalletOwner address={label.address} label={label} onOpen={onOpen}><small>{label.kind === "kol" ? "KOL" : "Top trader"}, {say("menurut", "per")} {label.source}</small></WalletOwner>
                 <span className="stack num"><b>{percent(supplyPct)}</b><small>{usd(valueUsd)}</small></span>
                 <CopyAddress address={label.address} label={say("alamat wallet", "wallet address")} />
               </li>
@@ -280,9 +284,9 @@ const Labels = ({ report }: { report: TokenReport }) => (
   </Card>
 )
 
-const HolderTab = ({ report }: { report: TokenReport }) => (
+const HolderTab = ({ onOpen, report }: { report: TokenReport; onOpen: OpenWallet }) => (
   <>
-    <Labels report={report} />
+    <Labels report={report} onOpen={onOpen} />
     <Card title={say("Holder terbesar", "Largest holders")}>
       <WhenOk section={report.holders}>
         {(holders) => (
@@ -298,7 +302,7 @@ const HolderTab = ({ report }: { report: TokenReport }) => (
             <ul className="wallets">
               {holders.wallets.map(({ address, identity, isWhale, label, supplyPct, valueUsd }) => (
                 <li key={address}>
-                  <span className="stack"><b><WalletName label={label} identity={identity} /></b><small>{isWhale ? "Whale" : "Holder"}</small></span>
+                  <WalletOwner address={address} label={label} identity={identity} isWhale={isWhale} onOpen={onOpen}><small>{isWhale ? "Whale" : "Holder"}</small></WalletOwner>
                   <span className="stack num"><b>{percent(supplyPct)}</b><small>{usd(valueUsd)}</small></span>
                   <CopyAddress address={address} label={say("alamat wallet", "wallet address")} />
                 </li>
@@ -311,7 +315,7 @@ const HolderTab = ({ report }: { report: TokenReport }) => (
   </>
 )
 
-const LpTab = ({ name, section }: { name: string; section: TokenReport["lps"] }) => (
+const LpTab = ({ name, onOpen, section }: { name: string; section: TokenReport["lps"]; onOpen: OpenWallet }) => (
   <Card title={`${say("LP di", "LPs in")} ${name}`}>
     <WhenOk section={section}>
       {(lps) => (
@@ -320,10 +324,9 @@ const LpTab = ({ name, section }: { name: string; section: TokenReport["lps"] })
           <ul className="wallets">
             {lps.wallets.map(({ address, identity, isSmart, label, record }) => (
               <li key={address}>
-                <span className="stack">
-                  <b><WalletName label={label} identity={identity} /></b>
+                <WalletOwner address={address} label={label} identity={identity} onOpen={onOpen}>
                   <small className={isSmart ? "good" : ""}>{isSmart ? "Smart LP" : "LP"}, {compact(record.closedPositions)} {say("posisi ditutup", "positions closed")}</small>
-                </span>
+                </WalletOwner>
                 <span className="stack num"><b className={toneOf(record.pnlSol)}>{record.pnlSol > 0 ? "+" : ""}{compact(record.pnlSol)} SOL</b><small>{usd(record.pnlUsd)}</small></span>
                 <CopyAddress address={address} label={say("alamat wallet", "wallet address")} />
               </li>
@@ -398,8 +401,8 @@ interface TokenPageProps {
 }
 
 /** Alert sudah cukup untuk menampilkan trade dan wallet-nya selagi laporan token dibaca. */
-const tokenOf = ({ icon, mint, symbol, trade }: TradeAlert) =>
-  ({ mint, symbol, icon, priceUsd: trade.amount > 0 ? trade.valueUsd / trade.amount : 0 })
+const tokenOf = ({ icon, mint, symbol, trade }: TradeAlert): TradedToken =>
+  ({ mint, symbol, icon, priceUsd: tradePrice(trade) ?? 0, supply: null })
 
 export const TokenPage = ({ alert, chosen, known, onBack, onChoose, onTab, remote, tab }: TokenPageProps) => {
   const { error, isLoading, reload } = remote
@@ -437,9 +440,9 @@ export const TokenPage = ({ alert, chosen, known, onBack, onChoose, onTab, remot
   const lps = ofPool("lps")
   const token = report === null ? known[0]?.pool.base ?? null : report.token
   const mint = report?.mint ?? token?.address ?? null
-  const traded = mint !== null && token !== null
-    ? { mint, symbol: token.symbol, icon: token.icon, priceUsd: token.priceUsd }
-    : alert !== undefined ? tokenOf(alert) : mint !== null ? { mint, symbol: "Token", icon: "", priceUsd: 0 } : null
+  const traded: TradedToken | null = mint !== null && token !== null
+    ? { mint, symbol: token.symbol, icon: token.icon, priceUsd: token.priceUsd, supply: token.priceUsd > 0 && token.marketCap > 0 ? token.marketCap / token.priceUsd : null }
+    : alert !== undefined ? tokenOf(alert) : mint !== null ? { mint, symbol: "Token", icon: "", priceUsd: 0, supply: null } : null
   const now = report?.generatedAt ?? Date.now()
 
   if (report === null && error !== null) {
@@ -473,9 +476,9 @@ export const TokenPage = ({ alert, chosen, known, onBack, onChoose, onTab, remot
         ))}
       </div>
       <div ref={panel} role="tabpanel" className="cards">
-        {tab === "trades" && traded !== null ? <TradesTab key={traded.mint} token={traded} opened={wallet} onOpen={setWallet} /> : null}
-        {tab === "holders" ? report === null ? <WalletsSkeleton title={say("KOL dan top trader", "KOLs and top traders")} /> : <HolderTab report={report} /> : null}
-        {tab === "lps" ? lps === "loading" ? <WalletsSkeleton title={`${say("LP di", "LPs in")} ${assessment?.pool.name ?? "pool"}`} /> : <LpTab name={assessment?.pool.name ?? "pool"} section={lps} /> : null}
+        {tab === "trades" && traded !== null ? <TradesTab key={traded.mint} token={traded} onOpen={setWallet} /> : null}
+        {tab === "holders" ? report === null ? <WalletsSkeleton title={say("KOL dan top trader", "KOLs and top traders")} /> : <HolderTab report={report} onOpen={setWallet} /> : null}
+        {tab === "lps" ? lps === "loading" ? <WalletsSkeleton title={`${say("LP di", "LPs in")} ${assessment?.pool.name ?? "pool"}`} /> : <LpTab name={assessment?.pool.name ?? "pool"} section={lps} onOpen={setWallet} /> : null}
         {tab === "overview" ? (
           <>
             {pools.length === 0 && report !== null ? null : (
@@ -488,6 +491,7 @@ export const TokenPage = ({ alert, chosen, known, onBack, onChoose, onTab, remot
           </>
         ) : null}
       </div>
+      {wallet === null || traded === null ? null : <WalletSheet key={wallet.address} trader={wallet} token={traded} onClose={() => setWallet(null)} />}
     </div>
   )
 }

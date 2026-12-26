@@ -1,7 +1,6 @@
 import { type ReactNode, useMemo, useState } from "react"
-import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { ScreenResult } from "../../domain/Report.ts"
-import { type Remote, useSavedChoice, useSavedSorting } from "./data.ts"
+import { type Remote, type SelectPool, useSavedChoice, useSavedSorting } from "./data.ts"
 import { FilterSheet } from "./filters.tsx"
 import { applyFilters, countFilters, loadFilters, NO_FILTERS, saveFilters } from "./poolFilters.ts"
 import { PullToRefresh } from "./PullToRefresh.tsx"
@@ -34,7 +33,7 @@ interface ScreenPageProps {
   readonly remote: Remote<ScreenResult>
   /** Alamat pool atau token yang laporannya sedang terbuka. */
   readonly selected: string | null
-  readonly onSelect: (assessment: PoolAssessment) => void
+  readonly onSelect: SelectPool
 }
 
 export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {

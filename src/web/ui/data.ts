@@ -1,4 +1,5 @@
 import { type PointerEvent, useCallback, useEffect, useState, useSyncExternalStore } from "react"
+import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { Candle } from "../../domain/Chart.ts"
 import type { Pool, Timeframe } from "../../domain/Pool.ts"
 import type { TradeAlert } from "../../domain/TradeAlert.ts"
@@ -203,6 +204,9 @@ export const useSecond = (): number =>
 
 export const TOKEN_TABS = ["overview", "trades", "holders", "lps"] as const
 export type TokenTab = typeof TOKEN_TABS[number]
+
+/** Membuka laporan pool dari daftar. Tanpa `tab`, yang terbuka ringkasannya. */
+export type SelectPool = (assessment: PoolAssessment, tab?: TokenTab) => void
 
 const LIST_PAGES = ["screen", "radar", "watchlist"] as const
 export type ListPage = typeof LIST_PAGES[number]

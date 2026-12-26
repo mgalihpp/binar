@@ -1,14 +1,14 @@
-import { type ReactNode, useMemo, useRef, useState } from "react"
-import type { PoolAssessment } from "../../domain/Assessment.ts"
+import { type MouseEvent, type ReactNode, useMemo, useRef, useState } from "react"
 import { groupHits, type RadarHit, type RadarResult, type SignalKind, type TokenGroup } from "../../domain/Radar.ts"
 import { compact, percent, usd } from "../../report/format.ts"
 import { netResult, resultLabel } from "../../report/summary.ts"
-import { type Remote, useSavedChoice, useSavedSorting } from "./data.ts"
+import { type Remote, type SelectPool, useSavedChoice, useSavedSorting } from "./data.ts"
 import { FilterSheet } from "./filters.tsx"
 import { applyRadarFilters, countFilters, loadFilters, saveFilters } from "./poolFilters.ts"
 import { ListControls, VERDICT_TABS, type VerdictTab } from "./ListControls.tsx"
 import { useBoardOrder } from "./boardOrder.ts"
 import { RADAR_SORT_KEYS, RADAR_SORTS, sortHits } from "./poolSort.ts"
+import { usePoolMenu } from "./PoolMenu.tsx"
 import { PullToRefresh } from "./PullToRefresh.tsx"
 import { useSidewaysWheel } from "./sidewaysWheel.ts"
 import { AgeBadge, Bone, FeeBadge, Icon, Notice, PoolIcons, PoolName, StepBadge, toneOf, VerdictBadge } from "./parts.tsx"
@@ -36,11 +36,11 @@ const HitFacts = ({ values }: { values: ReadonlyArray<ReactNode> }) => (
   <dl className="hit-facts">{factLabels().map((label, i) => <div key={label}><dt>{label}</dt><dd>{values[i]}</dd></div>)}</dl>
 )
 
-const HitCard = ({ hit: { assessment, pulse, signals }, now, onSelect }: { hit: RadarHit; now: number; onSelect: () => void }) => {
+const HitCard = ({ hit: { assessment, pulse, signals }, now, onMenu, onSelect }: { hit: RadarHit; now: number; onSelect: () => void; onMenu: (event: MouseEvent<HTMLElement>) => void }) => {
   const { estimate, pool, score, verdict } = assessment
   return (
     <li>
-      <button type="button" className="hit" onClick={onSelect}>
+      <button type="button" className="hit" onClick={onSelect} onContextMenu={onMenu}>
         <span className="who">
           <PoolIcons pool={pool} />
           <span className="stack"><PoolName pool={pool} /><span className="sub"><StepBadge pool={pool} /><FeeBadge pool={pool} /><AgeBadge pool={pool} now={now} /></span></span>
@@ -81,7 +81,7 @@ const HitSkeleton = () => (
   </li>
 )
 
-export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; onSelect: (assessment: PoolAssessment) => void }) => {
+export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; onSelect: SelectPool }) => {
   const { data, error, isLoading, reload } = remote
   const [verdict, setVerdict] = useSavedChoice("radarVerdict", VERDICT_TABS, "semua")
   const { flip, reset, sorting, toggle } = useSavedSorting("radarSorting", RADAR_SORTS)
@@ -90,6 +90,7 @@ export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; o
   const board = useRef<HTMLDivElement>(null)
   useSidewaysWheel(board)
   const { dragged, nudge, order, shiftOf, start } = useBoardOrder(board)
+  const { menu, openMenu } = usePoolMenu(onSelect)
   const isFirstLoad = data === null && error === null
 
   const matching = useMemo(
@@ -152,12 +153,13 @@ export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; o
             {hits.length === 0 ? <p className="empty">{isNarrowed ? say("Tidak ada yang cocok", "No matches") : say("Belum ada lonjakan", "No spikes right now")}</p> : null}
             <ul aria-busy="false">
               {hits.map((hit) => (
-                <HitCard key={hit.assessment.pool.address} hit={hit} now={data.generatedAt} onSelect={() => onSelect(hit.assessment)} />
+                <HitCard key={hit.assessment.pool.address} hit={hit} now={data.generatedAt} onSelect={() => onSelect(hit.assessment)} onMenu={openMenu(hit.assessment)} />
               ))}
             </ul>
           </section>
         ))}
       </div>
+      {menu}
       {isFilterOpen
         ? <FilterSheet hasPulse filters={filters} matchCount={matching.length} onChange={change} onClose={() => setIsFilterOpen(false)} />
         : null}

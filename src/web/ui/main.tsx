@@ -1,9 +1,8 @@
 import { type ComponentProps, StrictMode, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
-import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { RadarResult } from "../../domain/Radar.ts"
 import type { PoolsResult, ScreenResult, TokenReport } from "../../domain/Report.ts"
-import { type ListPage, useHold, useRemote, useRoute } from "./data.ts"
+import { type ListPage, type SelectPool, type TokenTab, useHold, useRemote, useRoute } from "./data.ts"
 import { DetailDialog } from "./DetailDialog.tsx"
 import icon from "./icon.svg"
 import { WIDE } from "./motion.ts"
@@ -65,7 +64,7 @@ const App = () => {
       const isSlash = event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey && !isTyping
       const isCommand = event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)
       // Panel lain yang sedang terbuka tidak ditimpa.
-      if (!(isSlash || isCommand) || document.querySelector("dialog.sheet[open]") !== null) return
+      if (!(isSlash || isCommand) || document.querySelector("dialog:is(.sheet, .pool-menu)[open]") !== null) return
       event.preventDefault()
       setIsSearching(true)
     }
@@ -95,12 +94,12 @@ const App = () => {
     scrollTo(0, 0)
   }
   /** Alamat pool atau token. Laporannya mengikuti pool yang dibuka. */
-  const inspect = (address: string) => {
+  const inspect = (address: string, tab: TokenTab = "overview") => {
     if (route.page !== "token") listScroll.current = scrollY
     setListPage(list)
-    go({ page: "token", address, tab: "overview" })
+    go({ page: "token", address, tab })
   }
-  const select = ({ pool }: PoolAssessment) => inspect(pool.address)
+  const select: SelectPool = ({ pool }, tab) => inspect(pool.address, tab)
   // Hanya pool yang diklik dari daftar yang boleh tampil duluan; alamat token menunggu laporannya selesai.
   const listed = (list === "watchlist" ? watched.data : screen.data)?.pools ?? []
   const clicked = route.page === "token" ? listed.find(({ pool }) => pool.address === route.address) : undefined

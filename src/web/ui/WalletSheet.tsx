@@ -2,13 +2,13 @@ import type { Trader } from "../../domain/Trade.ts"
 import { DOLPHIN_USD, FISH_USD, type WalletBalance, WHALE_USD, type WalletSize, walletSize } from "../../domain/WalletSize.ts"
 import { compact, price, signed, signedPercent, usd } from "../../report/format.ts"
 import { say } from "../../report/language.ts"
-import { transactionUrl, walletLinks, xUrl } from "../../report/links.ts"
+import { transactionUrl, walletLinks, xLink } from "../../report/links.ts"
 import { sideLabel, traderName } from "../../report/trades.ts"
 import { readTrades, readWalletSummary } from "../../wallets/jupiterTrades.ts"
 import { LIVE_MS, usePoll } from "./data.ts"
-import { Bone, CopyAddress, Elapsed, Facts, Icon, toneOf } from "./parts.tsx"
+import { Bone, CopyAddress, Elapsed, Facts, Icon, SiteIcon, toneOf } from "./parts.tsx"
 import { Sheet } from "./Sheet.tsx"
-import { KindBadges, sideTone } from "./trader.tsx"
+import { KindBadges, sideTone, type TradedToken, tradeMarketCapText, tradePriceText } from "./trader.tsx"
 import { useWalletBalances } from "./walletBalances.ts"
 
 const SUMMARY_MS = 30_000
@@ -42,12 +42,12 @@ export const Holding = ({ balance, hasFailed, priceUsd }: BalanceProps & { price
 
 interface WalletSheetProps {
   readonly trader: Trader
-  readonly token: { readonly mint: string; readonly symbol: string; readonly priceUsd: number }
+  readonly token: TradedToken
   readonly onClose: () => void
 }
 
 /** Rincian satu wallet, supaya tidak perlu pindah ke situs lain. */
-export const WalletSheet = ({ onClose, token: { mint, priceUsd, symbol }, trader }: WalletSheetProps) => {
+export const WalletSheet = ({ onClose, token: { mint, priceUsd, supply, symbol }, trader }: WalletSheetProps) => {
   const { address, twitter } = trader
   const { balanceOf, hasFailed, totalOf } = useWalletBalances(mint, [address])
   const balance = balanceOf(address)
@@ -68,8 +68,8 @@ export const WalletSheet = ({ onClose, token: { mint, priceUsd, symbol }, trader
           <div className="wallet-head">
             <KindBadges trader={trader} />
             <CopyAddress address={address} label={say("alamat wallet", "wallet address")} />
-            {[...(twitter === null ? [] : [{ label: "X", href: xUrl(twitter) }]), ...walletLinks(address)].map(({ href, label }) => (
-              <a key={label} href={href} target="_blank" rel="noreferrer noopener">{label}</a>
+            {[...(twitter === null ? [] : [xLink(twitter)]), ...walletLinks(address)].map(({ href, icon, label }) => (
+              <a key={label} className="site-link" href={href} target="_blank" rel="noreferrer noopener" aria-label={label} title={label}><SiteIcon name={label} src={icon} /></a>
             ))}
           </div>
           <div className="wallet-size">
@@ -99,13 +99,13 @@ export const WalletSheet = ({ onClose, token: { mint, priceUsd, symbol }, trader
             ? <p className="muted">{say("Belum ada trade.", "No trades yet.")}</p>
             : (
               <ul className="mini-trades">
-                {trades.map(({ amount, id, side, signature, tradedAt, valueUsd }) => (
-                  <li key={id}>
-                    <span className="muted"><Elapsed since={tradedAt} /></span>
-                    <span className={sideTone(side)}>{sideLabel(side)}</span>
-                    <span className={`num ${sideTone(side)}`}>{usd(valueUsd)}</span>
-                    <span className="num muted">{compact(amount)}</span>
-                    <a className="tx-link" href={transactionUrl(signature)} target="_blank" rel="noreferrer noopener" aria-label={say("Lihat transaksi di Solscan", "View transaction on Solscan")}><Icon name="external" /></a>
+                {trades.map((trade) => (
+                  <li key={trade.id}>
+                    <span className="muted"><Elapsed since={trade.tradedAt} /></span>
+                    <span className={sideTone(trade.side)}>{sideLabel(trade.side)}</span>
+                    <span className="stack num"><b className={sideTone(trade.side)}>{usd(trade.valueUsd)}</b><small>{compact(trade.amount)} {symbol}</small></span>
+                    <span className="stack num"><b>MC {tradeMarketCapText(trade, supply)}</b><small><span className="only-wide">{say("Harga", "Price")} </span>{tradePriceText(trade)}</small></span>
+                    <a className="tx-link" href={transactionUrl(trade.signature)} target="_blank" rel="noreferrer noopener" aria-label={say("Lihat transaksi di Solscan", "View transaction on Solscan")}><Icon name="external" /></a>
                   </li>
                 ))}
               </ul>
