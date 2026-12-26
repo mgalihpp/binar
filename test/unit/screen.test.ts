@@ -44,6 +44,7 @@ const screenDev = async (devBalancePct: number, walletAmount: number | "rpc-gaga
         ? Effect.fail(new SourceError({ source: "solana", reason: "rejected", words: words("gagal", "failed") }))
         : Effect.succeed({ slot: 1, value: [holding(WALLET, walletAmount)] })
     },
+    solBalances: () => unused,
     largestTokenAccounts: () => unused
   })
   const meteora = Meteora.of({

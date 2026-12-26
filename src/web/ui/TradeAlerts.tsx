@@ -1,0 +1,134 @@
+import { useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
+import { makeTradeWatcher } from "../../alerts/tradeWatcher.ts"
+import type { TradeAlert } from "../../domain/TradeAlert.ts"
+import { usd } from "../../report/format.ts"
+import { say } from "../../report/language.ts"
+import { sideLabel, traderName } from "../../report/trades.ts"
+import { playSound } from "./alertSound.ts"
+import { addHistory, alertState, syncRules, useAlerts } from "./alertStore.ts"
+import { LIVE_MS, visitToken } from "./data.ts"
+import icon from "./icon.svg"
+import { Elapsed, Icon, TokenIcon } from "./parts.tsx"
+import { KindBadges, sideTone } from "./trader.tsx"
+
+const CHECK_TIMEOUT_MS = 15_000
+const MAX_TOASTS = 4
+const HOST_CHECK_MS = 250
+
+const titleOf = ({ symbol, trade }: TradeAlert): string => `${sideLabel(trade.side)} ${usd(trade.valueUsd)} ${symbol}`
+
+const notify = (alerts: ReadonlyArray<TradeAlert>): void => {
+  const [first] = alerts
+  if (first === undefined || !alertState().look.isNotifying || document.visibilityState === "visible") return
+  if (!("Notification" in window) || Notification.permission !== "granted") return
+  const others = alerts.length === 1 ? "" : say(`, dan ${alerts.length - 1} trade lain`, `, and ${alerts.length - 1} more`)
+  try {
+    new Notification(titleOf(first), { body: `${traderName(first.trade.trader)}${others}`, icon })
+  } catch {
+    // Chrome di Android hanya menerima notifikasi dari service worker; alert di halaman tetap muncul.
+  }
+}
+
+const toastListeners = new Set<(alerts: ReadonlyArray<TradeAlert>) => void>()
+
+/** Memunculkan alert dengan suara dan tampilan pilihan pengguna. Juga dipakai tombol coba. */
+export const showAlerts = (alerts: ReadonlyArray<TradeAlert>): void => {
+  const [first] = alerts
+  if (first === undefined) return
+  const { buySound, sellSound, volume } = alertState().look
+  void playSound(first.trade.side, first.trade.side === "buy" ? buySound : sellSound, volume).catch(() => {})
+  notify(alerts)
+  for (const listener of toastListeners) listener(alerts)
+}
+
+interface Shown {
+  readonly alert: TradeAlert
+  readonly shownAt: number
+}
+
+const Toast = ({ onClose, seconds, shown: { alert, shownAt } }: { shown: Shown; seconds: number; onClose: () => void }) => {
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    if (seconds === 0) return
+    const timer = setTimeout(() => close.current(), shownAt + seconds * 1000 - Date.now())
+    return () => clearTimeout(timer)
+  }, [seconds, shownAt])
+  const { icon, mint, symbol, trade } = alert
+  return (
+    <li className="toast">
+      <button type="button" className="toast-main" onClick={() => { onClose(); visitToken(mint) }}>
+        <span className="toast-icon">
+          <TokenIcon token={{ icon, symbol }} />
+          <span className={sideTone(trade.side)}><Icon name={trade.side === "buy" ? "ascending" : "descending"} /></span>
+        </span>
+        <span className="stack">
+          <b><span className={sideTone(trade.side)}>{sideLabel(trade.side)} {usd(trade.valueUsd)}</span> {symbol}</b>
+          <span className="trader"><span className="wallet-name">{traderName(trade.trader)}</span><KindBadges trader={trade.trader} /></span>
+        </span>
+        <small><Elapsed since={trade.tradedAt} /></small>
+      </button>
+      <button type="button" className="toast-close" aria-label={say("Tutup alert", "Dismiss alert")} onClick={onClose}><Icon name="close" /></button>
+    </li>
+  )
+}
+
+/** Di balik dialog modal, elemen lain tidak bisa diklik, jadi alert ditaruh di dalam dialog teratas. */
+const topLayer = (): Element => [...document.querySelectorAll("dialog:modal")].at(-1) ?? document.body
+
+/** Memantau semua aturan selama web terbuka, di halaman mana pun. */
+export const TradeAlerts = () => {
+  const { look } = useAlerts()
+  const [toasts, setToasts] = useState<ReadonlyArray<Shown>>([])
+  const [host, setHost] = useState<Element>(document.body)
+  const hasToasts = toasts.length > 0
+
+  useEffect(() => {
+    const add = (alerts: ReadonlyArray<TradeAlert>) => {
+      setHost(topLayer())
+      setToasts((current) => [...alerts.map((alert) => ({ alert, shownAt: Date.now() })), ...current].slice(0, MAX_TOASTS))
+    }
+    toastListeners.add(add)
+    return () => void toastListeners.delete(add)
+  }, [])
+
+  // Dialog bisa dibuka atau ditutup selama alert masih tampil.
+  useEffect(() => {
+    if (!hasToasts) return
+    const timer = setInterval(() => setHost(topLayer()), HOST_CHECK_MS)
+    return () => clearInterval(timer)
+  }, [hasToasts])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const watch = makeTradeWatcher()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const check = async () => {
+      const alerts = await watch(alertState().rules, AbortSignal.any([controller.signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]))
+      if (controller.signal.aborted) return
+      if (alerts.length > 0) {
+        addHistory(alerts)
+        showAlerts(alerts)
+      }
+      timer = setTimeout(check, LIVE_MS)
+    }
+    const syncWhenVisible = () => { if (document.visibilityState === "visible") void syncRules() }
+    void syncRules().then(() => { if (!controller.signal.aborted) void check() })
+    document.addEventListener("visibilitychange", syncWhenVisible)
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+      document.removeEventListener("visibilitychange", syncWhenVisible)
+    }
+  }, [])
+
+  return createPortal(
+    <ul className="toasts" data-position={look.position} role="status">
+      {toasts.map((shown) => (
+        <Toast key={shown.alert.trade.id} shown={shown} seconds={look.seconds} onClose={() => setToasts((current) => current.filter((other) => other !== shown))} />
+      ))}
+    </ul>,
+    host
+  )
+}

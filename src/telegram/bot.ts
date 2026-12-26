@@ -1,7 +1,9 @@
-import { Config, Context, Duration, Effect, Layer, Option, Ref, Schedule } from "effect"
+import { Clock, Config, Context, Duration, Effect, Layer, Option, Ref, Schedule } from "effect"
 import { Binar, DEFAULT_FILTER } from "../app/Binar.ts"
+import { type RuleFile, ruleFile } from "../alerts/ruleFile.ts"
+import { makeTradeWatcher } from "../alerts/tradeWatcher.ts"
 import { parseAddress } from "../domain/Address.ts"
-import type { SourceError, UserInputError } from "../domain/Errors.ts"
+import { type SourceError, UserInputError } from "../domain/Errors.ts"
 import { type AlertRecord, needsAlert } from "../domain/Radar.ts"
 import {
   ALERT_OFF_ACTION,
@@ -12,19 +14,22 @@ import {
   helpMessage,
   LANGUAGE_ACTION,
   languageMessage,
+  MUTE_ACTION,
+  mutedMessage,
   RADAR_ACTION,
   radarMessage,
   SCREEN_ACTION,
   screenMessage,
   TOKEN_ACTION,
-  tokenMessage
+  tokenMessage,
+  tradeAlertMessage
 } from "./messages.ts"
 import { type RichMessage, TelegramApi, type Update } from "./TelegramApi.ts"
-import type { Language } from "../domain/Words.ts"
+import { type Language, words } from "../domain/Words.ts"
 import { say, setLanguage, tell } from "../report/language.ts"
 
 /** Menyala saat bot mulai, kecuali TELEGRAM_ALERTS=false. Bisa diubah dari chat. */
-class AlertSwitch extends Context.Service<AlertSwitch, Ref.Ref<boolean>>()("binar/telegram/AlertSwitch") {
+export class AlertSwitch extends Context.Service<AlertSwitch, Ref.Ref<boolean>>()("binar/telegram/AlertSwitch") {
   static readonly layer = Layer.effect(
     AlertSwitch,
     Effect.flatMap(Config.Boolean("TELEGRAM_ALERTS").pipe(Config.withDefault(true)), Ref.make)
@@ -62,6 +67,15 @@ const switchLanguage = Effect.fnUntraced(function*(language: Language) {
   return languageMessage()
 })
 
+const muteRule = Effect.fnUntraced(function*(mint: string) {
+  const rule = (yield* ruleFile.read).find((rule) => rule.mint === mint)
+  if (rule === undefined) {
+    return yield* new UserInputError({ words: words("Alert token itu sudah dihapus.", "The alert for that token has already been deleted.") })
+  }
+  yield* ruleFile.save({ ...rule, isOn: false })
+  return mutedMessage(rule.symbol)
+})
+
 const inspect = Effect.fnUntraced(function*(text: string) {
   const binar = yield* Binar
   return tokenMessage(yield* binar.inspect(yield* parseAddress(text)))
@@ -94,6 +108,7 @@ const replyTo = (request: string): Effect.Effect<RichMessage, SourceError | User
       return inspect(rest.join(" "))
     default:
       if (request.startsWith(SCREEN_ACTION)) return screen(Number(request.slice(SCREEN_ACTION.length)) || 0)
+      if (request.startsWith(MUTE_ACTION)) return muteRule(request.slice(MUTE_ACTION.length))
       if (request.startsWith(RADAR_ACTION)) return radar(Number(request.slice(RADAR_ACTION.length)) || 0)
       return inspect(request.startsWith(TOKEN_ACTION) ? request.slice(TOKEN_ACTION.length) : request)
   }
@@ -165,11 +180,42 @@ const alertForever = Effect.fn("telegram.alerts")(function*(minutes: number) {
   )
 })
 
+const TRADE_CHECK_SECONDS = 10
+const TRADE_CHECK_TIMEOUT = "20 seconds"
+
+/** Aturannya dibaca ulang tiap kali, karena bisa diubah dari web kapan saja. */
+export const makeTradeAlertCheck = (file: Pick<RuleFile, "read">) => {
+  const watch = makeTradeWatcher()
+  return Effect.gen(function*() {
+    const telegram = yield* TelegramApi
+    const isOn = yield* Ref.get(yield* AlertSwitch)
+    // Tanpa aturan, pemantauan dimulai dari awal, jadi trade selama alert mati tidak menumpuk.
+    const rules = isOn ? yield* file.read : []
+    const alerts = yield* Effect.promise((signal) => watch(rules, signal)).pipe(
+      Effect.timeoutOrElse({ duration: TRADE_CHECK_TIMEOUT, orElse: () => Effect.succeed([]) })
+    )
+    for (const [token, trades] of Map.groupBy(alerts, ({ mint }) => mint)) {
+      const [first] = trades
+      if (first !== undefined) yield* telegram.send(tradeAlertMessage({ mint: token, symbol: first.symbol }, trades, yield* Clock.currentTimeMillis)).pipe(
+        Effect.catch((error) => Effect.logWarning(tell(error.words)))
+      )
+    }
+  })
+}
+
+const watchTradesForever = Effect.suspend(() =>
+  makeTradeAlertCheck(ruleFile).pipe(
+    Effect.catch((error) => Effect.logWarning(tell(error.words))),
+    Effect.andThen(Effect.sleep(Duration.seconds(TRADE_CHECK_SECONDS))),
+    Effect.forever
+  )
+)
+
 export const runTelegramBot = Effect.gen(function*() {
   const telegram = yield* TelegramApi
   const isOn = yield* AlertSwitch
   const minutes = Math.max(1, yield* Config.Int("TELEGRAM_ALERT_MINUTES").pipe(Config.withDefault(1)))
   yield* telegram.setCommands(commands())
   yield* Effect.logInfo(`Bot Telegram aktif. Alert ${(yield* Ref.get(isOn)) ? `dicek tiap ${minutes} menit` : "mati"}.`)
-  yield* Effect.all([pollForever, alertForever(minutes)], { concurrency: "unbounded", discard: true })
+  yield* Effect.all([pollForever, alertForever(minutes), watchTradesForever], { concurrency: "unbounded", discard: true })
 }).pipe(Effect.provide([TelegramApi.layer, AlertSwitch.layer]))

@@ -15,9 +15,12 @@
 
 <img src="docs/desktop.webp" alt="Pool list on desktop" />
 
+<img src="docs/trades.webp" width="49%" alt="Recent trades and top traders of a token" />
+<img src="docs/alerts.webp" width="49%" alt="Alert sound and position settings, with a sample alert" />
+
 <img src="docs/mobile-screening.webp" width="32%" alt="Screening on mobile" />
-<img src="docs/mobile-laporan.webp" width="32%" alt="Token report on mobile" />
-<img src="docs/mobile-radar.webp" width="32%" alt="Radar on mobile" />
+<img src="docs/mobile-token.webp" width="32%" alt="Token report on mobile" />
+<img src="docs/mobile-wallet.webp" width="32%" alt="Wallet details on mobile" />
 
 </div>
 
@@ -34,10 +37,26 @@ Binar only reads data. It never asks for a private key and never sends transacti
 - **Screening.** Every pool is scored on 21 criteria, such as net LP returns, volume, volatility, and the share held by top holders.
 - **Token report.** Paste a token or pool address to see KOLs, smart LPs, whales, contract security, and liquidity per bin.
 - **Pool chart.** Candles show market cap or price along with volume, on timeframes from 5 minutes to 24 hours. Bollinger Bands (20, 2) and a stochastic (5, 5, 5) are on by default and can be turned off. The latest candle updates every 5 seconds.
-- **Radar.** Lists pools with a volume spike, pools where many people are opening LP positions, and new pools that are already busy.
-- **Telegram alerts.** The bot sends a message when a pool enters the radar, unless the pool is rated as one to avoid.
+- **Trades.** The token report lists the latest swaps across all DEXs and marks KOLs, smart money, whales, and top traders. It refreshes every 5 seconds. A second table ranks the most profitable wallets for the token.
+- **Wallet details.** Each wallet shows its total assets and how much of the token it still holds. Click a wallet to see what it bought and sold, its profit on the token, and its latest trades.
+- **Trade alerts.** Set an alert on up to 20 tokens. For each token you choose buys or sells, which wallet groups to follow, and the minimum value. You also choose where alerts appear, how long they stay, and which sound plays for buys and for sells. The sound can be your own MP3 or WAV file.
+- **Radar.** Lists pools with a volume spike, pools where many people are opening LP positions, and new pools that are already busy. Drag a column by its heading to change the order.
+- **Telegram.** The bot sends your trade alerts, even when the web app is closed. It also sends a message when a pool enters the radar, unless the pool is rated as one to avoid.
 
-The web app fetches new data every minute, even when its tab is in the background.
+The web app fetches new pool data every minute, even when its tab is in the background. Press `/` or `Ctrl+K` to search for a token or pool.
+
+<img src="docs/radar.webp" alt="Radar board on desktop" />
+
+Wallets are sized by their total assets.
+
+| Size | Total assets |
+| --- | --- |
+| 🐚 Shell | Under $1K |
+| 🐟 Fish | $1K or more |
+| 🐬 Dolphin | $10K or more |
+| 🐋 Whale | $50K or more |
+
+The "Whale" label next to a wallet name is separate. It comes from Jupiter.
 
 ## Getting started
 
@@ -64,7 +83,7 @@ bun start
 
 ## Deploy the web app to Vercel
 
-Vercel runs only the web app. The Telegram bot and alerts need an always-on process, so run them on your own computer or server.
+Vercel runs only the web app. The Telegram bot and alerts need an always-on process, so run them on your own computer or server. On Vercel, trade alerts are saved in your browser and appear only while the web app is open.
 
 1. Import this repo in Vercel. The build settings are already in `vercel.json`.
 2. In Environment Variables, set `SOLANA_RPC_URL` to an RPC URL that includes an API key.
@@ -75,9 +94,11 @@ The web app has no login. Turn on Deployment Protection or limit requests with V
 ## Good to know
 
 - LP returns are estimates based on the last 24 hours of data, not a forecast or investment advice.
-- KOL labels come from Jupiter. KOLs that Jupiter hasn't labeled don't appear unless you add the labels yourself. Wallet balances are read directly from Solana.
+- Trades, wallet groups, total assets, and profit come from Jupiter's web API, which is undocumented and can change without notice.
+- KOL labels come from Jupiter. KOLs that Jupiter hasn't labeled don't appear unless you add the labels yourself. SOL balances and token holdings are read directly from Solana.
 - To read holders of a token with more than 50,000 holders, set `SOLANA_RPC_URL` to an RPC URL that includes an API key.
-- Alerts are sent only while the bot is running.
+- Telegram alerts are sent only while the bot is running. Alerts in the browser need the web app open in a tab.
+- Trade alerts are saved in `.data/trade-alerts.json`. Sound and position settings are saved in each browser.
 
 <details>
 <summary>Add your own wallet labels</summary>

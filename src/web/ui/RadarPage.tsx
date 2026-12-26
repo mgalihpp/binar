@@ -1,17 +1,19 @@
 import { type ReactNode, useMemo, useRef, useState } from "react"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
-import { groupHits, TOKEN_GROUPS, type RadarHit, type RadarResult, type SignalKind, type TokenGroup } from "../../domain/Radar.ts"
+import { groupHits, type RadarHit, type RadarResult, type SignalKind, type TokenGroup } from "../../domain/Radar.ts"
 import { compact, percent, usd } from "../../report/format.ts"
 import { netResult, resultLabel } from "../../report/summary.ts"
 import { type Remote, useSavedChoice, useSavedSorting } from "./data.ts"
 import { FilterSheet } from "./filters.tsx"
 import { applyRadarFilters, countFilters, loadFilters, saveFilters } from "./poolFilters.ts"
 import { ListControls, VERDICT_TABS, type VerdictTab } from "./ListControls.tsx"
+import { useBoardOrder } from "./boardOrder.ts"
 import { RADAR_SORT_KEYS, RADAR_SORTS, sortHits } from "./poolSort.ts"
 import { PullToRefresh } from "./PullToRefresh.tsx"
 import { useSidewaysWheel } from "./sidewaysWheel.ts"
-import { AgeBadge, Bone, FeeBadge, Notice, PageHead, PoolIcons, PoolName, StepBadge, toneOf, VerdictBadge } from "./parts.tsx"
+import { AgeBadge, Bone, FeeBadge, Icon, Notice, PoolIcons, PoolName, StepBadge, toneOf, VerdictBadge } from "./parts.tsx"
 import { type Words, words } from "../../domain/Words.ts"
+import { PageHead } from "./PageHead.tsx"
 import { say, tell } from "../../report/language.ts"
 
 const SIGNALS: Record<SignalKind, { readonly short: Words; readonly full: Words }> = {
@@ -87,6 +89,7 @@ export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; o
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const board = useRef<HTMLDivElement>(null)
   useSidewaysWheel(board)
+  const { dragged, nudge, order, shiftOf, start } = useBoardOrder(board)
   const isFirstLoad = data === null && error === null
 
   const matching = useMemo(
@@ -119,18 +122,33 @@ export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; o
         onFilter={() => setIsFilterOpen(true)}
       />
       {error === null ? null : <Notice isFloating={data !== null} onRetry={reload}>{tell(error)}{data === null ? null : ` ${say("Yang tampil masih data terakhir.", "You're seeing the last loaded data.")}`}</Notice>}
-      <div className="board" ref={board}>
+      <div className="board" ref={board} data-dragging={dragged === null ? undefined : ""}>
         {isFirstLoad
-          ? TOKEN_GROUPS.map((group) => (
+          ? order.map((group) => (
             <section key={group} className="column">
               <h2>{tell(GROUPS[group])}<span className="count"><Bone>0</Bone></span></h2>
               <ul aria-busy="true">{Array.from({ length: 3 }, (_, i) => <HitSkeleton key={i} />)}</ul>
             </section>
           ))
           : null}
-        {data === null ? null : groupHits({ generatedAt: data.generatedAt, hits: matching.filter(isShown(verdict)) }).map(({ group, hits }) => (
-          <section key={group} className="column" aria-labelledby={`group-${group}`}>
-            <h2 id={`group-${group}`}>{tell(GROUPS[group])}<span className="count">{hits.length}</span></h2>
+        {data === null ? null : groupHits({ generatedAt: data.generatedAt, hits: matching.filter(isShown(verdict)) }).toSorted((a, b) => order.indexOf(a.group) - order.indexOf(b.group)).map(({ group, hits }) => (
+          <section key={group} className="column" aria-labelledby={`group-${group}`} data-dragged={dragged === group ? "" : undefined} style={{ transform: shiftOf(group) }}>
+            <h2 id={`group-${group}`} title={say("Geser untuk mengubah urutan", "Drag to reorder")} onPointerDown={(event) => start(group, event)}>
+              <button
+                type="button"
+                className="grip"
+                aria-label={say(`Pindahkan kolom ${tell(GROUPS[group])} dengan panah kiri atau kanan`, `Move the ${tell(GROUPS[group])} column with the left or right arrow`)}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+                  event.preventDefault()
+                  const grip = event.currentTarget
+                  nudge(group, event.key === "ArrowLeft" ? -1 : 1)
+                  // Fokus hilang saat elemen kolomnya dipindahkan.
+                  requestAnimationFrame(() => { grip.focus(); grip.scrollIntoView({ inline: "nearest", block: "nearest" }) })
+                }}
+              ><Icon name="grip" /></button>
+              <span className="column-name">{tell(GROUPS[group])}</span><span className="count">{hits.length}</span>
+            </h2>
             {hits.length === 0 ? <p className="empty">{isNarrowed ? say("Tidak ada yang cocok", "No matches") : say("Belum ada lonjakan", "No spikes right now")}</p> : null}
             <ul aria-busy="false">
               {hits.map((hit) => (

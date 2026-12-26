@@ -1,4 +1,4 @@
-import { type PointerEvent, useCallback, useEffect, useState } from "react"
+import { type PointerEvent, useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import type { Candle } from "../../domain/Chart.ts"
 import type { Pool, Timeframe } from "../../domain/Pool.ts"
 import { type Words, words } from "../../domain/Words.ts"
@@ -121,7 +121,8 @@ export const useRemote = <A>(url: string, hold: Hold): Remote<A> => {
   return { data: isCurrent ? state.data : null, error: isCurrent ? state.error : null, isLoading, isRefreshing, reload }
 }
 
-const LIVE_MS = 5_000
+export const LIVE_MS = 5_000
+const READ_TIMEOUT_MS = 8_000
 /** Cukup untuk menyambung riwayat dari server, yang bisa tertinggal beberapa menit. */
 const LIVE_CANDLES = 3
 
@@ -130,37 +131,77 @@ interface LiveCandles {
   /** False bila pengambilan terakhir gagal; candle sebelumnya tetap dipakai supaya harga tidak mundur. */
   readonly isLive: boolean
 }
-const NOT_LIVE: LiveCandles = { candles: [], isLive: false }
+const NO_CANDLES: ReadonlyArray<Candle> = []
 
-/** Candle terbaru, langsung dari Meteora supaya tidak tertahan cache server. */
-export const useLiveCandles = ({ address, kind }: Pick<Pool, "address" | "kind">, timeframe: Timeframe): LiveCandles => {
-  const key = `${address}:${timeframe}`
-  const [live, setLive] = useState({ ...NOT_LIVE, key })
+interface Poll<A> {
+  readonly data: A | null
+  readonly isLive: boolean
+  readonly hasFailed: boolean
+}
+const NOT_POLLED: Poll<never> = { data: null, isLive: false, hasFailed: false }
+
+/**
+ * Membaca ulang terus selama komponennya tampil. `key` harus memuat semua yang dipakai `read`;
+ * null menghentikannya. Data terakhir tetap dipakai saat satu pembacaan gagal.
+ */
+export const usePoll = <A>(key: string | null, everyMs: number, read: (signal: AbortSignal) => Promise<A>): Poll<A> => {
+  const [poll, setPoll] = useState<Poll<A> & { readonly key: string | null }>({ ...NOT_POLLED, key })
   useEffect(() => {
+    if (key === null) return
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
-    const read = async () => {
+    const next = async () => {
       try {
-        const params = new URLSearchParams(ohlcvParams(timeframe, Date.now(), LIVE_CANDLES))
-        const response = await fetch(`${DATA_API[kind]}/pools/${address}/ohlcv?${params}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(LIVE_MS)]) })
-        if (!response.ok) throw new Error(String(response.status))
-        const candles = toCandles((await response.json()).data)
-        if (!controller.signal.aborted) setLive({ key, candles, isLive: true })
+        const data = await read(AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)]))
+        if (!controller.signal.aborted) setPoll({ key, data, isLive: true, hasFailed: false })
       } catch {
-        if (!controller.signal.aborted) setLive((current) => ({ ...current, isLive: false }))
+        if (!controller.signal.aborted) setPoll((current) => ({ key, data: current.key === key ? current.data : null, isLive: false, hasFailed: true }))
       }
-      if (!controller.signal.aborted) timer = setTimeout(read, LIVE_MS)
+      if (!controller.signal.aborted) timer = setTimeout(next, everyMs)
     }
-    void read()
+    void next()
     return () => {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [key, address, kind, timeframe])
-  return live.key === key ? live : NOT_LIVE
+  }, [key, everyMs])
+  return poll.key === key ? poll : NOT_POLLED
 }
 
+/** Candle terbaru, langsung dari Meteora supaya tidak tertahan cache server. */
+export const useLiveCandles = ({ address, kind }: Pick<Pool, "address" | "kind">, timeframe: Timeframe): LiveCandles => {
+  const { data, isLive } = usePoll(`${kind}:${address}:${timeframe}`, LIVE_MS, async (signal) => {
+    const params = new URLSearchParams(ohlcvParams(timeframe, Date.now(), LIVE_CANDLES))
+    const response = await fetch(`${DATA_API[kind]}/pools/${address}/ohlcv?${params}`, { signal })
+    if (!response.ok) throw new Error(String(response.status))
+    return toCandles((await response.json()).data)
+  })
+  return { candles: data ?? NO_CANDLES, isLive }
+}
+
+const ticks = new Set<() => void>()
+let ticking: ReturnType<typeof setInterval> | undefined
+
+/** Detik saat ini. Satu timer dipakai bersama semua yang menampilkannya. */
+export const useSecond = (): number =>
+  useSyncExternalStore((listener) => {
+    ticks.add(listener)
+    ticking ??= setInterval(() => { for (const tick of ticks) tick() }, 1_000)
+    return () => {
+      ticks.delete(listener)
+      if (ticks.size > 0) return
+      clearInterval(ticking)
+      ticking = undefined
+    }
+  }, () => Math.floor(Date.now() / 1_000))
+
 export type Route = { readonly page: "screen" } | { readonly page: "radar" } | { readonly page: "token"; readonly address: string }
+
+/** Untuk komponen yang tidak menerima `go`. */
+export const visitToken = (address: string): void => {
+  history.pushState(null, "", pathOf({ page: "token", address }))
+  dispatchEvent(new PopStateEvent("popstate"))
+}
 
 const readRoute = (): Route => {
   const [, first, second] = location.pathname.split("/")

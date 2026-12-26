@@ -22,9 +22,10 @@ import { decodeProPoolState, PRO_POOL_STATE_SLICE } from "../solana/DlmmProAccou
 import { decodeMint } from "../solana/Mints.ts"
 import { DLMM_PRO_PROGRAM, DLMM_PROGRAM } from "../solana/programs.ts"
 import { SolanaRpc } from "../solana/Rpc.ts"
-import { canScanAllHolders, readHolders, readLabelHoldings, readLargestWalletPct } from "../wallets/holders.ts"
+import { canScanAllHolders, readHolders, readLabelHoldings, readLargestWalletPct, readWalletBalances } from "../wallets/holders.ts"
 import { Labels } from "../wallets/Labels.ts"
 import { readLiquidityProviders } from "../wallets/liquidityProviders.ts"
+import type { WalletBalance } from "../domain/WalletSize.ts"
 import { type Words, words } from "../domain/Words.ts"
 
 export const DEFAULT_FILTER: ScreenFilter = { minTvl: 5_000, minVolume: 10_000 }
@@ -36,6 +37,8 @@ const SCREEN_TTL = Duration.seconds(45)
 const REPORT_TTL = Duration.seconds(60)
 const CHART_TTL = Duration.seconds(30)
 const TOKEN_TTL = Duration.seconds(20)
+/** Hanya desimal dan program token yang dipakai, dan keduanya tidak pernah berubah. */
+const MINT_TTL = Duration.hours(1)
 /** Daftar tidak boleh lama tertahan oleh satu token yang lambat dipindai. */
 const DEV_CHECK_TIMEOUT = Duration.seconds(10)
 const REPORT_POOLS = 10
@@ -347,6 +350,8 @@ export class Binar extends Context.Service<Binar, {
   readonly radar: Effect.Effect<RadarResult, SourceError>
   /** Menerima alamat mint token atau alamat pool DLMM. */
   readonly inspect: (address: Address) => Effect.Effect<TokenReport, SourceError | UserInputError>
+  /** Saldo SOL dan sisa token `mint` di tiap wallet. */
+  readonly wallets: (mint: Address, addresses: ReadonlyArray<Address>) => Effect.Effect<ReadonlyArray<WalletBalance>, SourceError | UserInputError>
   /** Harga dan volume satu pool. */
   readonly chart: (pool: Pick<Pool, "address" | "kind">, timeframe: Timeframe) => Effect.Effect<PoolCandles, SourceError>
 }>()("binar/app/Binar") {
@@ -395,11 +400,17 @@ export class Binar extends Context.Service<Binar, {
         },
         { capacity: 128, timeToLive: onlySuccess(CHART_TTL) }
       )
+      const mints = yield* Cache.makeWith(
+        (mint: Address) => Effect.map(resolveMint(mint), ({ facts }) => facts).pipe(Effect.provideContext(sources)),
+        { capacity: 256, timeToLive: onlySuccess(MINT_TTL) }
+      )
       const screen = ({ minTvl, minVolume }: ScreenFilter) => Cache.get(screens, `${minTvl}:${minVolume}`)
       return Binar.of({
         screen,
         radar: runRadar(screen(RADAR_FILTER)).pipe(Effect.provideContext(sources)),
         inspect: (address) => Cache.get(reports, address),
+        wallets: (mint, addresses) =>
+          Effect.flatMap(Cache.get(mints, mint), (facts) => readWalletBalances(facts, addresses)).pipe(Effect.provideContext(sources)),
         chart: ({ address, kind }, timeframe) =>
           Effect.all([
             Cache.get(candles, `${kind}:${address}:${timeframe}`),

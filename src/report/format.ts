@@ -55,6 +55,16 @@ export const hours = (value: number): string => {
 export const age = (timestamp: number, now: number): string =>
   timestamp > 0 ? hours((now - timestamp) / 3_600_000) : say("tidak tersedia", "unavailable")
 
+const CLOCK = [[86_400, "hari", "d"], [3_600, "jam", "h"], [60, "mnt", "m"], [1, "dtk", "s"]] as const
+
+/** Waktu berlalu yang ringkas untuk kolom tabel: "43 dtk" atau "43s". */
+export const elapsed = (timestamp: number, now: number): string => {
+  const seconds = Math.max(0, Math.floor((now - timestamp) / 1000))
+  const [size, id, en] = CLOCK.find(([size]) => seconds >= size) ?? CLOCK[3]
+  const count = Math.floor(seconds / size)
+  return say(`${count} ${id}`, `${count}${en}`)
+}
+
 export const shortAddress = (address: string): string => `${address.slice(0, 4)}…${address.slice(-4)}`
 
 const UNIT_FORMAT: Record<Unit, (value: number) => string> = {

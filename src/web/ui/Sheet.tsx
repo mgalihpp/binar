@@ -44,11 +44,13 @@ interface SheetProps {
   readonly title: string
   readonly className?: string
   readonly onClose: () => void
+  /** Tombol kembali di kiri judul, untuk panel yang punya halaman dalam. */
+  readonly onBack?: () => void
   readonly children: (close: () => void) => ReactNode
 }
 
 /** Muncul dari bawah di layar kecil, di tengah pada layar lebar. Bisa ditarik turun untuk menutup. */
-export const Sheet = ({ children, className = "", onClose, title }: SheetProps) => {
+export const Sheet = ({ children, className = "", onBack, onClose, title }: SheetProps) => {
   const dialog = useRef<HTMLDialogElement>(null)
   const dragStart = useRef<number | null>(null)
   const isBackdropPressed = useRef(false)
@@ -103,6 +105,7 @@ export const Sheet = ({ children, className = "", onClose, title }: SheetProps) 
           onPointerCancel={endDrag}
         >
           <i className="grabber" />
+          {onBack === undefined ? null : <button type="button" className="round" aria-label={say("Kembali", "Back")} onClick={onBack}><Icon name="back" /></button>}
           <h2>{title}</h2>
           <button type="button" className="round" aria-label={say("Tutup", "Close")} onClick={close}><Icon name="close" /></button>
         </header>
