@@ -16,6 +16,11 @@ import { type Direction, DIRECTIONS, flip, hourFee, SORT_KEYS, type SortKey, SOR
 
 const PAGE_SIZE = 40
 
+/** Satu angka di baris pool. Labelnya hanya tampil di layar sempit, karena di sana tabelnya tanpa header. */
+const Cell = ({ children, className, of }: { of: SortKey; className: string; children: ReactNode }) => (
+  <span className={`cell ${className}`}><span className="label only-narrow">{tell(SORTS[of].label)}</span>{children}</span>
+)
+
 interface PoolRowProps {
   readonly assessment: PoolAssessment
   readonly isSelected: boolean
@@ -36,14 +41,14 @@ const PoolRow = ({ assessment, isSelected, now, onSelect }: PoolRowProps) => {
           </span>
         </span>
         <span className="verdict"><VerdictBadge verdict={assessment.verdict} /></span>
-        <span className="stack num score"><b>{score.toFixed(0)}</b><span className="sub only-narrow">{say("skor", "score")}</span></span>
-        <span className="stack num fee"><b>{percent(pool.day.feeTvlPct)}</b><span className="sub only-narrow">fee/TVL</span></span>
-        <span className="num hour">{percent(hourFee(assessment))}</span>
-        <span className={`stack num net ${toneOf(estimate?.netPct ?? 0)}`}><b>{netResult(assessment)}</b><span className="sub only-narrow">{say("hasil LP", "LP return")}</span></span>
-        <span className="num tvl">{usd(pool.tvl)}</span>
-        <span className="num volume">{usd(pool.day.volume)}</span>
-        <span className="num traders">{compact(pool.day.uniqueTraders)}</span>
-        <span className="trend"><Sparkline points={pool.day.priceTrend} width={84} height={28} /></span>
+        <Cell of="score" className="score"><b>{score.toFixed(0)}</b></Cell>
+        <Cell of="feeDay" className="fee"><b>{percent(pool.day.feeTvlPct)}</b></Cell>
+        <Cell of="feeHour" className="hour">{percent(hourFee(assessment))}</Cell>
+        <Cell of="net" className={`net ${toneOf(estimate?.netPct ?? 0)}`}><b>{netResult(assessment)}</b></Cell>
+        <Cell of="tvl" className="tvl">{usd(pool.tvl)}</Cell>
+        <Cell of="volume" className="volume">{usd(pool.day.volume)}</Cell>
+        <Cell of="traders" className="traders">{compact(pool.day.uniqueTraders)}</Cell>
+        <Cell of="price" className="trend"><Sparkline points={pool.day.priceTrend} width={84} height={28} /></Cell>
       </button>
     </li>
   )
@@ -75,14 +80,14 @@ const PoolRowSkeleton = () => (
       <span className="stack"><b className="name"><Bone>TOKEN/SOL</Bone></b><span className="sub"><Bone>{say("Bin 100, fee 2.00%, 3 hari", "Bin 100, fee 2.00%, 3 days")}</Bone></span></span>
     </span>
     <span className="verdict"><span className="badge bone">{say("Pantau dulu", "Watch first")}</span></span>
-    <span className="stack num score"><b><Bone>87</Bone></b><span className="sub only-narrow">{say("skor", "score")}</span></span>
-    <span className="stack num fee"><b><Bone>6.69%</Bone></b><span className="sub only-narrow">fee/TVL</span></span>
-    <span className="num hour"><Bone>0.03%</Bone></span>
-    <span className="stack num net"><b><Bone>+8.59%</Bone></b><span className="sub only-narrow">{say("hasil LP", "LP return")}</span></span>
-    <span className="num tvl"><Bone>$100K</Bone></span>
-    <span className="num volume"><Bone>$1.24M</Bone></span>
-    <span className="num traders"><Bone>5.48K</Bone></span>
-    <span className="trend"><i className="sparkline bone" /></span>
+    <Cell of="score" className="score"><b><Bone>87</Bone></b></Cell>
+    <Cell of="feeDay" className="fee"><b><Bone>6.69%</Bone></b></Cell>
+    <Cell of="feeHour" className="hour"><Bone>0.03%</Bone></Cell>
+    <Cell of="net" className="net"><b><Bone>+8.59%</Bone></b></Cell>
+    <Cell of="tvl" className="tvl"><Bone>$100K</Bone></Cell>
+    <Cell of="volume" className="volume"><Bone>$1.24M</Bone></Cell>
+    <Cell of="traders" className="traders"><Bone>5.48K</Bone></Cell>
+    <Cell of="price" className="trend"><i className="sparkline bone" /></Cell>
   </li>
 )
 

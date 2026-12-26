@@ -101,22 +101,17 @@ html { overscroll-behavior-y: contain; }
 .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .pool-head { display: none; }
-.pool-row { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who badge" "stats stats"; gap: 10px 12px; padding: 14px 16px; border-bottom: .5px solid var(--separator); }
+.pool-row { display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; padding: 12px 16px; border-bottom: .5px solid var(--separator); }
 /* Verdict sebaris dengan nama, jadi deretan badge di bawahnya memakai lebar penuh. */
-.pool-row > .who { grid-area: 1 / 1 / auto / -1; }
-.pool-row > .verdict { grid-area: badge; align-self: start; margin-top: -3px; }
+.pool-row > .who, .pool-row > .verdict { grid-area: 1 / 1 / auto / -1; }
+.pool-row > .who { margin-bottom: 4px; }
+.pool-row > .verdict { justify-self: end; align-self: start; margin-top: -3px; }
 .who .sub { margin-top: 3px; }
-.pool-row > .score, .pool-row > .fee, .pool-row > .net { grid-row: 2; text-align: left; }
 .hit .pool-name { flex-wrap: wrap; } .hit .name { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .hit-facts { display: grid; grid-template-columns: repeat(4, minmax(max-content, 1fr)); gap: 6px 8px; }
 .hit-facts dt { font-size: 11px; line-height: 14px; color: var(--text-2); } .hit-facts dd { font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; }
 .hit .signal, .hit .signals > .badge { padding: 3px 7px; font-size: 12px; line-height: 16px; }
 .hit .signals { align-items: center; } .hit .signals > .badge { margin-left: auto; }
-.pool-row { grid-template-columns: 1fr 1fr 1fr; grid-template-areas: "who who badge" "a b c"; }
-.pool-row > .verdict { justify-self: end; }
-.pool-row > .score { grid-area: a; padding-left: 56px; } .pool-row > .fee { grid-area: b; } .pool-row > .net { grid-area: c; text-align: right; }
-.pool-row > .net .sub { color: var(--text-2); }
-.pool-row > .hour, .pool-row > .tvl, .pool-row > .volume, .pool-row > .traders, .pool-row > .trend { display: none; }
 .pool-row b { font-weight: 600; }
 .pool-row[aria-current="true"] { background: var(--surface-1); }
 @media (hover: hover) { .pool-row:hover, .hit:hover, .result:hover { background: var(--surface-1); } }
@@ -396,6 +391,11 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 
 @media (max-width: 699.98px) {
   .only-wide { display: none; }
+  .pool-row .label { display: block; font-size: 11px; line-height: 14px; font-weight: 400; color: var(--text-2); }
+  .pool-row > .cell { font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; }
+  /* TVL sudah tampil sebagai badge, jadi tempatnya dipakai grafik harga. */
+  .pool-row > .tvl { display: none; }
+  .pool-row > .trend { grid-column: span 2; } .pool-row .sparkline { width: 100%; height: 18px; }
   .pool-row .pool-name { max-width: calc(100% - 112px); }
   /* Selagi mengetik, ruang di atas keyboard dipakai untuk isi panel, bukan judulnya. */
   .sheet[data-compact] { --height: calc(var(--visible, 100dvh) - 8px); }
@@ -440,11 +440,10 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   .pool-head .icon { width: 14px; height: 14px; flex: none; opacity: 0; } .pool-head [aria-pressed="true"] { color: var(--text); } .pool-head [aria-pressed="true"] .icon { opacity: 1; }
   @media (hover: hover) { .pool-head button:hover { color: var(--text); } .pool-head [aria-pressed="false"]:hover .icon { opacity: .5; } }
   .pool-row { min-height: 56px; border-radius: 10px; border-bottom: 0; font-size: 15px; }
-  .pool-row > .who, .pool-row > .verdict, .pool-row > .score, .pool-row > .fee, .pool-row > .net { grid-area: auto; }
-  .pool-row > .verdict { justify-self: start; align-self: center; margin-top: 0; } .pool-row > .score { padding-left: 0; }
-  .pool-row > .score, .pool-row > .fee, .pool-row > .net { text-align: right; }
-  .pool-head > .hour, .pool-head > .volume, .pool-head > .traders, .pool-head > .trend { display: none; }
-  .pool-row > .tvl { display: block; }
+  .pool-row > .who, .pool-row > .verdict { grid-area: auto; margin: 0; }
+  .pool-row > .verdict { justify-self: start; align-self: center; }
+  .pool-row > .cell:not(.trend) { text-align: right; }
+  :is(.pool-head, .pool-row) > :is(.hour, .volume, .traders, .trend) { display: none; }
   .token-page { --head: 60px; max-width: 760px; margin: 0 auto; }
   .token-head { top: 61px; gap: 12px; }
   .links-button, .links-name { display: none; }
