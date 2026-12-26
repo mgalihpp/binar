@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react"
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react"
 import type { PoolAssessment, Verdict } from "../../domain/Assessment.ts"
 import type { Section } from "../../domain/OnChain.ts"
 import type { Risk } from "../../domain/Risk.ts"
@@ -46,18 +46,28 @@ const SiteIcon = ({ name, src }: { name: string; src: string }) => {
     : <img className="site-icon" src={src} alt="" referrerPolicy="no-referrer" onError={() => setHasFailed(true)} />
 }
 
-const Links = ({ mint, pool }: { mint: string; pool: Pool | null }) => (
-  <nav className="links" aria-label={say("Tautan luar", "External links")}>
-    {[...(pool === null ? [] : poolLinks(pool)), ...tokenLinks(mint)].map(({ href, icon, label }) => (
-      <a key={label} href={href} target="_blank" rel="noreferrer noopener" aria-label={label} title={label}><SiteIcon name={label} src={icon} /></a>
-    ))}
-  </nav>
-)
+/** Menu di bawah tombolnya pada layar sempit, deretan ikon pada layar lebar. Popover membuat ketukan di luar dan Escape menutupnya. */
+const Links = ({ mint, pool }: { mint: string; pool: Pool | null }) => {
+  const id = useId()
+  return (
+    <>
+      <button type="button" className="links-button" popoverTarget={id} aria-label={say("Buka di situs lain", "Open on another site")}><Icon name="external" /><Icon name="down" /></button>
+      <nav id={id} popover="auto" className="links" aria-label={say("Tautan luar", "External links")} onClick={({ currentTarget }) => currentTarget.hidePopover()}>
+        {[...(pool === null ? [] : poolLinks(pool)), ...tokenLinks(mint)].map(({ href, icon, label }) => (
+          <a key={label} href={href} target="_blank" rel="noreferrer noopener" aria-label={label} title={label}><SiteIcon name={label} src={icon} /><span className="links-name">{label}</span></a>
+        ))}
+      </nav>
+    </>
+  )
+}
 
 const LinksSkeleton = () => (
-  <div className="links" aria-hidden="true">
-    {[...poolLinks({ address: "" as Pool["address"], kind: "dlmm" }), ...tokenLinks("")].map(({ label }) => <span key={label} className="bone" />)}
-  </div>
+  <>
+    <i className="links-button bone" aria-hidden="true" />
+    <div className="links" aria-hidden="true">
+      {[...poolLinks({ address: "" as Pool["address"], kind: "dlmm" }), ...tokenLinks("")].map(({ label }) => <span key={label} className="bone" />)}
+    </div>
+  </>
 )
 
 const WalletName = ({ identity, label }: { label: WalletLabel | null; identity?: OnChainIdentity }) => {
@@ -319,7 +329,7 @@ interface TokenHeadProps {
   readonly onBack: () => void
 }
 
-/** Tautan luar ada di sini pada dialog layar lebar, dan di badan laporan pada layar sempit. CSS menampilkan salah satunya. */
+/** Tetap menempel di atas saat digulir. */
 const TokenHead = ({ isLoading, mint, onBack, pool, token }: TokenHeadProps) => (
   <div className="token-head">
     <button type="button" className="round back" aria-label={say("Tutup laporan", "Close report")} onClick={onBack}><Icon name="back" /><Icon name="close" /></button>
@@ -424,7 +434,6 @@ export const TokenPage = ({ chosen, known, onBack, onChoose, remote }: TokenPage
             risks={[...(report?.mintRisks ?? []), ...(assessment?.risks ?? [])]}
           />
         )}
-      {mint === null ? <LinksSkeleton /> : <Links mint={mint} pool={assessment?.pool ?? null} />}
       {report === null ? <InsidersSkeleton /> : <Insiders report={report} lps={lps} />}
 
       <div ref={tabList} className="tabs" role="tablist">

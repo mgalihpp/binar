@@ -160,11 +160,12 @@ div.hit, li.pool-row { pointer-events: none; }
 .has-token .list-pane { display: none; }
 .detail-dialog { position: static; display: block; width: auto; max-width: none; height: auto; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--text); overflow: visible; }
 .token-head .back .icon:last-child { display: none; }
-.token-page { padding-bottom: 24px; }
-.token-head { display: flex; align-items: center; gap: 12px; padding: 8px 16px; }
+.token-page { --head: 60px; padding-bottom: 24px; }
+/* Bayangan ke atas menutup area status bar, supaya isi tidak mengintip di atas header. */
+.token-head { position: sticky; top: env(safe-area-inset-top); z-index: 8; display: flex; align-items: center; gap: 8px; height: var(--head); padding: 0 16px; background: var(--bg); border-bottom: .5px solid var(--separator); box-shadow: 0 calc(-1 * env(safe-area-inset-top)) var(--bg); }
 .token-head .stack { flex: 1; } .token-head h1 { font-size: 20px; line-height: 25px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .token-head .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.token-head .copy { margin: 0; min-height: 40px; } .token-head .links { display: none; }
+.token-head .copy { margin: 0; min-height: 40px; }
 .price-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; min-height: 86px; padding: 4px 16px 12px; }
 .price-line .sub { grid-column: 1 / -1; grid-row: 2; }
 .price-line .sub, .who .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -179,7 +180,8 @@ div.hit, li.pool-row { pointer-events: none; }
 .tiles b { font-size: 24px; line-height: 30px; color: var(--text); }
 /* Tab yang isinya pendek tetap setinggi layar, supaya deretan tab tidak turun saat berpindah. */
 [role="tabpanel"] { min-height: calc(100dvh - 160px); align-content: start; }
-.tabs { position: sticky; top: env(safe-area-inset-top); z-index: 5; display: flex; margin: 16px 0 12px; padding: 0 16px; background: var(--bg); border-bottom: .5px solid var(--separator); }
+/* Tumpang 1px dengan header, supaya isi tidak mengintip di celah pecahan piksel. */
+.tabs { position: sticky; top: calc(env(safe-area-inset-top) + var(--head) - 1px); z-index: 5; display: flex; margin: 16px 0 12px; padding: 0 16px; background: var(--bg); border-bottom: .5px solid var(--separator); }
 .tabs button { flex: 1; min-height: 44px; text-align: center; font-size: 15px; font-weight: 600; color: var(--text-2); }
 .tabs [aria-selected="true"] { color: var(--text); box-shadow: inset 0 -2px var(--primary); }
 .cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; } .cards > .card { margin: 0 16px; }
@@ -267,11 +269,15 @@ tbody tr { border-top: .5px solid var(--separator); }
 .wallets li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 10px 0; font-size: 15px; line-height: 20px; }
 .wallets b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wallets small.good { color: var(--good); }
-.links { display: flex; gap: 8px; margin: 12px 16px; }
-.links > * { display: grid; place-items: center; flex: 1; height: 44px; border-radius: 999px; background-color: var(--surface-1); color: var(--text); }
-.links a:hover { text-decoration: none; } .links a:active { background: var(--surface-2); }
-.site-icon { width: 24px; height: 24px; flex: none; border-radius: 6px; object-fit: contain; }
-span.site-icon { display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+.links-button { display: flex; order: 1; flex: none; align-items: center; justify-content: center; gap: 2px; width: 52px; height: 40px; border-radius: 999px; background: var(--surface-2); }
+.links-button .icon { width: 18px; height: 18px; } .links-button .icon:last-child { width: 14px; height: 14px; color: var(--text-2); transition: rotate 200ms var(--ease); }
+.links-button:has(+ :popover-open) .icon:last-child { rotate: 180deg; }
+.links { position: fixed; inset: calc(env(safe-area-inset-top) + var(--head) + 4px) 16px auto auto; display: none; width: 210px; margin: 0; padding: 6px; border: 0; border-radius: 16px; background: var(--surface-2); color: var(--text); box-shadow: 0 16px 40px rgba(0, 0, 0, .6); transform-origin: top right; animation: unfold 200ms var(--ease); }
+.links:popover-open { display: grid; }
+.links > * { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 10px; color: var(--text); font-size: 15px; font-weight: 500; }
+.links a:hover { text-decoration: none; } .links a:active { background: var(--surface-3); }
+.site-icon { width: 18px; height: 18px; flex: none; border-radius: 4px; object-fit: contain; }
+span.site-icon { display: grid; place-items: center; font-size: 10px; font-weight: 700; }
 
 .sheet { --height: min(88dvh, var(--visible, 100dvh) - 12px); bottom: var(--covered, 0px); width: 100%; max-width: 560px; max-height: var(--height); margin: auto auto 0; padding: 0; border: 0; border-radius: 20px 20px 0 0; background: var(--surface-1); color: var(--text); overflow: hidden; }
 .sheet::backdrop { background: rgba(0, 0, 0, .55); }
@@ -326,7 +332,7 @@ button, .links a { transition: scale 150ms var(--ease), background-color 150ms, 
 @media (hover: hover) {
   :is(.round, .copy, .recent li button, .button:not(.primary), .search-button):hover { background: var(--surface-3); }
   .menu-trigger:enabled:hover { background: var(--surface-2); } .menu-list button:hover { background: var(--surface-3); }
-  .links a:hover { background: var(--surface-2); }
+  .links a:hover { background: var(--surface-3); }
   :is(.tabs button, .language button, .topbar nav button):hover { color: var(--text); }
 }
 
@@ -350,7 +356,7 @@ button, .links a { transition: scale 150ms var(--ease), background-color 150ms, 
 ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 .detail-pane { animation: page-in 320ms var(--ease); }
 .is-back .list-pane { animation: page-back 320ms var(--ease); }
-.token-page .tiles, .verdict-banner, .cards > *, .links, .results > *, .notice:not(.floating) { animation: enter 300ms var(--ease); }
+.token-page .tiles, .verdict-banner, .cards > *, .results > *, .notice:not(.floating) { animation: enter 300ms var(--ease); }
 .notice.floating, .sheet::backdrop { animation: fade 250ms; }
 .live { animation: live 300ms; }
 .tabbar .count, .topbar nav .count, .copy[data-copied] .icon { animation: pop 320ms var(--ease); }
@@ -391,6 +397,8 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 }
 /* Skor dan verdict tetap ada di daftar dan di atas halaman, jadi badge pool yang didahulukan. */
 @media (max-width: 429.98px) { .pool-picker .menu-trigger { grid-template-columns: minmax(0, 1fr) auto 20px; } .pool-picker .menu-trigger > .num { display: none; } }
+/* Nama token didahulukan; tombol salin tinggal ikonnya. */
+@media (max-width: 699.98px) { .token-head .copy { justify-content: center; width: 40px; padding: 0; } .token-head .copy > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media (max-width: 359.98px) { .pool-picker .menu-trigger { grid-template-columns: minmax(0, 1fr) 20px; } .pool-picker .menu-trigger > .badge { display: none; } }
 @media (max-width: 374.98px) {
   .page-head p { min-height: 36px; }
@@ -423,9 +431,13 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   .pool-row > .score, .pool-row > .fee, .pool-row > .net { text-align: right; }
   .pool-head > .hour, .pool-head > .volume, .pool-head > .traders, .pool-head > .trend { display: none; }
   .pool-row > .tvl { display: block; }
-  .token-page { max-width: 760px; margin: 0 auto; }
+  .token-page { --head: 60px; max-width: 760px; margin: 0 auto; }
+  .token-head { top: 61px; gap: 12px; }
+  .links-button, .links-name { display: none; }
+  .links { position: static; display: flex; flex: none; gap: 6px; width: auto; padding: 0; background: none; box-shadow: none; animation: none; }
+  .links > * { justify-content: center; width: 32px; min-height: 32px; padding: 0; border-radius: 999px; background-color: var(--surface-2); }
   .tiles { grid-template-columns: repeat(4, 1fr); }
-  .tabs, .progress { top: 61px; }
+  .tabs { top: calc(60px + var(--head)); } .progress { top: 61px; }
   /* Halaman di belakang dialog diam di tempatnya; ruang scrollbar-nya dipakai scrollbar dialog. */
   html:has(dialog:modal) { overflow: hidden; scrollbar-gutter: auto; padding-right: var(--scrollbar, 0px); }
   /* Yang bergulir adalah layarnya, jadi scrollbar ada di tepi layar dan panelnya setinggi isinya. */
@@ -450,17 +462,13 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   .detail-dialog::backdrop { background: rgba(0, 0, 0, .65); animation: fade 250ms; }
   .detail-pane { width: min(1040px, 100% - 64px); margin: 24px auto; border-radius: 20px; overflow: clip; background: var(--bg); box-shadow: 0 0 0 .5px var(--separator), 0 24px 80px rgba(0, 0, 0, .7); animation: rise 300ms var(--ease); }
   .detail-pane .progress { top: 0; }
-  .token-page { max-width: none; }
-  .token-head { position: sticky; top: 0; z-index: 8; height: 68px; padding: 0 16px 0 24px; background: var(--surface-1); border-bottom: .5px solid var(--separator); }
+  .token-page { --head: 68px; max-width: none; }
+  .token-head { top: 0; padding: 0 16px 0 24px; background: var(--surface-1); }
   .token-head .back { order: 1; } .token-head .back .icon:first-child { display: none; } .token-head .back .icon:last-child { display: block; }
   .price-line { padding: 24px 24px 12px; }
-  .token-page > .links { display: none; }
-  .token-head .links { display: flex; gap: 6px; margin: 0; animation: none; } .token-head .links > * { flex: none; width: 32px; height: 32px; } .token-head .links > a { background-color: var(--surface-2); } .token-head .links > a:hover { background-color: var(--surface-3); }
-  .token-head .site-icon { width: 16px; height: 16px; border-radius: 4px; font-size: 10px; }
   .verdict-banner, .tiles { margin-inline: 24px; }
   .verdict-banner { min-height: 75px; } .token-head + .verdict-banner { margin-top: 24px; }
-  /* Tumpang 1px dengan header, supaya isi tidak mengintip di celah pecahan piksel. */
-  .tabs { top: 67px; padding: 0 24px; border-bottom: 0; }
+  .tabs { top: calc(var(--head) - 1px); padding: 0 24px; border-bottom: 0; }
   /* Kartu berpasangan; pool, chart, dan kartu yang sendirian memakai lebar penuh. */
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 24px 24px; } .cards > .card, .pool-picker { margin: 0; }
   .cards > :is(.pool-picker, :has(> .chart), :only-child, :last-child:nth-child(odd)) { grid-column: 1 / -1; }
