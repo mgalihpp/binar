@@ -1,19 +1,36 @@
+import { type ReactNode, useMemo, useState } from "react"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
-import type { RadarHit, RadarResult, SignalKind } from "../../domain/Radar.ts"
-import { compact, percent, usd } from "../../report/format.ts"
-import type { Remote } from "./data.ts"
+import { groupHits, TOKEN_GROUPS, type RadarHit, type RadarResult, type SignalKind, type TokenGroup } from "../../domain/Radar.ts"
+import { age, compact, percent, usd } from "../../report/format.ts"
+import { type Remote, useSavedChoice } from "./data.ts"
+import { FilterSheet } from "./filters.tsx"
+import { applyRadarFilters, countFilters, loadFilters, saveFilters } from "./poolFilters.ts"
+import { ListControls, VERDICT_TABS, type VerdictTab } from "./ListControls.tsx"
+import { DIRECTIONS, flip, RADAR_SORT_KEYS, RADAR_SORTS, type RadarSortKey, sortHits } from "./poolSort.ts"
 import { PullToRefresh } from "./PullToRefresh.tsx"
-import { AgeBadge, Bone, Facts, FeeBadge, Notice, PageHead, PoolIcons, PoolName, StepBadge, toneOf, TvlBadge, VerdictBadge } from "./parts.tsx"
+import { Bone, FeeBadge, Notice, PageHead, PoolIcons, PoolName, StepBadge, toneOf, VerdictBadge } from "./parts.tsx"
 import { type Words, words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
 
-const SIGNALS: Record<SignalKind, Words> = {
-  "volume-spike": words("Volume melonjak", "Volume spike"),
-  "lp-rush": words("Ramai buka LP", "LP rush"),
-  "new-pool": words("Pool baru ramai", "Busy new pool")
+const SIGNALS: Record<SignalKind, { readonly short: Words; readonly full: Words }> = {
+  "volume-spike": { short: words("Volume", "Volume"), full: words("Volume melonjak", "Volume spike") },
+  "lp-rush": { short: words("LP", "LP"), full: words("Ramai buka LP", "LP rush") },
+  "new-pool": { short: words("Pool baru", "New pool"), full: words("Pool baru ramai", "Busy new pool") }
 }
 
-const factLabels = () => [say("Volume 30 menit", "Volume 30m"), say("Posisi LP baru", "New LP positions"), say("Trader", "Traders"), say("Setoran bersih", "Net deposits"), say("Fee/TVL 30 menit", "Fee/TVL 30m"), "TVL", say("Skor", "Score")]
+const GROUPS: Record<TokenGroup, Words> = {
+  new: words("Koin baru, maks 7 hari", "New coins, 7 days max"),
+  meme: words("Koin meme", "Meme coins"),
+  other: words("Koin lain", "Other coins"),
+  major: words("Koin besar", "Major coins"),
+  stock: words("Saham token", "Tokenized stocks")
+}
+
+const factLabels = () => ["Volume", say("LP baru", "New LPs"), say("Trader", "Traders"), say("Setoran", "Net in"), "Fee/TVL", "TVL", say("Umur", "Age"), say("Skor", "Score")]
+
+const HitFacts = ({ values }: { values: ReadonlyArray<ReactNode> }) => (
+  <dl className="hit-facts">{factLabels().map((label, i) => <div key={label}><dt>{label}</dt><dd>{values[i]}</dd></div>)}</dl>
+)
 
 const HitCard = ({ hit: { assessment, pulse, signals }, now, onSelect }: { hit: RadarHit; now: number; onSelect: () => void }) => {
   const { pool, score, verdict } = assessment
@@ -22,23 +39,24 @@ const HitCard = ({ hit: { assessment, pulse, signals }, now, onSelect }: { hit: 
       <button type="button" className="hit" onClick={onSelect}>
         <span className="who">
           <PoolIcons pool={pool} />
-          <span className="stack"><PoolName pool={pool} /><span className="sub"><StepBadge pool={pool} /><FeeBadge pool={pool} /><AgeBadge pool={pool} now={now} /></span></span>
-          <VerdictBadge verdict={verdict} />
+          <span className="stack"><PoolName pool={pool} /><span className="sub"><StepBadge pool={pool} /><FeeBadge pool={pool} /></span></span>
         </span>
         <span className="signals">
           {signals.map(({ kind, ratio }) => (
-            <span key={kind} className={`signal ${kind}`}>{tell(SIGNALS[kind])}{ratio === null ? null : <b>{ratio.toFixed(1)}x</b>}</span>
+            <span key={kind} className={`signal ${kind}`} title={tell(SIGNALS[kind].full)}>{tell(SIGNALS[kind].short)}{ratio === null ? null : <b>{ratio.toFixed(1)}x</b>}</span>
           ))}
+          <VerdictBadge verdict={verdict} />
         </span>
-        <Facts
-          items={[
-            [say("Volume 30 menit", "Volume 30m"), usd(pulse.volume)],
-            [say("Posisi LP baru", "New LP positions"), compact(pulse.positionsCreated)],
-            [say("Trader", "Traders"), compact(pulse.uniqueTraders)],
-            [say("Setoran bersih", "Net deposits"), usd(pulse.netDeposits), toneOf(pulse.netDeposits)],
-            [say("Fee/TVL 30 menit", "Fee/TVL 30m"), percent(pulse.feeTvlPct)],
-            ["TVL", <TvlBadge pool={pool} />],
-            [say("Skor", "Score"), score.toFixed(0)]
+        <HitFacts
+          values={[
+            usd(pulse.volume),
+            compact(pulse.positionsCreated),
+            compact(pulse.uniqueTraders),
+            <span className={toneOf(pulse.netDeposits)}>{usd(pulse.netDeposits)}</span>,
+            percent(pulse.feeTvlPct),
+            usd(pool.tvl),
+            age(pool.createdAt, now),
+            score.toFixed(0)
           ]}
         />
       </button>
@@ -51,36 +69,79 @@ const HitSkeleton = () => (
     <div className="hit">
       <span className="who">
         <span className="pool-icons"><i className="token-icon bone" /><i className="token-icon bone" /></span>
-        <span className="stack"><b className="name"><Bone>TOKEN/SOL</Bone></b><span className="sub"><Bone>{say("Bin 100, umur 2 jam", "Bin 100, 2 hours old")}</Bone></span></span>
-        <span className="badge bone">{say("Pantau dulu", "Watch first")}</span>
+        <span className="stack"><b className="name"><Bone>TOKEN/SOL</Bone></b><span className="sub"><span className="stat-badge bone">100</span><span className="stat-badge bone">0.25%</span></span></span>
       </span>
-      <span className="signals"><span className="signal bone">{say("Volume melonjak 4.2x", "Volume spike 4.2x")}</span></span>
-      <Facts items={factLabels().map((label) => [label, <Bone>$23.4K</Bone>])} />
+      <span className="signals"><span className="signal bone">Volume 4.2x</span><span className="badge bone">{say("Pantau dulu", "Watch first")}</span></span>
+      <HitFacts values={factLabels().map(() => <Bone>$2.4K</Bone>)} />
     </div>
   </li>
 )
 
 export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; onSelect: (assessment: PoolAssessment) => void }) => {
   const { data, error, isLoading, reload } = remote
+  const [verdict, setVerdict] = useSavedChoice("radarVerdict", VERDICT_TABS, "semua")
+  const [sort, setSort] = useSavedChoice("radarSort", RADAR_SORT_KEYS, "signal")
+  const [direction, setDirection] = useSavedChoice("radarDirection", DIRECTIONS, RADAR_SORTS[sort].first)
+  const [filters, setFilters] = useState(() => loadFilters("binar.radarFilters"))
+  const [isFilterOpen, setIsFilterOpen] = useState(false)
   const isFirstLoad = data === null && error === null
+
+  const matching = useMemo(
+    () => (data === null ? [] : applyRadarFilters(sortHits(data.hits, sort, direction), filters, data.generatedAt)),
+    [data, direction, filters, sort]
+  )
+  const isShown = (tab: VerdictTab) => ({ assessment }: RadarHit) => tab === "semua" || assessment.verdict === tab
+  const filterCount = countFilters(filters)
+  const isNarrowed = filterCount > 0 || verdict !== "semua"
+  const chooseSort = (key: RadarSortKey) => {
+    setSort(key)
+    setDirection(key === sort ? flip(direction) : RADAR_SORTS[key].first)
+  }
+  const change = (next: typeof filters) => {
+    setFilters(next)
+    saveFilters("binar.radarFilters", next)
+  }
   return (
     <>
       <PullToRefresh isLoading={isLoading} onRefresh={reload} />
-      <PageHead title="Radar">
-        {data === null
-          ? say("Memeriksa 30 menit terakhir", "Checking the last 30 minutes")
-          : say(`${data.hits.length} dari ${data.scanned} pool sedang lebih ramai dari biasanya`, `${data.hits.length} of ${data.scanned} pools are busier than usual`)}
-      </PageHead>
+      <PageHead title="Radar" />
+      <ListControls
+        verdict={verdict}
+        countOf={(tab) => (data === null ? <Bone>00</Bone> : matching.filter(isShown(tab)).length)}
+        onVerdict={setVerdict}
+        sorts={RADAR_SORTS}
+        sortKeys={RADAR_SORT_KEYS}
+        sort={sort}
+        direction={direction}
+        onSort={chooseSort}
+        filterCount={filterCount}
+        onFilter={() => setIsFilterOpen(true)}
+      />
       {error === null ? null : <Notice isFloating={data !== null} onRetry={reload}>{tell(error)}{data === null ? null : ` ${say("Yang tampil masih data terakhir.", "You're seeing the last loaded data.")}`}</Notice>}
-      {data?.hits.length === 0
-        ? <Notice>{say("Belum ada lonjakan.", "No spikes right now.")}</Notice>
-        : null}
-      <ul className="hits" aria-busy={isFirstLoad}>
-        {isFirstLoad ? Array.from({ length: 6 }, (_, i) => <HitSkeleton key={i} />) : null}
-        {data?.hits.map((hit) => (
-          <HitCard key={hit.assessment.pool.address} hit={hit} now={data.generatedAt} onSelect={() => onSelect(hit.assessment)} />
+      <div className="board">
+        {isFirstLoad
+          ? TOKEN_GROUPS.map((group) => (
+            <section key={group} className="column">
+              <h2>{tell(GROUPS[group])}<span className="count"><Bone>0</Bone></span></h2>
+              <ul aria-busy="true">{Array.from({ length: 3 }, (_, i) => <HitSkeleton key={i} />)}</ul>
+            </section>
+          ))
+          : null}
+        {data === null ? null : groupHits({ generatedAt: data.generatedAt, hits: matching.filter(isShown(verdict)) }).map(({ group, hits }) => (
+          <section key={group} className="column" aria-labelledby={`group-${group}`}>
+            <h2 id={`group-${group}`}>{tell(GROUPS[group])}<span className="count">{hits.length}</span></h2>
+            {hits.length === 0 ? <p className="empty">{isNarrowed ? say("Tidak ada yang cocok", "No matches") : say("Belum ada lonjakan", "No spikes right now")}</p> : null}
+            <ul aria-busy="false">
+              {hits.map((hit) => (
+                <HitCard key={hit.assessment.pool.address} hit={hit} now={data.generatedAt} onSelect={() => onSelect(hit.assessment)} />
+              ))}
+            </ul>
+          </section>
         ))}
-      </ul>
+      </div>
+      {isFilterOpen
+        ? <FilterSheet hasPulse filters={filters} matchCount={matching.length} onChange={change} onClose={() => setIsFilterOpen(false)} />
+        : null}
     </>
   )
 }

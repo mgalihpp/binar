@@ -1,23 +1,20 @@
 import { type ReactNode, useMemo, useState } from "react"
-import type { PoolAssessment, Verdict } from "../../domain/Assessment.ts"
+import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { ScreenResult } from "../../domain/Report.ts"
 import { compact, percent, usd } from "../../report/format.ts"
-import { netResult, verdictLabel, VERDICTS } from "../../report/summary.ts"
+import { netResult } from "../../report/summary.ts"
 import { Sparkline } from "./charts.tsx"
 import { type Remote, useSavedChoice } from "./data.ts"
-import { applyFilters, countFilters, FilterSheet, loadFilters, NO_FILTERS, saveFilters } from "./filters.tsx"
+import { FilterSheet } from "./filters.tsx"
+import { applyFilters, countFilters, loadFilters, NO_FILTERS, saveFilters } from "./poolFilters.ts"
 import { PullToRefresh } from "./PullToRefresh.tsx"
 import { AgeBadge, Bone, FeeBadge, Icon, Notice, PageHead, PoolIcons, PoolName, StepBadge, toneOf, TvlBadge, VerdictBadge } from "./parts.tsx"
 import { say, tell } from "../../report/language.ts"
-import { Choice, Menu } from "./Menu.tsx"
+import { ARROWS, ListControls, VERDICT_TABS, type VerdictTab } from "./ListControls.tsx"
 import { useGlide } from "./motion.ts"
 import { type Direction, DIRECTIONS, flip, hourFee, SORT_KEYS, type SortKey, SORTS, sortPools } from "./poolSort.ts"
 
-type VerdictTab = "semua" | Verdict
-const VERDICT_TABS: ReadonlyArray<VerdictTab> = ["semua", "layak", "pantau", "lewati", "hindari"]
 const PAGE_SIZE = 40
-const tabLabel = (tab: VerdictTab): string => (tab === "semua" ? say("Semua", "All") : verdictLabel(tab))
-const tabTone = (tab: VerdictTab): string => (tab === "semua" ? "all" : VERDICTS[tab].tone)
 
 interface PoolRowProps {
   readonly assessment: PoolAssessment
@@ -51,8 +48,6 @@ const PoolRow = ({ assessment, isSelected, now, onSelect }: PoolRowProps) => {
     </li>
   )
 }
-
-const ARROWS = { asc: "ascending", desc: "descending" } as const satisfies Record<Direction, string>
 
 interface SortHeadProps {
   readonly className: string
@@ -117,7 +112,7 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
   const [verdict, setVerdict] = useSavedChoice("verdict", VERDICT_TABS, "semua")
   const [sort, setSort] = useSavedChoice("sort", SORT_KEYS, "verdict")
   const [direction, setDirection] = useSavedChoice("direction", DIRECTIONS, SORTS[sort].first)
-  const [filters, setFilters] = useState(loadFilters)
+  const [filters, setFilters] = useState(() => loadFilters("binar.filters"))
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [limit, setLimit] = useState(PAGE_SIZE)
   const { data, error, isLoading, reload } = remote
@@ -148,7 +143,7 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
   )
   const change = (next: typeof filters) => {
     setFilters(next)
-    saveFilters(next)
+    saveFilters("binar.filters", next)
   }
 
   return (
@@ -158,34 +153,18 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
         {data === null ? say("Membaca pool dari Meteora dan Solana", "Reading pools from Meteora and Solana") : <Summary result={data} />}
       </PageHead>
 
-      <div className="toolbar">
-        <div className="controls">
-          <Menu
-            className="status-menu"
-            label="Status"
-            options={VERDICT_TABS.map((tab) => ({
-              key: tab,
-              content: <Choice isActive={tab === verdict}><i className={`dot ${tabTone(tab)}`} /><span>{tabLabel(tab)}</span><span className="muted num">{countOf(tab)}</span></Choice>
-            }))}
-            selected={verdict}
-            onChoose={chooseVerdict}
-          >
-            <i className={`dot ${tabTone(verdict)}`} /><span className="name">{tabLabel(verdict)}</span>
-          </Menu>
-          <Menu
-            className="sort-menu"
-            label={say("Urutkan", "Sort by")}
-            options={SORT_KEYS.map((key) => ({ key, content: <><span>{tell(SORTS[key].label)}</span>{key === sort ? <Icon name={ARROWS[direction]} /> : <span />}</> }))}
-            selected={sort}
-            onChoose={chooseSort}
-          >
-            <Icon name={ARROWS[direction]} /><span className="name">{tell(SORTS[sort].label)}</span>
-          </Menu>
-          <button type="button" className="round" aria-label="Filter" onClick={() => setIsFilterOpen(true)}>
-            <Icon name="filter" />{filterCount > 0 ? <span className="count">{filterCount}</span> : null}
-          </button>
-        </div>
-      </div>
+      <ListControls
+        verdict={verdict}
+        countOf={countOf}
+        onVerdict={chooseVerdict}
+        sorts={SORTS}
+        sortKeys={SORT_KEYS}
+        sort={sort}
+        direction={direction}
+        onSort={chooseSort}
+        filterCount={filterCount}
+        onFilter={() => setIsFilterOpen(true)}
+      />
 
       {error === null ? null : <Notice isFloating={data !== null} onRetry={reload}>{tell(error)}{data === null ? null : ` ${say("Yang tampil masih data terakhir.", "You're seeing the last loaded data.")}`}</Notice>}
       {data !== null && visible.length === 0

@@ -7,7 +7,7 @@ import { ramp, weightedScore } from "../../src/domain/Criteria.ts"
 import { estimateLp, simulateSpread } from "../../src/domain/LpEstimate.ts"
 import type { MintFacts } from "../../src/domain/Mint.ts"
 import type { Pool } from "../../src/domain/Pool.ts"
-import { detectSignals, needsAlert, type RadarHit } from "../../src/domain/Radar.ts"
+import { detectSignals, groupHits, needsAlert, type RadarHit, tokenGroup } from "../../src/domain/Radar.ts"
 import { mintRisks } from "../../src/domain/Risk.ts"
 import { isSmartLp, isWhale } from "../../src/domain/Wallet.ts"
 import { labelFromJupiter } from "../../src/wallets/Labels.ts"
@@ -131,6 +131,29 @@ test("radar diam saat biasa dan berbunyi saat melonjak", () => {
   expect(signalsOf(calm, { positionsCreated: 6 })).toEqual(["lp-rush"])
   expect(signalsOf(calm, { volume: 6_000, positionsCreated: 6 })).toEqual(["volume-spike", "lp-rush"])
   expect(signalsOf({ ...calm, createdAt: now - HOUR }, { volume: 6_000, positionsCreated: 12 })).toEqual(["new-pool"])
+})
+
+test("token dikelompokkan menurut jenis dulu, baru umur", () => {
+  const DAY = 24 * HOUR
+  const groupOf = (tags: ReadonlyArray<string>, createdAt: number) => tokenGroup({ ...pool.base, tags, createdAt }, now)
+  expect(groupOf(["verified", "major"], now - 900 * DAY)).toBe("major")
+  expect(groupOf(["stocks", "rwa"], now - DAY)).toBe("stock")
+  expect(groupOf(["unknown"], now - 7 * DAY)).toBe("new")
+  expect(groupOf(["meme"], now - DAY)).toBe("new")
+  expect(groupOf(["meme"], now - 8 * DAY)).toBe("meme")
+  expect(groupOf(["unknown"], now - 8 * DAY)).toBe("other")
+  expect(groupOf(["meme"], 0)).toBe("meme")
+})
+
+test("grup radar selalu lengkap dan berurutan, termasuk yang kosong, tanpa mengubah urutan pool", () => {
+  const hit = (name: string, tags: ReadonlyArray<string>): RadarHit => ({
+    assessment: assess({ ...pool, name, base: { ...pool.base, tags, createdAt: 0 } }),
+    pulse,
+    signals: []
+  })
+  const hits = [hit("SOL", ["major"]), hit("B", ["meme"]), hit("A", ["meme"])]
+  expect(groupHits({ generatedAt: now, hits }).map(({ group, hits }) => [group, hits.map(({ assessment }) => assessment.pool.name)]))
+    .toEqual([["new", []], ["meme", ["B", "A"]], ["other", []], ["major", ["SOL"]], ["stock", []]])
 })
 
 test("alert tidak diulang sebelum jeda, kecuali ada sinyal baru, dan pool berisiko tidak dikirim", () => {

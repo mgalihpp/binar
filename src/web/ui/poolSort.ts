@@ -1,4 +1,5 @@
 import type { PoolAssessment, Verdict } from "../../domain/Assessment.ts"
+import type { RadarHit } from "../../domain/Radar.ts"
 import { words, type Words } from "../../domain/Words.ts"
 
 export const DIRECTIONS = ["asc", "desc"] as const
@@ -42,6 +43,36 @@ export type SortKey = keyof typeof SORTS
 export const SORT_KEYS = Object.keys(SORTS) as ReadonlyArray<SortKey>
 
 export const flip = (direction: Direction): Direction => (direction === "asc" ? "desc" : "asc")
+
+interface RadarSort {
+  readonly label: Words
+  readonly first: Direction
+  readonly read: (hit: RadarHit) => number
+}
+
+export const RADAR_SORTS = {
+  // Urutan asal dari `compareHits`, jadi nilainya tidak dibaca.
+  signal: { label: words("Sinyal", "Signals"), first: "desc", read: () => 0 },
+  volume: { label: words("Volume", "Volume"), first: "desc", read: ({ pulse }) => pulse.volume },
+  fee: { label: words("Fee", "Fees"), first: "desc", read: ({ pulse }) => pulse.fee },
+  feeTvl: { label: words("Fee/TVL", "Fee/TVL"), first: "desc", read: ({ pulse }) => pulse.feeTvlPct },
+  positions: { label: words("LP baru", "New LPs"), first: "desc", read: ({ pulse }) => pulse.positionsCreated },
+  traders: { label: words("Trader", "Traders"), first: "desc", read: ({ pulse }) => pulse.uniqueTraders },
+  net: { label: words("Setoran", "Net in"), first: "desc", read: ({ pulse }) => pulse.netDeposits },
+  tvl: { label: words("TVL", "TVL"), first: "desc", read: ({ assessment }) => assessment.pool.tvl },
+  score: { label: words("Skor", "Score"), first: "desc", read: ({ assessment }) => assessment.score },
+  created: { label: words("Waktu dibuat", "Created"), first: "desc", read: ({ assessment }) => assessment.pool.createdAt }
+} as const satisfies Record<string, RadarSort>
+
+export type RadarSortKey = keyof typeof RADAR_SORTS
+export const RADAR_SORT_KEYS = Object.keys(RADAR_SORTS) as ReadonlyArray<RadarSortKey>
+
+export const sortHits = (hits: ReadonlyArray<RadarHit>, key: RadarSortKey, direction: Direction): ReadonlyArray<RadarHit> => {
+  if (key === "signal") return direction === "desc" ? hits : hits.toReversed()
+  const sign = direction === "asc" ? 1 : -1
+  const { read }: RadarSort = RADAR_SORTS[key]
+  return hits.toSorted((a, b) => sign * (read(a) - read(b)))
+}
 
 /** Nilai yang sama tetap memakai urutan asal, yaitu verdict lalu skor. */
 export const sortPools = (pools: ReadonlyArray<PoolAssessment>, key: SortKey, direction: Direction): ReadonlyArray<PoolAssessment> => {

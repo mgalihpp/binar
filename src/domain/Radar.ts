@@ -1,5 +1,5 @@
 import type { PoolAssessment } from "./Assessment.ts"
-import type { PoolWindow } from "./Pool.ts"
+import type { PoolWindow, TokenInfo } from "./Pool.ts"
 
 export type SignalKind = "volume-spike" | "lp-rush" | "new-pool"
 
@@ -67,6 +67,30 @@ export const compareHits = (a: RadarHit, b: RadarHit): number =>
   Number(a.assessment.verdict === "hindari") - Number(b.assessment.verdict === "hindari") ||
   b.signals.length - a.signals.length ||
   b.assessment.score - a.assessment.score
+
+/** Urutan ini juga urutan tampilnya. */
+export const TOKEN_GROUPS = ["new", "meme", "other", "major", "stock"] as const
+export type TokenGroup = (typeof TOKEN_GROUPS)[number]
+
+const NEW_TOKEN_MS = 7 * 24 * HOUR_MS
+
+/** Saham token yang baru terbit tetap saham, jadi jenisnya diperiksa sebelum umurnya. */
+export const tokenGroup = ({ createdAt, tags }: TokenInfo, now: number): TokenGroup => {
+  if (tags.includes("major")) return "major"
+  if (tags.includes("stocks")) return "stock"
+  // createdAt 0 berarti umurnya tidak diketahui.
+  if (createdAt > 0 && now - createdAt <= NEW_TOKEN_MS) return "new"
+  return tags.includes("meme") ? "meme" : "other"
+}
+
+export interface HitGroup {
+  readonly group: TokenGroup
+  readonly hits: ReadonlyArray<RadarHit>
+}
+
+/** Grup kosong tetap ikut supaya kolom radar tidak berpindah, dan urutan pool di dalam grup tidak berubah. */
+export const groupHits = ({ generatedAt, hits }: Pick<RadarResult, "generatedAt" | "hits">): ReadonlyArray<HitGroup> =>
+  TOKEN_GROUPS.map((group) => ({ group, hits: hits.filter(({ assessment }) => tokenGroup(assessment.pool.base, generatedAt) === group) }))
 
 const COOLDOWN_MS = 3 * HOUR_MS
 
