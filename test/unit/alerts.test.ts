@@ -72,7 +72,7 @@ test("bot mengirim trade baru yang cocok saja, dan diam selama alert dimatikan",
   })
   await Effect.runPromise(Effect.gen(function*() {
     const isOn = yield* Ref.make(true)
-    const check = makeTradeAlertCheck({ read: Effect.succeed([rule({ sides: ["sell"] })]) }).pipe(
+    const check = makeTradeAlertCheck({ read: Effect.succeed([rule({ sides: ["sell"] })]) }, async () => []).pipe(
       Effect.provideService(TelegramApi, telegram),
       Effect.provideService(AlertSwitch, isOn)
     )

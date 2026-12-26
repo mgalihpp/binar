@@ -31,7 +31,7 @@ Binar runs on the web, in the terminal, and as a Telegram bot, in Indonesian or 
 - **Screening.** Every pool is scored on 21 criteria, such as net LP returns, volume, volatility, and the share held by top holders.
 - **Token report.** Paste a token or pool address to see KOLs, smart LPs, whales, contract security, and liquidity per bin.
 - **Pool chart.** Candles show market cap or price along with volume, on timeframes from 5 minutes to 24 hours. Bollinger Bands (20, 2) and a stochastic (5, 5, 5) are on by default and can be turned off. The latest candle updates every 5 seconds.
-- **Trades.** The token report lists the latest swaps across all DEXs and marks KOLs, smart money, whales, and top traders. Each trade shows the price and market cap at that moment. It refreshes every 5 seconds. A second table ranks the most profitable wallets for the token. Click a wallet here, or in the Holders and LPs tabs, to see its profit and latest trades.
+- **Trades.** The token report lists the latest swaps across all DEXs and marks KOLs, smart money, whales, and top traders. Each trade shows the price and market cap at that moment. The FOMO app pays network fees for its users, so Jupiter often records its wallet as the trader. For those trades, Binar reads the transaction on Solana and shows the real trader. It refreshes every 5 seconds. A second table ranks the most profitable wallets for the token. Click a wallet here, or in the Holders and LPs tabs, to see its profit and latest trades.
 - **Wallet details.** Each wallet shows its total assets and how much of the token it still holds. Click a wallet to see what it bought and sold, its profit on the token, and its latest trades.
 - **Trade alerts.** Set an alert on up to 20 tokens. For each token you choose buys or sells, which wallet groups to follow, and the minimum value. You also choose where alerts appear, how long they stay, and which sound plays for buys and for sells. The sound can be your own MP3 or WAV file.
 - **Radar.** Lists pools with a volume spike, pools where many people are opening LP positions, and new pools that are already busy. Drag a column by its heading to change the order.
@@ -90,6 +90,7 @@ The web app has no login. Turn on Deployment Protection or limit requests with V
 - LP returns are estimates based on the last 24 hours of data, not a forecast or investment advice.
 - Trades, wallet groups, total assets, and profit come from Jupiter's web API, which is undocumented and can change without notice.
 - KOL labels come from Jupiter. KOLs that Jupiter hasn't labeled don't appear unless you add the labels yourself. SOL balances and token holdings are read directly from Solana.
+- If `SOLANA_RPC_URL` isn't set, the real traders behind FOMO trades are read through PublicNode's free RPC, because Solana's public RPC allows too few transaction reads.
 - To read holders of a token with more than 50,000 holders, set `SOLANA_RPC_URL` to an RPC URL that includes an API key.
 - Telegram alerts are sent only while the bot is running. Alerts in the browser need the web app open in a tab.
 - Trade alerts are saved in `.data/trade-alerts.json`. Sound and position settings, and your watchlist, are saved in each browser.

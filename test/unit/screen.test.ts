@@ -45,6 +45,7 @@ const screenDev = async (devBalancePct: number, walletAmount: number | "rpc-gaga
         : Effect.succeed({ slot: 1, value: [holding(WALLET, walletAmount)] })
     },
     solBalances: () => unused,
+    sponsoredTrader: () => unused,
     largestTokenAccounts: () => unused
   })
   const meteora = Meteora.of({

@@ -51,6 +51,7 @@ export const runWeb = Effect.gen(function*() {
           "/api/radar": { GET: (request) => respond(request, api.radar) },
           "/api/token/:address": { GET: (request) => respond(request, api.token(request.params.address)) },
           "/api/wallets": { GET: (request) => respond(request, api.wallets(request.url)) },
+          "/api/traders": { GET: (request) => respond(request, api.traders(request.url)) },
           "/api/alerts": {
             GET: (request) => respond(request, toResponse(ruleFile.read)),
             PUT: (request) => respond(request, toResponse(saveRule(request)))

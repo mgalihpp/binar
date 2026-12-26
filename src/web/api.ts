@@ -27,6 +27,16 @@ const parseAddresses = (raw: string | null) => {
     : Effect.forEach(addresses, parseAddress)
 }
 
+const MAX_SIGNATURES = 30
+const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/
+
+const parseSignatures = (raw: string | null) => {
+  const signatures = [...new Set((raw ?? "").split(",").filter((signature) => signature !== ""))]
+  return signatures.length > MAX_SIGNATURES || !signatures.every((signature) => SIGNATURE.test(signature))
+    ? Effect.fail(new UserInputError({ words: words(`Isi maksimal ${MAX_SIGNATURES} signature transaksi yang sah.`, `Enter up to ${MAX_SIGNATURES} valid transaction signatures.`) }))
+    : Effect.succeed(signatures)
+}
+
 /** Dipakai bersama oleh server lokal dan function Vercel. */
 export const makeApi = Effect.map(Binar, (binar) => ({
   screen: (url: string) => {
@@ -46,6 +56,7 @@ export const makeApi = Effect.map(Binar, (binar) => ({
       return yield* binar.wallets(mint, yield* parseAddresses(params.get("addresses")))
     }))
   },
+  traders: (url: string) => toResponse(Effect.flatMap(parseSignatures(new URL(url).searchParams.get("signatures")), binar.traders)),
   chart: (address: string, url: string) => {
     const params = new URL(url).searchParams
     const timeframe = TIMEFRAMES.find((key) => key === params.get("timeframe")) ?? "1h"

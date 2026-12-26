@@ -5,8 +5,11 @@ import { SolanaAddress } from "../domain/Address.ts"
 import { SourceError } from "../domain/Errors.ts"
 import { requestJson } from "../http.ts"
 import { words } from "../domain/Words.ts"
+import { sponsoredTrader, TransactionWire } from "./Transactions.ts"
 
 const PUBLIC_RPC = "https://api.mainnet-beta.solana.com"
+/** RPC publik Solana hanya melayani 10 `getTransaction` per 10 detik, terlalu sedikit untuk daftar trade. */
+const PUBLIC_TRANSACTION_RPC = "https://solana-rpc.publicnode.com"
 const LAMPORTS_PER_SOL = 1_000_000_000
 const MAX_ACCOUNTS_PER_CALL = 100
 const READ_TIMEOUT_MS = 15_000
@@ -57,6 +60,7 @@ const ScannedAccounts = envelope(Schema.Struct({
   context: Context_,
   value: Schema.Array(Schema.Struct({ pubkey: SolanaAddress, account: RawAccountWire }))
 }))
+const Transaction = envelope(Schema.NullOr(TransactionWire))
 const LargestAccounts = envelope(Schema.Struct({
   context: Context_,
   value: Schema.Array(Schema.Struct({ address: SolanaAddress, uiAmountString: Schema.FiniteFromString }))
@@ -85,6 +89,8 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
   ) => Effect.Effect<AtSlot<ReadonlyArray<{ readonly owner: Address; readonly data: unknown } | null>>, SourceError>
   /** Saldo SOL. Wallet yang belum pernah menerima SOL bernilai nol. */
   readonly solBalances: (addresses: ReadonlyArray<Address>) => Effect.Effect<ReadonlyArray<number>, SourceError>
+  /** Trader di transaksi yang gasnya dibayar wallet lain. */
+  readonly sponsoredTrader: (signature: string) => Effect.Effect<Address | null, SourceError>
   readonly scan: (
     request: ScanRequest
   ) => Effect.Effect<AtSlot<ReadonlyArray<RawAccount & { readonly address: Address }>>, SourceError>
@@ -96,7 +102,9 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
     SolanaRpc,
     Effect.gen(function*() {
       const http = yield* HttpClient.HttpClient
-      const url = yield* Config.Redacted("SOLANA_RPC_URL").pipe(Config.withDefault(Redacted.make(PUBLIC_RPC)))
+      const rpcUrl = (fallback: string) => Config.Redacted("SOLANA_RPC_URL").pipe(Config.withDefault(Redacted.make(fallback)))
+      const mainUrl = yield* rpcUrl(PUBLIC_RPC)
+      const transactionUrl = yield* rpcUrl(PUBLIC_TRANSACTION_RPC)
       const slots = yield* Semaphore.make(6)
 
       const call = Effect.fnUntraced(function*<A>(
@@ -106,7 +114,8 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
           readonly result?: A | undefined
           readonly error?: { readonly code: number; readonly message: string } | undefined
         }>,
-        timeoutMs: number
+        timeoutMs: number,
+        url = mainUrl
       ) {
         const { error, result } = yield* requestJson({
           source: "solana",
@@ -164,6 +173,24 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
         return pages.flatMap(({ value }) => value.map((account) => (account?.lamports ?? 0) / LAMPORTS_PER_SOL))
       })
 
+      const readSponsoredTrader = Effect.fn("SolanaRpc.sponsoredTrader")(function*(signature: string) {
+        const transaction = yield* call(
+          "getTransaction",
+          [signature, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 1 }],
+          Transaction,
+          READ_TIMEOUT_MS,
+          transactionUrl
+        )
+        if (transaction === null) {
+          return yield* new SourceError({
+            source: "solana",
+            reason: "unavailable",
+            words: words("Transaksi belum tersedia di RPC.", "The RPC doesn't have the transaction yet.")
+          })
+        }
+        return sponsoredTrader(transaction)
+      })
+
       const scan = Effect.fn("SolanaRpc.scan")(({ filters, program, slice }: ScanRequest) =>
         call(
           "getProgramAccounts",
@@ -187,7 +214,7 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
         )
       )
 
-      return SolanaRpc.of({ accounts, parsedAccounts, solBalances, scan, largestTokenAccounts })
+      return SolanaRpc.of({ accounts, parsedAccounts, solBalances, sponsoredTrader: readSponsoredTrader, scan, largestTokenAccounts })
     })
   ).pipe(Layer.provide(FetchHttpClient.layer))
 }

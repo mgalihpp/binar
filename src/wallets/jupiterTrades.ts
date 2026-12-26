@@ -1,4 +1,4 @@
-import type { TopTrader, Trade, Trader, TraderKind, WatchedKind } from "../domain/Trade.ts"
+import { feePayerApp, type FindTraders, type TopTrader, type Trade, type Trader, type TraderKind, type WatchedKind } from "../domain/Trade.ts"
 
 /** Dipakai web Jupiter sendiri dan boleh dibaca dari browser, tapi belum ada di dokumentasinya. */
 const DATA_API = "https://datapi.jup.ag"
@@ -38,6 +38,8 @@ const CATEGORIES: Record<WatchedKind, string> = { kol: "influencer", "smart-mone
  * menang dan KOL wajib punya akun X yang tertaut, sama seperti di laporan holder.
  */
 export const toTrader = (address: string, categories: ReadonlyArray<string>, identity: WireIdentity | null): Trader => {
+  // Tag dan untung pembayar gas adalah gabungan trade banyak orang.
+  if (feePayerApp(address) !== null) return { address, name: null, twitter: null, kinds: [] }
   if (identity?.categoryId === "CEX") return { address, name: identity.label, twitter: null, kinds: ["exchange"] }
   const usernames = identity?.usernames ?? {}
   const twitter = usernames["twitter"]?.username ?? null
@@ -72,7 +74,7 @@ export const toTrades = (wire: ReadonlyArray<WireTrade>, identityOf: (address: s
   )
 
 const mostProfitable = (pnl: Readonly<Record<string, WirePnl>>): ReadonlyArray<readonly [string, WirePnl]> =>
-  Object.entries(pnl).filter(([, { totalPnl }]) => totalPnl > 0).sort(([, a], [, b]) => b.totalPnl - a.totalPnl)
+  Object.entries(pnl).filter(([address, { totalPnl }]) => totalPnl > 0 && feePayerApp(address) === null).sort(([, a], [, b]) => b.totalPnl - a.totalPnl)
 
 export const toTopTraders = (
   ranked: ReadonlyArray<readonly [string, WirePnl]>,
@@ -112,6 +114,34 @@ const readIdentities = async (addresses: ReadonlyArray<string>, signal: AbortSig
   return (address: string): WireIdentity | null => identities.get(address) ?? null
 }
 
+const owners = new Map<string, string | null>()
+const MAX_OWNERS = 5_000
+/** Pembacaan yang lambat tidak boleh menahan daftar trade. Sisanya terisi pada pembacaan berikutnya. */
+const OWNERS_TIMEOUT_MS = 3_000
+/** Kelompok kecil, supaya satu transaksi yang lambat tidak membuang hasil yang lain. */
+const OWNERS_PER_READ = 5
+
+/** Mengganti pembayar gas dengan trader aslinya. Golongannya ikut dibuang karena milik pembayar gas. */
+const withRealTraders = async (txs: ReadonlyArray<WireTrade>, findTraders: FindTraders, signal: AbortSignal): Promise<ReadonlyArray<WireTrade>> => {
+  const sponsored = txs.filter(({ traderAddress }) => feePayerApp(traderAddress) !== null)
+  if (owners.size > MAX_OWNERS) owners.clear()
+  const unknown = [...new Set(sponsored.map(({ txHash }) => txHash))].filter((signature) => !owners.has(signature))
+  if (unknown.length > 0) {
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(OWNERS_TIMEOUT_MS)])
+    const batches = Array.from({ length: Math.ceil(unknown.length / OWNERS_PER_READ) }, (_, i) => unknown.slice(i * OWNERS_PER_READ, (i + 1) * OWNERS_PER_READ))
+    const reads = await Promise.allSettled(batches.map((batch) => findTraders(batch, deadline)))
+    signal.throwIfAborted()
+    for (const read of reads) {
+      if (read.status === "rejected") continue
+      for (const { signature, trader } of read.value) owners.set(signature, trader)
+    }
+  }
+  return txs.map((tx) => {
+    const trader = feePayerApp(tx.traderAddress) === null ? null : owners.get(tx.txHash) ?? null
+    return trader === null ? tx : { ...tx, traderAddress: trader, walletCategories: [] }
+  })
+}
+
 export interface TradeFilter {
   /** Kosong berarti semua wallet. */
   readonly kinds: ReadonlyArray<WatchedKind>
@@ -121,14 +151,15 @@ export interface TradeFilter {
 }
 
 /** 30 trade terbaru dari semua DEX. `validPosition` membuang bot arbitrase dan sandwich. */
-export const readTrades = async (mint: string, { kinds, minUsd, trader }: TradeFilter, signal: AbortSignal): Promise<ReadonlyArray<Trade>> => {
-  const { txs } = await getJson<{ txs: ReadonlyArray<WireTrade> }>(`/v2/txs/${mint}`, {
+export const readTrades = async (mint: string, { kinds, minUsd, trader }: TradeFilter, findTraders: FindTraders, signal: AbortSignal): Promise<ReadonlyArray<Trade>> => {
+  const { txs: recorded } = await getJson<{ txs: ReadonlyArray<WireTrade> }>(`/v2/txs/${mint}`, {
     limit: "30",
     validPosition: "true",
     ...(kinds.length === 0 ? {} : { categories: kinds.map((kind) => CATEGORIES[kind]).join(",") }),
     ...(trader === undefined ? {} : { traderAddress: trader }),
     ...(minUsd === 0 ? {} : { minUsdVolume: String(minUsd) })
   }, signal)
+  const txs = await withRealTraders(recorded, findTraders, signal)
   const trades = toTrades(txs, await readIdentities(txs.map(({ traderAddress }) => traderAddress), signal))
   return kinds.length === 0 ? trades : trades.filter((trade) => kinds.some((kind) => trade.trader.kinds.includes(kind)))
 }
@@ -172,6 +203,7 @@ export const readWalletTotal = async (address: string, signal: AbortSignal): Pro
 }
 
 export const readWalletSummary = async (mint: string, address: string, signal: AbortSignal): Promise<WalletSummary> => {
+  if (feePayerApp(address) !== null) return {}
   const pnl = await getJson<Readonly<Record<string, Readonly<Record<string, { readonly pnl?: WirePosition | null }>>>>>("/v1/pnl", { addresses: address, assetIds: mint }, signal)
   const position = pnl[address]?.[mint]?.pnl
   return {
