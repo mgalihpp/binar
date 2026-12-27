@@ -70,6 +70,7 @@ bun start
 | --- | --- |
 | `bun start` | Web app and Telegram bot |
 | `bun run web` | Web app only |
+| `bun run dev` | Web app with hot reload for the UI; restart it after server code changes |
 | `bun run telegram` | Telegram bot only |
 | `bun run binar screen` | Top pools in the terminal |
 | `bun run binar token <address>` | Report for one token |

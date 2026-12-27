@@ -19,6 +19,7 @@ import { useWalletBalances } from "./walletBalances.ts"
 import { Holding, WalletTotal } from "./WalletSheet.tsx"
 
 const TOP_TRADERS_MS = 60_000
+const BIG_BUY_USD = 500
 const GROUPS = ["all", ...WATCHED_GROUPS] as const
 type Group = typeof GROUPS[number]
 const choiceLabel = (group: Group): string => (group === "all" ? say("Semua wallet", "All wallets") : groupLabel(group))
@@ -73,11 +74,12 @@ const WalletHeads = () => <><th className="wallet-cell">Wallet</th><th className
 
 const TradeRow = ({ supply, trade, ...wallet }: { trade: Trade; supply: number | null } & Omit<WalletCellsProps, "trader">) => {
   const tone = sideTone(trade.side)
+  const isBigBuy = trade.side === "buy" && trade.valueUsd >= BIG_BUY_USD
   return (
-    <tr>
+    <tr className={isBigBuy ? "big-buy-row" : undefined}>
       <td className="muted"><Elapsed since={trade.tradedAt} /></td>
       <td className={tone}>{sideLabel(trade.side)}</td>
-      <td className={`num ${tone}`}>{usd(trade.valueUsd)}<small className="only-narrow">MC {tradeMarketCapText(trade, supply)}</small><small className="only-narrow">{tradePriceText(trade)}</small></td>
+      <td className={`num ${tone}${isBigBuy ? " big-buy" : ""}`}>{isBigBuy ? <b>{usd(trade.valueUsd)}</b> : usd(trade.valueUsd)}<small className="only-narrow">MC {tradeMarketCapText(trade, supply)}</small><small className="only-narrow">{tradePriceText(trade)}</small></td>
       <td className={`num wide ${tone}`}>{compact(trade.amount)}</td>
       <td className="num wide">{tradePriceText(trade)}</td>
       <td className="num wide">{tradeMarketCapText(trade, supply)}</td>
