@@ -20,7 +20,6 @@
   font-variant-numeric: tabular-nums;
   background: var(--bg);
   color: var(--text);
-  scrollbar-gutter: stable;
   -webkit-text-size-adjust: 100%;
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -67,7 +66,7 @@ h1 { font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.01e
 
 html { overscroll-behavior-y: contain; }
 /* Halaman di belakang dialog diam di tempatnya; ruang scrollbar-nya dipakai scrollbar dialog. */
-html:has(dialog:modal) { overflow: hidden; scrollbar-gutter: auto; padding-right: var(--scrollbar, 0px); }
+html:has(dialog:modal) { overflow: hidden; padding-right: var(--scrollbar, 0px); }
 .list-pane, .token-page { position: relative; transition: translate 250ms var(--ease); }
 [data-pulling] { translate: 0 var(--pull); transition: none; }
 :has(> .refreshing) { translate: 0 52px; }
