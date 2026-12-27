@@ -669,7 +669,7 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 
-.controls:has(.view-switch) { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) 44px auto; }
+.controls:has(.view-switch) { grid-template-columns: minmax(0, 180px) minmax(0, 160px) 44px auto; justify-content: start; }
 .view-switch { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 14px; background: var(--surface-1); }
 .view-switch button { display: grid; place-items: center; width: 40px; min-height: 36px; padding: 0; border-radius: 11px; color: var(--muted); }
 .view-switch button[aria-pressed="true"] { color: var(--text); background: var(--surface-3); }
