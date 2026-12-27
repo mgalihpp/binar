@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react"
+import { createElement, memo, type FunctionComponent, useSyncExternalStore } from "react"
 import type { Language } from "../../domain/Words.ts"
 import { currentLanguage, say, setLanguage } from "../../report/language.ts"
 
@@ -17,12 +17,21 @@ const choose = (language: Language): void => {
   for (const listener of listeners) listener()
 }
 
-/** Cukup dipanggil di App: seluruh halaman dirender ulang dari sana. */
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/** Komponen yang menampilkan terjemahan perlu berlangganan meski dibungkus memo. */
 export const useLanguage = (): Language =>
-  useSyncExternalStore((listener) => {
-    listeners.add(listener)
-    return () => listeners.delete(listener)
-  }, currentLanguage)
+  useSyncExternalStore(subscribe, currentLanguage)
+
+/** Memo tetap menahan perubahan props yang sama, sambil merespons pergantian bahasa. */
+export const memoLocalized = <P extends object>(component: FunctionComponent<P>) =>
+  memo(function Localized(props: P) {
+    useLanguage()
+    return createElement(component, props)
+  })
 
 export const LanguageSwitch = () => (
   <div className="language" role="group" aria-label={say("Bahasa", "Language")}>

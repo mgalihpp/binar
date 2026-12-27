@@ -1,4 +1,5 @@
-import { memo, type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { memoLocalized as memo } from "./language.tsx"
 import type { PoolAssessment, Verdict } from "../../domain/Assessment.ts"
 import type { Section } from "../../domain/OnChain.ts"
 import type { Risk } from "../../domain/Risk.ts"
