@@ -1,4 +1,5 @@
 import { type BubbleLayout } from "./bubbleLayout.ts"
+import { separateBubbles } from "./bubbleCollision.ts"
 import { useBubbleLayout } from "./useBubbleLayout.ts"
 import { useSavedChoice, type SelectPool } from "./data.ts"
 import { TokenIcon } from "./parts.tsx"
@@ -154,18 +155,31 @@ const measure = (items: ReadonlyArray<BubbleItem>, filters: Filters, now: number
   }
 }
 
-const useBubbleMotion = (layout: BubbleLayout, width: number, container: RefObject<HTMLDivElement | null>) => {
-  const drag = useRef<{ pointer: number; index: number; startX: number; startY: number; moved: boolean; node: HTMLButtonElement } | null>(null)
+const useBubbleMotion = (layout: BubbleLayout, width: number, container: RefObject<HTMLDivElement | null>, addresses: ReadonlyArray<string>) => {
+  const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>({})
+  const currentPositions = useRef(positions)
+  const position = (address: string, circle: { x: number; y: number; r: number }) => {
+    const saved = currentPositions.current[address] ?? circle
+    return { x: Math.max(circle.r, Math.min(width - circle.r, saved.x)), y: Math.max(circle.r, Math.min(layout.height - circle.r, saved.y)) }
+  }
+  const drag = useRef<{ pointer: number; index: number; address: string; x: number; y: number; nextX: number; nextY: number; startX: number; startY: number; moved: boolean; node: HTMLButtonElement } | null>(null)
   const suppressClick = useRef(false)
 
   // Hanya bubble yang ditarik diperbarui. Saat diam tidak ada timer atau simulasi.
   const down = (event: PointerEvent<HTMLDivElement>) => {
     const button = (event.target as Element).closest<HTMLButtonElement>(".pool-bubble")
     if (button === null || event.button !== 0) return
+    const index = Number(button.dataset.index)
+    const circle = layout.circles[index]
+    const address = button.dataset.address
+    if (circle === undefined || address === undefined) return
+    if (!event.isPrimary) return
+    // Cegah seleksi teks dan drag gambar bawaan browser sejak pointer ditekan.
+    event.preventDefault()
+    const { x, y } = position(address, circle)
     suppressClick.current = false
     button.dataset.dragging = "true"
-    drag.current = { pointer: event.pointerId, index: Number(button.dataset.index), startX: event.clientX, startY: event.clientY, moved: false, node: button }
-    button.style.transition = "none"
+    drag.current = { pointer: event.pointerId, index, address, x, y, nextX: x, nextY: y, startX: event.clientX, startY: event.clientY, moved: false, node: button }
     button.setPointerCapture(event.pointerId)
   }
   const move = (event: PointerEvent<HTMLDivElement>) => {
@@ -177,22 +191,28 @@ const useBubbleMotion = (layout: BubbleLayout, width: number, container: RefObje
     d.moved = true
     const circle = layout.circles[d.index]
     if (circle === undefined || container.current === null) return
-    const x = Math.max(circle.r, Math.min(width - circle.r, circle.x + dx))
-    const y = Math.max(circle.r, Math.min(layout.height - circle.r, circle.y + dy))
-    d.node.style.zIndex = "3"
-    d.node.style.transform = `translate(${x - circle.x}px, ${y - circle.y}px)`
+    const x = Math.max(circle.r, Math.min(width - circle.r, d.x + dx))
+    const y = Math.max(circle.r, Math.min(layout.height - circle.r, d.y + dy))
+    d.nextX = x
+    d.nextY = y
+    const bubbles = layout.circles.flatMap((c) => {
+      const address = addresses[c.index]
+      return address === undefined ? [] : [{ address, ...position(address, c), r: c.r }]
+    })
+    const separated = separateBubbles(bubbles, d.address, x, y, width, layout.height)
+    const next = { ...currentPositions.current }
+    for (const bubble of separated) next[bubble.address] = { x: bubble.x, y: bubble.y }
+    currentPositions.current = next
+    setPositions(next)
   }
   const up = (event: PointerEvent<HTMLDivElement>) => {
     const d = drag.current
     if (d === null || d.pointer !== event.pointerId) return
     suppressClick.current = d.moved
-    d.node.style.transition = "transform 180ms ease-out"
-    d.node.style.transform = ""
-    d.node.style.zIndex = ""
     delete d.node.dataset.dragging
     drag.current = null
   }
-  return { down, move, up, suppressClick }
+  return { down, move, up, position, suppressClick }
 }
 
 const skeletonBubbles = [
@@ -246,18 +266,21 @@ export const BubbleMap = ({ items, filters, now, criteria, hasPulse = false, max
   }), [weightKey, width, maxHeight, hasPulse])
   const layout = useBubbleLayout(layoutInput)
   const details = useMemo(() => new Map(items.map(({ assessment }, i) => [assessment.pool.address, measured.values[i]!])), [items, measured])
-  const motion = useBubbleMotion(layout, width, container)
+  const motion = useBubbleMotion(layout, width, container, items.map(({ assessment }) => assessment.pool.address))
   const waiting = items.length > 0 && layout.circles.length === 0
   return (
     <section className="bubble-panel" data-mode={hasPulse ? "radar" : "screen"} aria-busy={waiting} aria-label={say("Peta bubble pool", "Pool bubble map")}>
       <div className="bubble-stage">
       {waiting ? <BubbleBones /> : null}
       <div className="bubble-cloud" ref={container} style={{ height: waiting ? 0 : layout.height }}
-        onPointerDown={motion.down} onPointerMove={motion.move} onPointerUp={motion.up} onPointerCancel={motion.up}
-        onClickCapture={(event) => { if (motion.suppressClick.current) { event.preventDefault(); event.stopPropagation(); motion.suppressClick.current = false } }}>
+        onPointerDown={motion.down} onPointerMove={motion.move} onPointerUp={motion.up} onPointerCancel={motion.up} onLostPointerCapture={motion.up}
+        onDragStart={(event) => event.preventDefault()}
+        onContextMenu={(event) => { if ((event.target as Element).closest(".pool-bubble") !== null) event.preventDefault() }}
+        onClickCapture={(event) => { if (motion.suppressClick.current && event.detail !== 0) { event.preventDefault(); event.stopPropagation(); motion.suppressClick.current = false } }}>
         {layout.circles.map(({ index: itemIndex, x, y, r }, index) => {
           const { assessment, hit } = items[itemIndex]!
           const { pool, verdict } = assessment
+          const position = motion.position(pool.address, { x, y, r })
           const readout = details.get(pool.address)!
           const signal = hit?.signals.toSorted((a, b) => (b.ratio ?? 1) - (a.ratio ?? 1))[0]?.kind
           const ring = hit === undefined ? undefined : signalRing(hit.signals)
@@ -266,18 +289,21 @@ export const BubbleMap = ({ items, filters, now, criteria, hasPulse = false, max
             <button key={pool.address} type="button" className={`pool-bubble ${VERDICTS[verdict].tone}`}
               data-label={r >= 32 ? "full" : r >= 19 ? "short" : "icon"}
               data-index={index}
+              data-address={pool.address}
+              data-pro={pool.kind === "dlmm_pro" ? "" : undefined}
               data-verdict={verdict}
               data-signal={signal}
               data-multi-signal={ring === undefined ? undefined : ""}
               data-featured={index < 3 && r >= 44}
-              style={{ width: r * 2, height: r * 2, left: x - r, top: y - r, "--symbol-size": `${Math.max(11, Math.min(index < 3 && r >= 44 ? 20 : 16, r * 1.45 / Math.max(1, pool.base.symbol.length * .72)))}px`, "--float-delay": `${-index * .37}s`, "--float-duration": `${3.8 + (index % 5) * .31}s`, ...(ring === undefined ? {} : { "--signal-ring": ring }), } as CSSProperties}
+              style={{ width: r * 2, height: r * 2, left: position.x - r, top: position.y - r, "--symbol-size": `${Math.max(11, Math.min(index < 3 && r >= 44 ? 20 : 16, r * 1.45 / Math.max(1, pool.base.symbol.length * .72)))}px`, "--float-delay": `${-index * .37}s`, "--float-duration": `${3.8 + (index % 5) * .31}s`, ...(ring === undefined ? {} : { "--signal-ring": ring }), } as CSSProperties}
               aria-current={selected === pool.address || selected === pool.base.address}
-              aria-label={`${pool.name}, ${readout.detail}, ${signals || verdictLabel(verdict)}`}
+              aria-label={`${pool.name}, ${pool.kind === "dlmm_pro" ? "DLMM Pro, " : ""}${readout.detail}, ${signals || verdictLabel(verdict)}`}
               title={`${pool.name} · ${readout.detail} · ${signals || verdictLabel(verdict)}`}
               onClick={() => onSelect(assessment)}>
               <span className="bubble-art" aria-hidden="true"><TokenIcon key={pool.base.icon} token={pool.base} /></span>
               <span className="bubble-text">
                 <strong>{pool.base.symbol}</strong>
+                {pool.kind === "dlmm_pro" && r >= 19 ? <span className="pro-badge">Pro</span> : null}
                 <b>{readout.value}</b>
                 <small>{readout.caption}{readout.extra > 0 ? ` +${readout.extra}` : ""}</small>
                 {!hasPulse ? <span className="bubble-verdict">{verdictLabel(verdict)}</span> : null}
