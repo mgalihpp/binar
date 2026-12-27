@@ -21,7 +21,7 @@ type View = { readonly page: "list" } | { readonly page: "look" } | { readonly p
 const toggled = <A,>(items: ReadonlyArray<A>, item: A, isIn: boolean): ReadonlyArray<A> =>
   isIn ? [...items, item] : items.filter((other) => other !== item)
 
-const MINIMUM_PRESETS = [100_000, 200_000, 300_000, 400_000, 500_000] as const
+const MINIMUM_PRESETS = [100, 200, 300, 400, 500] as const
 
 const describeRule = ({ kinds, minUsd, sides }: AlertRule): string => {
   const side = sides.length === SIDES.length ? say("Beli dan jual", "Buys and sells") : sides.map(sideLabel).join()
