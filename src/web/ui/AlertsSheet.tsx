@@ -9,7 +9,7 @@ import { loadCustomSound, MAX_SOUND_BYTES, playSound, saveCustomSound, type Soun
 import { clearHistory, deleteRule, DURATIONS, type Position, POSITIONS, saveRule, setLook, useActiveAlertCount, useAlertRule, useAlerts } from "./alertStore.ts"
 import { visitAlert, visitToken } from "./data.ts"
 import { Elapsed, Icon, Switch, TokenIcon } from "./parts.tsx"
-import { Select } from "./Menu.tsx"
+import { Choice, Menu, Select } from "./Menu.tsx"
 import { Sheet } from "./Sheet.tsx"
 import { TelegramForm, TelegramRow } from "./TelegramForm.tsx"
 import { showAlerts } from "./TradeAlerts.tsx"
@@ -20,6 +20,8 @@ type View = { readonly page: "list" } | { readonly page: "look" } | { readonly p
 
 const toggled = <A,>(items: ReadonlyArray<A>, item: A, isIn: boolean): ReadonlyArray<A> =>
   isIn ? [...items, item] : items.filter((other) => other !== item)
+
+const MINIMUM_PRESETS = [100_000, 200_000, 300_000, 400_000, 500_000] as const
 
 const describeRule = ({ kinds, minUsd, sides }: AlertRule): string => {
   const side = sides.length === SIDES.length ? say("Beli dan jual", "Buys and sells") : sides.map(sideLabel).join()
@@ -38,6 +40,7 @@ const RuleForm = ({ initial, onDone, onVisit }: RuleFormProps) => {
   const isSaved = useAlerts().rules.some(({ mint }) => mint === initial.mint)
   const [rule, setRule] = useState(initial)
   const [minimum, setMinimum] = useState(String(initial.minUsd))
+  const [isCustom, setIsCustom] = useState(!MINIMUM_PRESETS.some((value) => value === initial.minUsd))
   const [error, setError] = useState<Words | null>(null)
   const [isBusy, setIsBusy] = useState(false)
   const minUsd = Number(minimum)
@@ -63,10 +66,30 @@ const RuleForm = ({ initial, onDone, onVisit }: RuleFormProps) => {
         {SIDES.map((side) => <Switch key={side} isOn={rule.sides.includes(side)} onChange={(isIn) => setRule({ ...rule, sides: toggled(rule.sides, side, isIn) })}>{side === "buy" ? say("Beli", "Buys") : say("Jual", "Sells")}</Switch>)}
         <h3>{say("Dari golongan", "From these groups")}</h3>
         {WATCHED_GROUPS.map((kind) => <Switch key={kind} isOn={rule.kinds.includes(kind)} onChange={(isIn) => setRule({ ...rule, kinds: toggled(rule.kinds, kind, isIn) })}>{groupLabel(kind)}</Switch>)}
-        <label className="field">
+        <div className="field">
           <span>{say("Nilai minimal (USD)", "Minimum value (USD)")}</span>
-          <input type="number" inputMode="decimal" min="1" step="any" value={minimum} onChange={(event) => setMinimum(event.target.value)} />
-        </label>
+          <div className={`minimum-options${isCustom ? " is-custom" : ""}`}>
+            {isCustom ? <input aria-label={say("Nilai kustom (USD)", "Custom value (USD)")} type="number" inputMode="decimal" min="1" step="any" value={minimum} onChange={(event) => setMinimum(event.target.value)} /> : null}
+            <Menu
+              className="minimum-menu"
+              label={say("Pilih nilai minimal", "Choose minimum value")}
+              selected={isCustom ? "custom" : minimum}
+              onChoose={(value) => {
+                setIsCustom(value === "custom")
+                if (value !== "custom") setMinimum(value)
+              }}
+              options={[
+                ...MINIMUM_PRESETS.map((value) => ({
+                  key: String(value),
+                  content: <Choice isActive={!isCustom && minimum === String(value)}><span>{usd(value)}</span></Choice>
+                })),
+                { key: "custom", content: <Choice isActive={isCustom}><span>{say("Kustom", "Custom")}</span></Choice> }
+              ]}
+            >
+              {isCustom ? null : <span>{usd(minUsd)}</span>}
+            </Menu>
+          </div>
+        </div>
         {isValid ? null : <p className="warn">{say("Pilih minimal satu arah dan satu golongan, dengan nilai mulai $1.", "Pick at least one side and one group, with a value of $1 or more.")}</p>}
         {error === null ? null : <p className="bad" role="alert">{tell(error)}</p>}
       </div>
@@ -281,13 +304,13 @@ export const AlertsButton = () => {
 }
 
 /** Membuka aturan token yang sedang dilihat. */
-export const TokenAlertButton = ({ token }: { token: Token }) => {
+export const TokenAlertButton = ({ compact = false, token }: { compact?: boolean; token: Token }) => {
   const [isOpen, setIsOpen] = useState(false)
   const rule = useAlertRule(token.mint)
   return (
     <>
-      <button type="button" className="chip-button" data-active={rule?.isOn ? "" : undefined} onClick={() => setIsOpen(true)}>
-        <Icon name="bell" />{rule === undefined ? say("Pasang alert", "Set alert") : rule.isOn ? `Alert ≥ ${usd(rule.minUsd)}` : say("Alert mati", "Alert off")}
+      <button type="button" className={compact ? "header-action" : "chip-button"} data-active={rule?.isOn ? "" : undefined} aria-label={say("Atur alert token", "Set token alert")} title={say("Atur alert token", "Set token alert")} onClick={() => setIsOpen(true)}>
+        <Icon name="bell" />{compact ? null : rule === undefined ? say("Pasang alert", "Set alert") : rule.isOn ? `Alert ≥ ${usd(rule.minUsd)}` : say("Alert mati", "Alert off")}
       </button>
       {isOpen ? <AlertsSheet initial={{ page: "rule", rule: rule ?? defaultRule(token) }} onClose={() => setIsOpen(false)} /> : null}
     </>
