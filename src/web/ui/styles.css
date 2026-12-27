@@ -773,8 +773,10 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   background: linear-gradient(145deg, #e7ad3933, #0009 48%, #000c);
 }
 .pool-bubble[data-pro] .pro-badge {
-  line-height: 16px;
-  padding: 0 8px;
+  font-size: var(--pro-size, 10px);
+  line-height: 1.1;
+  padding: 1px 4px;
+  border-radius: 3px;
   color: #422900;
   background: linear-gradient(135deg, #fff0b5, #f5c04a 55%, #e5a62d);
   border: 1px solid #ffe5a0;
@@ -846,16 +848,31 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 .bubble-panel[data-mode="screen"] .pool-bubble { padding: 0; }
 .bubble-panel[data-mode="screen"] .bubble-text { gap: 2px; width: 82%; }
 .bubble-panel[data-mode="screen"] .bubble-art::after { background: linear-gradient(180deg, rgba(0,0,0,.18), rgba(0,0,0,.68) 48%, rgba(0,0,0,.8)); }
-.bubble-panel[data-mode="screen"] .pool-bubble .bubble-text strong {
-  font-size: var(--symbol-size, 16px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.bubble-panel .pool-bubble .bubble-text {
+  width: 92%;
+  flex: none;
+  gap: 1px;
+  line-height: 1.05;
   text-align: center;
 }
-.bubble-panel[data-mode="screen"] .bubble-text b { font-size: 18px; }
-.bubble-panel[data-mode="screen"] .bubble-text small { font-size: 12px; color: #e0e3e7; }
-.bubble-panel[data-mode="screen"] .pool-bubble[data-featured="true"] .bubble-text b { font-size: 24px; }
+.bubble-panel .pool-bubble { padding: 0; overflow: visible; }
+.bubble-panel .pool-bubble .bubble-text strong {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  flex: none;
+  font-size: var(--symbol-size, 16px);
+  line-height: 1.05;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  text-align: center;
+}
+.bubble-panel .pool-bubble .bubble-text strong span { display: block; }
+.bubble-panel .pool-bubble .bubble-text b { font-size: var(--value-size, 16px); }
+.bubble-panel .pool-bubble .bubble-text small { font-size: var(--caption-size, 11px); color: #e0e3e7; }
+.bubble-panel .pool-bubble .bubble-verdict { font-size: var(--caption-size, 11px); }
 .pool-heatmap { margin: 8px 16px 16px; padding: 16px; border-radius: 20px; background: #141516; }
 .heatmap-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .heatmap-head h2 { font-size: 18px; }

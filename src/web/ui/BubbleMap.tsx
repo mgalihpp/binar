@@ -285,6 +285,19 @@ export const BubbleMap = ({ items, filters, now, criteria, hasPulse = false, max
           const signal = hit?.signals.toSorted((a, b) => (b.ratio ?? 1) - (a.ratio ?? 1))[0]?.kind
           const ring = hit === undefined ? undefined : signalRing(hit.signals)
           const signals = hit?.signals.map(({ kind, ratio }) => `${tell(SIGNAL_LABELS[kind])}${ratio === null ? "" : ` ${ratio.toFixed(1)}×`}`).join(" · ")
+          const symbol = pool.base.symbol
+          const nameSize = Math.min(22, r * .36)
+          const split = symbol.length * nameSize * .76 > r * 1.65
+          const midpoint = Math.ceil(symbol.length / 2)
+          const symbolLines = split ? [symbol.slice(0, midpoint), symbol.slice(midpoint)] : [symbol]
+          const valueSize = Math.min(28, r * .46)
+          const captionSize = Math.min(14, r * .23)
+          const proSize = Math.min(11, r * .19)
+          const stackHeight = nameSize * 1.05 * symbolLines.length + valueSize * 1.05 + captionSize * 1.05
+            + (pool.kind === "dlmm_pro" ? proSize * 1.1 + 4 : 0) + (!hasPulse ? captionSize * 1.1 : 0)
+            + (hasPulse && (hit?.signals.length ?? 0) > 1 ? 6 : 0) + 4
+          const longestLine = Math.max(...symbolLines.map((line) => line.length))
+          const fit = Math.min(1, r * 1.55 / stackHeight, r * 1.55 / Math.max(1, longestLine * nameSize * .76))
           return (
             <button key={pool.address} type="button" className={`pool-bubble ${VERDICTS[verdict].tone}`}
               data-label={r >= 32 ? "full" : r >= 19 ? "short" : "icon"}
@@ -295,15 +308,23 @@ export const BubbleMap = ({ items, filters, now, criteria, hasPulse = false, max
               data-signal={signal}
               data-multi-signal={ring === undefined ? undefined : ""}
               data-featured={index < 3 && r >= 44}
-              style={{ width: r * 2, height: r * 2, left: position.x - r, top: position.y - r, "--symbol-size": `${Math.max(11, Math.min(index < 3 && r >= 44 ? 20 : 16, r * 1.45 / Math.max(1, pool.base.symbol.length * .72)))}px`, "--float-delay": `${-index * .37}s`, "--float-duration": `${3.8 + (index % 5) * .31}s`, ...(ring === undefined ? {} : { "--signal-ring": ring }), } as CSSProperties}
+              style={{
+                width: r * 2, height: r * 2, left: position.x - r, top: position.y - r,
+                "--symbol-size": `${nameSize * fit}px`,
+                "--value-size": `${valueSize * fit}px`,
+                "--caption-size": `${captionSize * fit}px`,
+                "--pro-size": `${proSize * fit}px`,
+                "--float-delay": `${-index * .37}s`, "--float-duration": `${3.8 + (index % 5) * .31}s`,
+                ...(ring === undefined ? {} : { "--signal-ring": ring })
+              } as CSSProperties}
               aria-current={selected === pool.address || selected === pool.base.address}
               aria-label={`${pool.name}, ${pool.kind === "dlmm_pro" ? "DLMM Pro, " : ""}${readout.detail}, ${signals || verdictLabel(verdict)}`}
               title={`${pool.name} · ${readout.detail} · ${signals || verdictLabel(verdict)}`}
               onClick={() => onSelect(assessment)}>
               <span className="bubble-art" aria-hidden="true"><TokenIcon key={pool.base.icon} token={pool.base} /></span>
               <span className="bubble-text">
-                <strong>{pool.base.symbol}</strong>
-                {pool.kind === "dlmm_pro" && r >= 19 ? <span className="pro-badge">Pro</span> : null}
+                <strong>{symbolLines.map((line, i) => <span key={i}>{line}</span>)}</strong>
+                {pool.kind === "dlmm_pro" ? <span className="pro-badge">Pro</span> : null}
                 <b>{readout.value}</b>
                 <small>{readout.caption}{readout.extra > 0 ? ` +${readout.extra}` : ""}</small>
                 {!hasPulse ? <span className="bubble-verdict">{verdictLabel(verdict)}</span> : null}
