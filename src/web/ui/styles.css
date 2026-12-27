@@ -369,6 +369,23 @@ kbd { padding: 0 6px; border-radius: 5px; background: var(--surface-3); color: v
 .screen-picker i { width: 46px; height: 14px; border-radius: 4px; background: var(--surface-3); } .screen-picker [aria-pressed="true"] i { background: var(--primary); }
 .look-link { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: 14px; background: var(--surface-2); font-size: 15px; font-weight: 500; } .look-link > span:not(.token-icon) { flex: 1; min-width: 0; } .look-link .icon:last-child { rotate: -90deg; width: 16px; color: var(--text-2); }
 .token-link { min-height: 60px; margin-bottom: 4px; line-height: 20px; } .token-link .token-icon { background: var(--surface-3); }
+.telegram-row { min-height: 60px; } .telegram-row .stack { line-height: 20px; } .telegram-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; } .telegram-row small.good { color: var(--good); } .telegram-row small.bad { color: var(--bad); }
+/* Panel ini berada di dalam .page-head, yang membuat paragrafnya flex. */
+.telegram-form p { display: block; min-height: auto; } .sheet-body.telegram-form { gap: 16px; } .telegram-lead { font-size: 15px; line-height: 21px; } .telegram-form :is(p.warn, p.bad) { font-size: 13px; line-height: 18px; }
+.telegram-preview { padding: 12px 14px 14px; border-radius: 14px; background: var(--surface-2); } .telegram-preview figcaption { margin-bottom: 8px; font-size: 13px; line-height: 18px; color: var(--text-2); }
+.telegram-preview > div { width: fit-content; max-width: 100%; padding: 8px 12px; border-radius: 4px 14px 14px 14px; background: var(--surface-3); font-size: 14px; line-height: 20px; } .telegram-preview span { color: var(--primary); }
+.steps { display: grid; margin: 0; padding: 0; list-style: none; }
+.steps li { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; padding-bottom: 20px; } .steps li:last-child { padding-bottom: 0; }
+.steps li:not(:last-child)::before { content: ""; position: absolute; top: 32px; bottom: 4px; left: 13px; width: 2px; border-radius: 1px; background: var(--surface-3); }
+.step-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-3); font-size: 14px; font-weight: 600; } .step-mark .icon { width: 16px; height: 16px; stroke-width: 2.6; }
+.steps [data-state="current"] .step-mark { background: var(--primary-fill); } .steps [data-state="done"] .step-mark { background: var(--good); color: var(--bg); } .steps [data-state="waiting"] > div > b { color: var(--text-2); }
+.steps li > div { display: grid; justify-items: start; gap: 10px; } .steps b { font-size: 16px; line-height: 28px; font-weight: 600; } .steps p { font-size: 14px; line-height: 20px; color: var(--text-2); } .steps p.bad { color: var(--bad); } .steps p.warn { color: var(--warn); } .steps b + p { margin-top: -8px; }
+.steps a.button { color: var(--text); } .steps a.button.primary { color: #fff; } .steps a.button:hover { text-decoration: none; } .steps .button { max-width: 100%; }
+.telegram-input { display: flex; gap: 8px; width: 100%; } .telegram-input input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--surface-2); font-size: 16px; } .telegram-input input::placeholder { color: var(--text-2); } .telegram-input .button:disabled { opacity: .5; }
+.telegram-form .telegram-wait { display: flex; justify-content: flex-start; align-items: center; gap: 8px; } .telegram-wait .icon { width: 16px; height: 16px; animation: spin 1.4s linear infinite; }
+.steps details { width: 100%; font-size: 14px; } .steps summary { min-height: 28px; line-height: 20px; color: var(--primary); cursor: pointer; } .steps details p { margin-bottom: 10px; } .text-link { color: var(--primary); }
+.telegram-facts { border-radius: 14px; background: var(--surface-2); font-size: 15px; } .telegram-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 14px; } .telegram-facts > div + div { border-top: 1px solid var(--separator); } .telegram-facts dt { flex: none; color: var(--text-2); } .telegram-facts dd { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.telegram-notes { display: grid; gap: 8px; padding-left: 18px; list-style: disc; font-size: 14px; line-height: 20px; color: var(--text-2); }
 .rules li { display: flex; align-items: center; gap: 12px; min-height: 60px; }
 .rule { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; min-height: 60px; font-size: 15px; line-height: 20px; }
 .with-action { display: flex; justify-content: space-between; } .with-action button { color: var(--primary); }
