@@ -1,11 +1,13 @@
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { Pool } from "../../domain/Pool.ts"
+import { words } from "../../domain/Words.ts"
 import { say } from "../../report/language.ts"
 import { poolLinks, tokenLinks } from "../../report/links.ts"
 import { pathOf, type SelectPool } from "./data.ts"
 import { present } from "./motion.ts"
 import { Icon, PoolIcons, PoolName, SiteIcon } from "./parts.tsx"
+import { showNotice } from "./TradeAlerts.tsx"
 import { useWatchToggle } from "./watchlist.ts"
 
 /** Jarak terdekat menu ke tepi layar. */
@@ -32,8 +34,18 @@ const CopyItem = ({ children, onDone, text }: { text: string; onDone: () => void
 
 const WatchItem = ({ onDone, pool }: { pool: Pool; onDone: () => void }) => {
   const { isFull, isWatched, label, toggle } = useWatchToggle(pool)
+  const save = () => {
+    const wasWatched = isWatched
+    toggle()
+    showNotice({
+      title: wasWatched ? words("Dihapus dari watchlist", "Removed from watchlist") : words("Ditambahkan ke watchlist", "Added to watchlist"),
+      text: pool.name,
+      token: pool.base
+    })
+    onDone()
+  }
   return (
-    <button type="button" role="menuitem" className={isWatched ? "watched" : undefined} disabled={isFull} onClick={() => { toggle(); onDone() }}><Icon name="star" />{label}</button>
+    <button type="button" role="menuitem" className={isWatched ? "watched" : undefined} disabled={isFull} onClick={save}><Icon name="star" />{label}</button>
   )
 }
 

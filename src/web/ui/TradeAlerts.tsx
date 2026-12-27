@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { makeTradeWatcher } from "../../alerts/tradeWatcher.ts"
 import type { TradeAlert } from "../../domain/TradeAlert.ts"
+import type { Words } from "../../domain/Words.ts"
 import { usd } from "../../report/format.ts"
-import { say } from "../../report/language.ts"
+import { say, tell } from "../../report/language.ts"
 import { sideLabel, traderName } from "../../report/trades.ts"
 import { playSound } from "./alertSound.ts"
 import { tradeStream } from "../../wallets/jupiterStream.ts"
@@ -17,6 +18,8 @@ import { KindBadges, sideTone } from "./trader.tsx"
 
 const CHECK_TIMEOUT_MS = 15_000
 const MAX_TOASTS = 4
+/** Pemberitahuan biasa hilang sendiri, tidak mengikuti lama tampil alert. */
+const NOTICE_MS = 4_000
 const HOST_CHECK_MS = 250
 
 const titleOf = ({ symbol, trade }: TradeAlert): string => `${sideLabel(trade.side)} ${usd(trade.valueUsd)} ${symbol}`
@@ -50,12 +53,37 @@ export const showAlerts = (alerts: ReadonlyArray<TradeAlert>): void => {
   for (const listener of toastListeners) listener(alerts)
 }
 
-interface Shown {
+/** Pemberitahuan singkat tanpa suara dan notifikasi sistem, misalnya pool yang baru disimpan ke watchlist. */
+export interface ToastNotice {
+  readonly title: Words
+  /** Teks kedua di bawah judul, misalnya nama pool. */
+  readonly text: string
+  readonly token?: { readonly icon: string; readonly symbol: string }
+}
+
+const noticeListeners = new Set<(notice: ToastNotice) => void>()
+let noticeCount = 0
+
+export const showNotice = (notice: ToastNotice): void => {
+  for (const listener of noticeListeners) listener(notice)
+}
+
+interface AlertShown {
+  readonly kind: "alert"
   readonly alert: TradeAlert
   readonly shownAt: number
 }
 
-const Toast = ({ onClose, seconds, shown: { alert, shownAt } }: { shown: Shown; seconds: number; onClose: () => void }) => {
+interface NoticeShown {
+  readonly kind: "notice"
+  readonly id: number
+  readonly notice: ToastNotice
+  readonly shownAt: number
+}
+
+type Shown = AlertShown | NoticeShown
+
+const Toast = ({ onClose, seconds, shown: { alert, shownAt } }: { shown: AlertShown; seconds: number; onClose: () => void }) => {
   const close = useRef(onClose)
   close.current = onClose
   useEffect(() => {
@@ -82,6 +110,30 @@ const Toast = ({ onClose, seconds, shown: { alert, shownAt } }: { shown: Shown; 
   )
 }
 
+const NoticeToast = ({ notice, onClose, shownAt }: { notice: ToastNotice; shownAt: number; onClose: () => void }) => {
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    const timer = setTimeout(() => close.current(), shownAt + NOTICE_MS - Date.now())
+    return () => clearTimeout(timer)
+  }, [shownAt])
+  return (
+    <li className="toast">
+      <div className="toast-main">
+        <span className="toast-icon">
+          {notice.token === undefined ? null : <TokenIcon token={notice.token} />}
+          <span><Icon name="star" /></span>
+        </span>
+        <span className="stack">
+          <b>{tell(notice.title)}</b>
+          <span className="trader">{notice.text}</span>
+        </span>
+      </div>
+      <button type="button" className="toast-close" aria-label={say("Tutup pemberitahuan", "Dismiss notification")} onClick={onClose}><Icon name="close" /></button>
+    </li>
+  )
+}
+
 /** Di balik dialog modal, elemen lain tidak bisa diklik, jadi alert ditaruh di dalam dialog teratas. */
 const topLayer = (): Element => [...document.querySelectorAll("dialog:modal")].at(-1) ?? document.body
 
@@ -96,10 +148,19 @@ export const TradeAlerts = () => {
   useEffect(() => {
     const add = (alerts: ReadonlyArray<TradeAlert>) => {
       setHost(topLayer())
-      setToasts((current) => [...alerts.map((alert) => ({ alert, shownAt: Date.now() })), ...current].slice(0, MAX_TOASTS))
+      setToasts((current) => [...alerts.map((alert) => ({ kind: "alert" as const, alert, shownAt: Date.now() })), ...current].slice(0, MAX_TOASTS))
     }
     toastListeners.add(add)
     return () => void toastListeners.delete(add)
+  }, [])
+
+  useEffect(() => {
+    const addNotice = (notice: ToastNotice) => {
+      setHost(topLayer())
+      setToasts((current) => [{ kind: "notice" as const, id: ++noticeCount, notice, shownAt: Date.now() }, ...current].slice(0, MAX_TOASTS))
+    }
+    noticeListeners.add(addNotice)
+    return () => void noticeListeners.delete(addNotice)
   }, [])
 
   // Dialog bisa dibuka atau ditutup selama alert masih tampil.
@@ -144,11 +205,13 @@ export const TradeAlerts = () => {
     return () => { for (const stopWatching of stops) stopWatching() }
   }, [watched])
 
+  const dismiss = (shown: Shown) => setToasts((current) => current.filter((other) => other !== shown))
+
   return createPortal(
     <ul className="toasts" data-position={look.position} role="status">
-      {toasts.map((shown) => (
-        <Toast key={shown.alert.trade.id} shown={shown} seconds={look.seconds} onClose={() => setToasts((current) => current.filter((other) => other !== shown))} />
-      ))}
+      {toasts.map((shown) => shown.kind === "alert"
+        ? <Toast key={shown.alert.trade.id} shown={shown} seconds={look.seconds} onClose={() => dismiss(shown)} />
+        : <NoticeToast key={`notice-${shown.id}`} notice={shown.notice} shownAt={shown.shownAt} onClose={() => dismiss(shown)} />)}
     </ul>,
     host
   )
