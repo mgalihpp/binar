@@ -14,6 +14,7 @@ import { useLanguage } from "./language.tsx"
 import { ListControls, VERDICT_TABS, type VerdictTab } from "./ListControls.tsx"
 import { SORT_KEYS, SORTS, sortPools } from "./poolSort.ts"
 import { BubbleMap, BubbleSkeleton, screenCriteria, usePoolView, ViewControl } from "./BubbleMap.tsx"
+import { PoolHeatmap } from "./PoolHeatmap.tsx"
 
 const PAGE_SIZE = 40
 
@@ -82,7 +83,7 @@ export const ScreenPage = memo(({ onSelect, remote, selected }: ScreenPageProps)
       </PageHead>
 
       <ListControls
-        viewControl={<ViewControl view={view} onChange={setView} />}
+        viewControl={<ViewControl view={view} onChange={setView} allowHeatmap />}
         verdict={verdict}
         countOf={countOf}
         onVerdict={chooseVerdict}
@@ -106,7 +107,7 @@ export const ScreenPage = memo(({ onSelect, remote, selected }: ScreenPageProps)
           </Notice>
         )
         : null}
-      {view === "bubbles" && isFirstLoad ? <BubbleSkeleton /> : view === "bubbles" && visible.length > 0 ? (
+      {view === "heatmap" && (isFirstLoad || visible.length > 0) ? <><PoolHeatmap pools={visible} loading={isFirstLoad} onSelect={onSelect} /></> : view === "bubbles" && isFirstLoad ? <BubbleSkeleton /> : view === "bubbles" && visible.length > 0 ? (
         <>
           <BubbleMap items={shown.map((assessment) => ({ assessment, volume: assessment.pool.day.volume }))} criteria={screenCriteria(sorting)} filters={filters} now={data?.generatedAt ?? 0} onSelect={onSelect} selected={selected} />
           {more}

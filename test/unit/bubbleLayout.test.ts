@@ -13,7 +13,7 @@ test("bubble tetap di dalam area dan tidak saling menutupi", () => {
     for (const b of circles.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(a.r + b.r)
   }
   expect(circles[0]!.r).toBeGreaterThan(circles[1]!.r)
-  expect(Math.min(...circles.map(({ r }) => r))).toBeGreaterThanOrEqual(40)
+  expect(Math.min(...circles.map(({ r }) => r))).toBeGreaterThanOrEqual(48)
 })
 
 test("bobot sama menghasilkan ukuran sama dan radar tetap muat", () => {

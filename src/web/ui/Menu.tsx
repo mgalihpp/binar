@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react"
+import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { prefersReducedMotion } from "./motion.ts"
 import { Icon } from "./parts.tsx"
 
@@ -15,6 +15,7 @@ interface SelectProps<K extends string> {
 }
 
 interface MenuProps<K extends string> {
+  readonly autoPlace?: boolean
   readonly className: string
   /** Nama tombol untuk pembaca layar. */
   readonly label: string
@@ -29,25 +30,37 @@ interface MenuProps<K extends string> {
 }
 
 /** Tombol yang membuka daftar pilihan tepat di bawahnya. */
-export const Menu = <K extends string>({ children, className, hint, label, onChoose, options, selected }: MenuProps<K>) => {
+export const Menu = <K extends string>({ autoPlace = false, children, className, hint, label, onChoose, options, selected }: MenuProps<K>) => {
   const [isOpen, setIsOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  const [opensUp, setOpensUp] = useState(false)
   const isMultiple = Array.isArray(selected)
   const isSelected = (key: K) => (isMultiple ? selected.includes(key) : key === selected)
   const hasChoice = options.length > 1
 
+  useLayoutEffect(() => {
+    if (!isOpen || !autoPlace || trigger.current === null || list.current === null) return
+    const anchor = trigger.current.getBoundingClientRect()
+    const bounds = box.current?.closest(".sheet-body")?.getBoundingClientRect()
+    const above = anchor.top - (bounds?.top ?? 0) - 8
+    const below = (bounds?.bottom ?? innerHeight) - anchor.bottom - 8
+    const up = above > below && below < Math.min(420, innerHeight * .6, list.current.scrollHeight)
+    setOpensUp(up)
+    list.current.style.setProperty("--menu-space", `${Math.max(80, up ? above : below)}px`)
+  }, [isOpen, autoPlace])
+
   useEffect(() => {
     if (!isOpen) return
     list.current?.querySelector<HTMLElement>("[aria-pressed=true]")?.focus({ preventScroll: true })
-    list.current?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" })
+    if (!autoPlace) list.current?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" })
     const closeOutside = ({ target }: PointerEvent) => {
       if (!box.current?.contains(target as Node)) setIsOpen(false)
     }
     document.addEventListener("pointerdown", closeOutside)
     return () => document.removeEventListener("pointerdown", closeOutside)
-  }, [isOpen])
+  }, [isOpen, autoPlace])
 
   const close = () => {
     setIsOpen(false)
@@ -75,7 +88,7 @@ export const Menu = <K extends string>({ children, className, hint, label, onCho
       </button>
       {isOpen
         ? (
-          <div ref={list} className="menu-list">
+          <div ref={list} className={`menu-list${autoPlace ? " auto-place" : ""}${autoPlace && opensUp ? " opens-up" : ""}`}>
             {hint === undefined ? null : <p className="menu-hint">{hint}</p>}
             {options.map(({ aside, content, key }) => (
               <div key={key} className="menu-row">

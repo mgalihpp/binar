@@ -3,6 +3,8 @@ import { kindLabel } from "../../report/summary.ts"
 import { type AnyRangeKey, type Filters, LABELS, NO_FILTERS, PULSE_KEYS, RANGE_KEYS } from "./poolFilters.ts"
 import { Sheet } from "./Sheet.tsx"
 import { say, tell } from "../../report/language.ts"
+import { useState } from "react"
+import { Icon } from "./parts.tsx"
 
 interface FilterSheetProps {
   readonly filters: Filters
@@ -13,12 +15,27 @@ interface FilterSheetProps {
   readonly onClose: () => void
 }
 
+const RangeOption = ({ rangeKey, min, max, onChange }: { rangeKey: AnyRangeKey; min: string; max: string; onChange: (side: "min" | "max", value: string) => void }) => {
+  const [open, setOpen] = useState(min !== "" || max !== "")
+  const label = tell(LABELS[rangeKey].label)
+  const hint = tell(LABELS[rangeKey].hint)
+  return <div className="range-option" data-open={open}>
+    <button type="button" className="range-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <span>{label}<small>{min !== "" || max !== "" ? `${min || "−∞"} – ${max || "∞"} ${hint}` : hint}</small></span><Icon name="down" />
+    </button>
+    {open ? <fieldset className="range-inputs" aria-label={label}>
+      <input type="number" inputMode="decimal" step="any" placeholder="Min" aria-label={`${label} ${say("minimal", "minimum")}`} value={min} onChange={(event) => onChange("min", event.target.value)} />
+      <input type="number" inputMode="decimal" step="any" placeholder={say("Maks", "Max")} aria-label={`${label} ${say("maksimal", "maximum")}`} value={max} onChange={(event) => onChange("max", event.target.value)} />
+    </fieldset> : null}
+  </div>
+}
+
 export const FilterSheet = ({ filters, hasPulse = false, matchCount, onChange, onClose }: FilterSheetProps) => {
   const setRange = (key: AnyRangeKey, side: "min" | "max", value: string) =>
     onChange({ ...filters, ranges: { ...filters.ranges, [key]: { min: "", max: "", ...filters.ranges[key], [side]: value } } })
 
   return (
-    <Sheet title="Filter" onClose={onClose}>
+    <Sheet title="Filter" className="filter-sheet" onClose={onClose}>
       {(close) => (
         <form
           onSubmit={(event) => {
@@ -53,15 +70,8 @@ export const FilterSheet = ({ filters, hasPulse = false, matchCount, onChange, o
             </label>
             <div className="ranges">
               {[...(hasPulse ? PULSE_KEYS : []), ...RANGE_KEYS].map((key) => {
-                const label = tell(LABELS[key].label)
                 const { max, min } = filters.ranges[key] ?? { min: "", max: "" }
-                return (
-                  <fieldset key={key}>
-                    <legend>{label} <span className="muted">({tell(LABELS[key].hint)})</span></legend>
-                    <input type="number" inputMode="decimal" step="any" placeholder="Min" aria-label={`${label} ${say("minimal", "minimum")}`} value={min} onChange={(event) => setRange(key, "min", event.target.value)} />
-                    <input type="number" inputMode="decimal" step="any" placeholder={say("Maks", "Max")} aria-label={`${label} ${say("maksimal", "maximum")}`} value={max} onChange={(event) => setRange(key, "max", event.target.value)} />
-                  </fieldset>
-                )
+                return <RangeOption key={key} rangeKey={key} min={min} max={max} onChange={(side, value) => setRange(key, side, value)} />
               })}
             </div>
           </div>

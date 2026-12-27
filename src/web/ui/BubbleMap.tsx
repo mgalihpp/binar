@@ -15,17 +15,22 @@ import type { RadarHit } from "../../domain/Radar.ts"
 import type { SignalKind } from "../../domain/Radar.ts"
 import { words, type Words } from "../../domain/Words.ts"
 
-const VIEWS = ["list", "bubbles"] as const
-export const usePoolView = (page: string) => useSavedChoice(`${page}View`, VIEWS, "list")
+const BASIC_VIEWS = ["list", "bubbles"] as const
+const VIEWS = [...BASIC_VIEWS, "heatmap"] as const
+export const usePoolView = (page: string) => useSavedChoice<typeof VIEWS[number]>(`${page}View`, page === "screen" ? VIEWS : BASIC_VIEWS, "list")
 
-export const ViewControl = ({ view, onChange }: { view: typeof VIEWS[number]; onChange: (view: typeof VIEWS[number]) => void }) => (
+export const ViewControl = ({ view, onChange, allowHeatmap = false }: { view: typeof VIEWS[number]; onChange: (view: typeof VIEWS[number]) => void; allowHeatmap?: boolean }) => (
   <div className="view-switch" role="group" aria-label={say("Tampilan", "View")}>
-    {VIEWS.map((option) => (
-      <button key={option} type="button" aria-label={option === "list" ? say("Daftar", "List") : say("Peta bubble", "Bubble map")} title={option === "list" ? say("Daftar", "List") : say("Peta bubble", "Bubble map")} aria-pressed={view === option} onClick={() => onChange(option)}>
+    {(allowHeatmap ? VIEWS : BASIC_VIEWS).map((option) => (
+      <button key={option} type="button" aria-label={option === "list" ? say("Daftar", "List") : option === "bubbles" ? say("Peta bubble", "Bubble map") : "Heatmap"} title={option === "list" ? say("Daftar", "List") : option === "bubbles" ? say("Peta bubble", "Bubble map") : "Heatmap"} aria-pressed={view === option} onClick={() => onChange(option)}>
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
           {option === "list"
             ? <><path d="M8 6h13M8 12h13M8 18h13" /><circle cx="3" cy="6" r="1" /><circle cx="3" cy="12" r="1" /><circle cx="3" cy="18" r="1" /></>
-            : <><circle cx="9" cy="10" r="6" /><circle cx="18" cy="5" r="3" /><circle cx="18" cy="17" r="4" /><circle cx="6" cy="20" r="2" /></>}
+            : option === "bubbles" ? <><circle cx="9" cy="10" r="6" /><circle cx="18" cy="5" r="3" /><circle cx="18" cy="17" r="4" /><circle cx="6" cy="20" r="2" /></>
+            : <g fill="currentColor" stroke="none">
+              {[[.35, .65, 1], [.8, 1, .55], [1, .5, .3]].flatMap((row, y) => row.map((opacity, x) =>
+                <rect key={`${x}-${y}`} x={3 + x * 6.5} y={3 + y * 6.5} width="5" height="5" rx="1" opacity={opacity} />))}
+            </g>}
         </svg>
       </button>
     ))}
@@ -265,7 +270,7 @@ export const BubbleMap = ({ items, filters, now, criteria, hasPulse = false, max
               data-signal={signal}
               data-multi-signal={ring === undefined ? undefined : ""}
               data-featured={index < 3 && r >= 44}
-              style={{ width: r * 2, height: r * 2, left: x - r, top: y - r, "--symbol-size": `${Math.max(11, Math.min(index < 3 && r >= 44 ? 20 : 16, r * 1.6 / Math.max(1, pool.base.symbol.length * .65)))}px`, "--float-delay": `${-index * .37}s`, "--float-duration": `${3.8 + (index % 5) * .31}s`, ...(ring === undefined ? {} : { "--signal-ring": ring }), } as CSSProperties}
+              style={{ width: r * 2, height: r * 2, left: x - r, top: y - r, "--symbol-size": `${Math.max(11, Math.min(index < 3 && r >= 44 ? 20 : 16, r * 1.45 / Math.max(1, pool.base.symbol.length * .72)))}px`, "--float-delay": `${-index * .37}s`, "--float-duration": `${3.8 + (index % 5) * .31}s`, ...(ring === undefined ? {} : { "--signal-ring": ring }), } as CSSProperties}
               aria-current={selected === pool.address || selected === pool.base.address}
               aria-label={`${pool.name}, ${readout.detail}, ${signals || verdictLabel(verdict)}`}
               title={`${pool.name} · ${readout.detail} · ${signals || verdictLabel(verdict)}`}
@@ -275,13 +280,13 @@ export const BubbleMap = ({ items, filters, now, criteria, hasPulse = false, max
                 <strong>{pool.base.symbol}</strong>
                 <b>{readout.value}</b>
                 <small>{readout.caption}{readout.extra > 0 ? ` +${readout.extra}` : ""}</small>
+                {!hasPulse ? <span className="bubble-verdict">{verdictLabel(verdict)}</span> : null}
                 {hasPulse && (hit?.signals.length ?? 0) > 1 ? (
                   <span className="bubble-signals" aria-hidden="true">
                     {hit!.signals.map(({ kind }) => <i key={kind} title={tell(SIGNAL_LABELS[kind])} style={{ background: SIGNAL_COLORS[kind] }} />)}
                   </span>
                 ) : null}
               </span>
-              {!hasPulse ? <span className="bubble-verdict">{verdictLabel(verdict)}</span> : null}
             </button>
           )
         })}

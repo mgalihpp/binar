@@ -18,7 +18,7 @@ export function computeBubbleLayout({ weights, width, maxHeight }: BubbleLayoutI
   const pack = (heightLimit: number, scale = 1, minScale = 1): BubbleLayout => {
     const fitted = Number.isFinite(heightLimit)
     const radiusLimit = Math.min(fitted ? 112 : 110, width * (fitted ? .29 : .24), Math.max(20, (heightLimit - 12) / 2))
-    const minRadius = Math.min(fitted ? 36 : 40, radiusLimit * .8) * minScale
+    const minRadius = Math.min(fitted ? 36 : 48, radiusLimit * .8) * minScale
     const maxRadius = minRadius + (radiusLimit - minRadius) * scale
     const ranked = weights.map((weight, index) => ({
       index, r: minRadius + (maxRadius - minRadius) * Math.pow(weight, 1.3)
