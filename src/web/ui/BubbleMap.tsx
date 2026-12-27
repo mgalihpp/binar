@@ -166,6 +166,31 @@ const pack = (items: ReadonlyArray<BubbleItem>, weights: ReadonlyArray<number>, 
   }).toSorted((a, b) => b.r - a.r)
   const circles: Array<Circle> = []
   const gap = Math.max(2, 3 * scale)
+  // Kolom Radar dibatasi tingginya. Susun per baris agar pencarian ukuran tetap ringan.
+  if (fitted) {
+    let row: Array<{ item: BubbleItem; r: number }> = []
+    let rowWidth = 0
+    let y = 6
+    const flush = () => {
+      if (row.length === 0) return
+      const radius = Math.max(...row.map((entry) => entry.r))
+      let x = (width - rowWidth) / 2
+      for (const entry of row) {
+        circles.push({ ...entry, x: x + entry.r, y: y + radius })
+        x += entry.r * 2 + gap
+      }
+      y += radius * 2 + gap
+      row = []
+      rowWidth = 0
+    }
+    for (const entry of ranked) {
+      if (row.length > 0 && rowWidth + gap + entry.r * 2 > width) flush()
+      rowWidth += (row.length === 0 ? 0 : gap) + entry.r * 2
+      row.push(entry)
+    }
+    flush()
+    return { circles, height: Math.max(12, y - gap + 6) }
+  }
   for (const { item, r } of ranked) {
     let x = 0
     let y = 0
@@ -199,86 +224,39 @@ const pack = (items: ReadonlyArray<BubbleItem>, weights: ReadonlyArray<number>, 
 }
 
 const useBubbleMotion = (layout: ReturnType<typeof pack>, width: number, container: RefObject<HTMLDivElement | null>) => {
-  const drag = useRef<{ index: number; pointer: number; startX: number; startY: number; dx: number; dy: number; x: number; y: number; moved: boolean } | null>(null)
+  const drag = useRef<{ pointer: number; index: number; startX: number; startY: number; moved: boolean; node: HTMLButtonElement } | null>(null)
   const suppressClick = useRef(false)
-  useLayoutEffect(() => {
-    const root = container.current
-    if (root === null) return
-    const nodes = [...root.querySelectorAll<HTMLButtonElement>(".pool-bubble")]
-    const bodies = layout.circles.map((c) => ({ x: c.x, y: c.y, vx: 0, vy: 0, r: c.r, ax: c.x, ay: c.y }))
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)")
-    let frame = 0
-    let previous = 0
-    const tick = (time: number) => {
-      const dt = previous === 0 ? 1 : Math.min(2, (time - previous) / 16.67)
-      previous = time
-      const held = drag.current
-      bodies.forEach((b, i) => {
-        if (held?.index === i && held.moved) {
-          b.x = held.x
-          b.y = held.y
-          b.vx = 0
-          b.vy = 0
-        } else {
-          const phase = time / 950 + i * 1.73
-          const tx = b.ax + (reduced.matches ? 0 : Math.sin(phase) * 5)
-          const ty = b.ay + (reduced.matches ? 0 : Math.cos(phase * .83) * 5)
-          b.vx = (b.vx + (tx - b.x) * .018 * dt) * Math.pow(.83, dt)
-          b.vy = (b.vy + (ty - b.y) * .018 * dt) * Math.pow(.83, dt)
-          b.x += b.vx * dt
-          b.y += b.vy * dt
-        }
-      })
-      for (let i = 0; i < bodies.length; i++) {
-        const a = bodies[i]!
-        for (let j = i + 1; j < bodies.length; j++) {
-          const b = bodies[j]!
-          const dx = b.x - a.x
-          const dy = b.y - a.y
-          const distance = Math.hypot(dx, dy) || .01
-          const overlap = a.r + b.r + 2 - distance
-          if (overlap <= 0) continue
-          const nx = distance === .01 ? 1 : dx / distance
-          const ny = dy / distance
-          const aShare = held?.index === i && held.moved ? 0 : held?.index === j && held.moved ? 1 : .5
-          a.x -= nx * overlap * aShare
-          a.y -= ny * overlap * aShare
-          b.x += nx * overlap * (1 - aShare)
-          b.y += ny * overlap * (1 - aShare)
-        }
-      }
-      bodies.forEach((b, i) => {
-        b.x = Math.max(b.r, Math.min(width - b.r, b.x))
-        b.y = Math.max(b.r, Math.min(layout.height - b.r, b.y))
-        const node = nodes[i]
-        if (node !== undefined) node.style.transform = `translate(${b.x - b.ax}px, ${b.y - b.ay}px)`
-      })
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [layout, width])
+
+  // Hanya bubble yang ditarik diperbarui. Saat diam tidak ada timer atau simulasi.
   const down = (event: PointerEvent<HTMLDivElement>) => {
     const button = (event.target as Element).closest<HTMLButtonElement>(".pool-bubble")
     if (button === null || event.button !== 0) return
-    const index = Number(button.dataset.index)
-    const rect = container.current!.getBoundingClientRect()
-    const bounds = button.getBoundingClientRect()
     suppressClick.current = false
-    drag.current = { index, pointer: event.pointerId, startX: event.clientX, startY: event.clientY, dx: event.clientX - bounds.left - bounds.width / 2, dy: event.clientY - bounds.top - bounds.height / 2, x: event.clientX - rect.left, y: event.clientY - rect.top, moved: false }
+    drag.current = { pointer: event.pointerId, index: Number(button.dataset.index), startX: event.clientX, startY: event.clientY, moved: false, node: button }
+    button.style.transition = "none"
     button.setPointerCapture(event.pointerId)
   }
   const move = (event: PointerEvent<HTMLDivElement>) => {
     const d = drag.current
     if (d === null || d.pointer !== event.pointerId) return
-    if (Math.hypot(event.clientX - d.startX, event.clientY - d.startY) > 5) d.moved = true
-    const rect = container.current!.getBoundingClientRect()
-    d.x = event.clientX - rect.left - d.dx
-    d.y = event.clientY - rect.top - d.dy
+    const dx = event.clientX - d.startX
+    const dy = event.clientY - d.startY
+    if (!d.moved && Math.hypot(dx, dy) <= 5) return
+    d.moved = true
+    const circle = layout.circles[d.index]
+    if (circle === undefined || container.current === null) return
+    const x = Math.max(circle.r, Math.min(width - circle.r, circle.x + dx))
+    const y = Math.max(circle.r, Math.min(layout.height - circle.r, circle.y + dy))
+    d.node.style.zIndex = "3"
+    d.node.style.transform = `translate(${x - circle.x}px, ${y - circle.y}px)`
   }
   const up = (event: PointerEvent<HTMLDivElement>) => {
-    if (drag.current?.pointer !== event.pointerId) return
-    suppressClick.current = drag.current.moved
+    const d = drag.current
+    if (d === null || d.pointer !== event.pointerId) return
+    suppressClick.current = d.moved
+    d.node.style.transition = "transform 180ms ease-out"
+    d.node.style.transform = ""
+    d.node.style.zIndex = ""
     drag.current = null
   }
   return { down, move, up, suppressClick }

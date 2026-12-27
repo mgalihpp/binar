@@ -85,9 +85,10 @@ const HitSkeleton = () => (
   </li>
 )
 
-const FittedBubbles = (props: Omit<ComponentProps<typeof BubbleMap>, "maxHeight">) => {
+const FittedBubbles = memo(({ hits, ...props }: Omit<ComponentProps<typeof BubbleMap>, "maxHeight" | "items"> & { hits: ReadonlyArray<RadarHit> }) => {
   const frame = useRef<HTMLDivElement>(null)
   const [height, setHeight] = useState(160)
+  const items = useMemo(() => hits.map((hit) => ({ assessment: hit.assessment, pulse: hit.pulse, volume: hit.pulse.volume, hit })), [hits])
   useLayoutEffect(() => {
     const element = frame.current
     if (element === null) return
@@ -97,8 +98,8 @@ const FittedBubbles = (props: Omit<ComponentProps<typeof BubbleMap>, "maxHeight"
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  return <div className="radar-bubble-fit" ref={frame}><BubbleMap {...props} maxHeight={Math.max(52, height - 16)} /></div>
-}
+  return <div className="radar-bubble-fit" ref={frame}><BubbleMap {...props} items={items} maxHeight={Math.max(52, height - 16)} /></div>
+})
 
 export const RadarPage = memo(({ onSelect, remote }: { remote: Remote<RadarResult>; onSelect: SelectPool }) => {
   useLanguage()
@@ -106,6 +107,7 @@ export const RadarPage = memo(({ onSelect, remote }: { remote: Remote<RadarResul
   const { data, error, isLoading, reload } = remote
   const [verdict, setVerdict] = useSavedChoice("radarVerdict", VERDICT_TABS, "semua")
   const { flip, reset, sorting, toggle } = useSavedSorting("radarSorting", RADAR_SORTS)
+  const bubbleCriteria = useMemo(() => radarCriteria(sorting), [sorting])
   const [filters, setFilters] = useState(() => loadFilters("binar.radarFilters"))
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const board = useRef<HTMLDivElement>(null)
@@ -172,7 +174,7 @@ export const RadarPage = memo(({ onSelect, remote }: { remote: Remote<RadarResul
               <div className="radar-bubble-scroll">
               {hits.length === 0
                 ? <p className="empty">{isNarrowed ? say("Tidak ada yang cocok", "No matches") : say("Belum ada lonjakan", "No spikes right now")}</p>
-                : <FittedBubbles items={hits.map((hit) => ({ assessment: hit.assessment, pulse: hit.pulse, volume: hit.pulse.volume, hit }))} criteria={radarCriteria(sorting)} filters={filters} now={data.generatedAt} hasPulse onSelect={onSelect} />}
+                : <FittedBubbles hits={hits} criteria={bubbleCriteria} filters={filters} now={data.generatedAt} hasPulse onSelect={onSelect} />}
               </div>
             </section>
           ))}
