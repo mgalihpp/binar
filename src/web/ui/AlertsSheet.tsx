@@ -1,4 +1,4 @@
-import { type ChangeEvent, type CSSProperties, type ReactNode, useRef, useState } from "react"
+import { type ChangeEvent, type CSSProperties, useRef, useState } from "react"
 import { type Trade, WATCHED_GROUPS } from "../../domain/Trade.ts"
 import { type AlertRule, defaultRule, MAX_RULES, SIDES, type TradeAlert } from "../../domain/TradeAlert.ts"
 import type { Words } from "../../domain/Words.ts"
@@ -8,18 +8,15 @@ import { groupLabel, sideLabel, traderName } from "../../report/trades.ts"
 import { loadCustomSound, MAX_SOUND_BYTES, playSound, saveCustomSound, type SoundKey, TONE_KEYS, toneName } from "./alertSound.ts"
 import { clearHistory, deleteRule, DURATIONS, type Position, POSITIONS, saveRule, setLook, useAlerts } from "./alertStore.ts"
 import { visitAlert, visitToken } from "./data.ts"
-import { Elapsed, Icon, TokenIcon } from "./parts.tsx"
+import { Elapsed, Icon, Switch, TokenIcon } from "./parts.tsx"
 import { Select } from "./Menu.tsx"
 import { Sheet } from "./Sheet.tsx"
+import { TelegramForm, TelegramRow } from "./TelegramForm.tsx"
 import { showAlerts } from "./TradeAlerts.tsx"
 import { sideTone } from "./trader.tsx"
 
 type Token = Pick<AlertRule, "mint" | "symbol" | "icon">
-type View = { readonly page: "list" } | { readonly page: "look" } | { readonly page: "rule"; readonly rule: AlertRule }
-
-const Switch = ({ children, isOn, onChange }: { children: ReactNode; isOn: boolean; onChange: (isOn: boolean) => void }) => (
-  <label className="switch"><span>{children}</span><input type="checkbox" role="switch" checked={isOn} onChange={(event) => onChange(event.target.checked)} /></label>
-)
+type View = { readonly page: "list" } | { readonly page: "look" } | { readonly page: "telegram" } | { readonly page: "rule"; readonly rule: AlertRule }
 
 const toggled = <A,>(items: ReadonlyArray<A>, item: A, isIn: boolean): ReadonlyArray<A> =>
   isIn ? [...items, item] : items.filter((other) => other !== item)
@@ -195,12 +192,13 @@ const LookForm = () => {
   )
 }
 
-const RuleList = ({ onEdit, onLook, onVisit }: { onEdit: (rule: AlertRule) => void; onLook: () => void; onVisit: (alert: TradeAlert) => void }) => {
+const RuleList = ({ onEdit, onLook, onTelegram, onVisit }: { onEdit: (rule: AlertRule) => void; onLook: () => void; onTelegram: () => void; onVisit: (alert: TradeAlert) => void }) => {
   const { history, isShared, rules } = useAlerts()
   const [error, setError] = useState<Words | null>(null)
   return (
     <div className="sheet-body">
       <button type="button" className="look-link" onClick={onLook}><Icon name="bell" /><span>{say("Suara, posisi, dan durasi", "Sound, position, and duration")}</span><Icon name="down" /></button>
+      <TelegramRow onOpen={onTelegram} />
       <h3>{say("Token yang dipantau", "Watched tokens")} <span className="muted">{rules.length}/{MAX_RULES}</span></h3>
       {rules.length === 0
         ? <p className="muted">{say("Belum ada. Buka sebuah token, pilih Trade, lalu tekan Pasang alert.", "None yet. Open a token, go to Trades, then press Set alert.")}</p>
@@ -220,8 +218,8 @@ const RuleList = ({ onEdit, onLook, onVisit }: { onEdit: (rule: AlertRule) => vo
       {error === null ? null : <p className="bad" role="alert">{tell(error)}</p>}
       <p className="muted">
         {isShared
-          ? say("Muncul di sini selama web terbuka, dan di Telegram selama bot berjalan.", "Shown here while the web app is open, and on Telegram while the bot is running.")
-          : say("Hanya muncul selama web ini terbuka.", "Only shown while this web app is open.")}
+          ? say("Muncul di sini selama web terbuka, dan di Telegram selama bot server berjalan.", "Shown here while the web app is open, and on Telegram while the server's bot is running.")
+          : say("Alert hanya dicek selama web ini terbuka di sebuah tab, termasuk yang dikirim ke Telegram.", "Alerts are only checked while this web app is open in a tab, including the ones sent to Telegram.")}
       </p>
       <h3 className="with-action">{say("Riwayat", "History")}{history.length === 0 ? null : <button type="button" onClick={clearHistory}>{say("Hapus", "Clear")}</button>}</h3>
       {history.length === 0
@@ -247,7 +245,7 @@ const RuleList = ({ onEdit, onLook, onVisit }: { onEdit: (rule: AlertRule) => vo
 }
 
 const titleOf = (view: View): string =>
-  view.page === "rule" ? `Alert ${view.rule.symbol}` : view.page === "look" ? say("Suara dan tampilan", "Sound and display") : say("Alert", "Alerts")
+  view.page === "rule" ? `Alert ${view.rule.symbol}` : view.page === "look" ? say("Suara dan tampilan", "Sound and display") : view.page === "telegram" ? "Telegram" : say("Alert", "Alerts")
 
 const AlertsSheet = ({ initial, onClose }: { initial: View; onClose: () => void }) => {
   const [view, setView] = useState(initial)
@@ -262,7 +260,9 @@ const AlertsSheet = ({ initial, onClose }: { initial: View; onClose: () => void 
           />
         : view.page === "look"
         ? <LookForm />
-        : <RuleList onEdit={(rule) => setView({ page: "rule", rule })} onLook={() => setView({ page: "look" })} onVisit={(alert) => { close(); visitAlert(alert) }} />}
+        : view.page === "telegram"
+        ? <TelegramForm />
+        : <RuleList onEdit={(rule) => setView({ page: "rule", rule })} onLook={() => setView({ page: "look" })} onTelegram={() => setView({ page: "telegram" })} onVisit={(alert) => { close(); visitAlert(alert) }} />}
     </Sheet>
   )
 }

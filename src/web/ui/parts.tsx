@@ -34,11 +34,16 @@ const PATHS = {
   grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
   play: "M8 5.5v13l10-6.5z",
   upload: "M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4",
+  send: "M21 4L3 11.2l6.2 2.4M21 4l-3.2 15.5-8.6-5.9M21 4L9.2 13.6V20l3.3-4.1",
   external: "M10 6H6v12h12v-4M14 5h5v5M19 5l-8 8"
 } as const
 
 export const Icon = ({ name }: { name: keyof typeof PATHS }) => (
   <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>
+)
+
+export const Switch = ({ children, isOn, onChange }: { children: ReactNode; isOn: boolean; onChange: (isOn: boolean) => void }) => (
+  <label className="switch"><span>{children}</span><input type="checkbox" role="switch" checked={isOn} onChange={(event) => onChange(event.target.checked)} /></label>
 )
 
 /** Bila ikon gagal dimuat, dua huruf nama situsnya tampil di tempat yang sama. */

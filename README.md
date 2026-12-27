@@ -37,7 +37,8 @@ Binar runs on the web, in the terminal, and as a Telegram bot, in Indonesian or 
 - **Radar.** Lists pools with a volume spike, pools where many people are opening LP positions, and new pools that are already busy.
 - **Watchlist.** Star up to 50 pools to keep them in one tab, even after they drop out of the screening list.
 - **Right-click menu.** Right-click a pool to open its report or trades, save it, copy its addresses, or open it on another site.
-- **Telegram.** The bot sends your trade alerts even when the web app is closed. It also tells you when a pool enters the radar, unless Binar rates it as one to avoid.
+- **Telegram push.** Connect your own Telegram bot from the alert menu on the web, and your trade alerts are sent to your chat, group, or channel. You don't need to run a server.
+- **Telegram bot.** Run Binar's bot on your own server. The bot sends your trade alerts even when the web app is closed. It also tells you when a pool enters the radar, unless Binar rates it as one to avoid.
 
 The web app fetches new pool data every minute, even when its tab is in the background. Press `/` or `Ctrl+K` to search for a token or pool.
 
@@ -77,7 +78,7 @@ bun start
 
 ## Deploy the web app to Vercel
 
-Vercel runs only the web app. The Telegram bot and alerts need an always-on process, so run them on your own computer or server. On Vercel, trade alerts are saved in your browser and appear only while the web app is open.
+Vercel runs only the web app. The Telegram bot and alerts need an always-on process, so run them on your own computer or server. On Vercel, trade alerts are saved in your browser and appear only while the web app is open. To get them on Telegram, connect your own bot from the alert menu.
 
 1. Import this repo in Vercel. The build settings are already in `vercel.json`.
 2. In Environment Variables, set `SOLANA_RPC_URL` to an RPC URL that includes an API key.
@@ -93,7 +94,8 @@ The web app has no login. Turn on Deployment Protection or limit requests with V
 - KOL labels come from Jupiter. KOLs that Jupiter hasn't labeled don't appear unless you add the labels yourself. SOL balances and token holdings are read directly from Solana.
 - If `SOLANA_RPC_URL` isn't set, the real traders behind relayed trades are read through PublicNode's free RPC, because Solana's public RPC allows too few transaction reads.
 - To read holders of a token with more than 50,000 holders, set `SOLANA_RPC_URL` to an RPC URL that includes an API key.
-- Telegram alerts are sent only while the bot is running. Alerts in the browser need the web app open in a tab.
+- Alerts from the server's Telegram bot are sent only while the bot is running. Alerts in the browser, and the ones it sends to your own bot, need the web app open in a tab.
+- Your own bot's token is stored only in your browser. The browser sends it straight to Telegram, not to Binar's server.
 - Trade alerts are saved in `.data/trade-alerts.json`. Sound and position settings, and your watchlist, are saved in each browser.
 
 <details>

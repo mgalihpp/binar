@@ -1,15 +1,14 @@
 import type { RadarHit, RadarResult } from "../domain/Radar.ts"
 import type { ScreenResult, TokenReport } from "../domain/Report.ts"
 import type { TradeAlert } from "../domain/TradeAlert.ts"
-import { elapsed, usd } from "../report/format.ts"
 import { ICON } from "../report/icons.ts"
-import { accountUrl, poolUrl, transactionUrl, xUrl } from "../report/links.ts"
+import { poolUrl } from "../report/links.ts"
 import { poolTitle, stepLabel } from "../report/summary.ts"
 import { alertDocument, radarDocument } from "../report/radarDocument.ts"
 import { screenDocument } from "../report/screenDocument.ts"
 import { escapeHtml, toTelegramHtml } from "../report/telegramHtml.ts"
 import { tokenDocument } from "../report/tokenDocument.ts"
-import { groupLabel, KIND_LABELS, sideLabel, traderName } from "../report/trades.ts"
+import { tradeAlertHtml } from "../report/tradeAlertHtml.ts"
 import type { Button, RichMessage } from "./TelegramApi.ts"
 import { say } from "../report/language.ts"
 
@@ -101,24 +100,14 @@ export const alertMessage = (hit: RadarHit, report: TokenReport | null, now: num
   }
 }
 
-const MAX_TRADES_PER_MESSAGE = 5
-
 /** Semua trade dalam satu pesan berasal dari token yang sama. */
-export const tradeAlertMessage = ({ mint, symbol }: Pick<TradeAlert, "mint" | "symbol">, alerts: ReadonlyArray<TradeAlert>, now: number): RichMessage => {
-  const rows = alerts.slice(0, MAX_TRADES_PER_MESSAGE).map(({ trade: { side, signature, tradedAt, trader, valueUsd } }) => {
-    const profile = trader.twitter === null ? accountUrl(trader.address) : xUrl(trader.twitter)
-    const kinds = trader.kinds.length === 0 ? groupLabel("regular") : trader.kinds.map((kind) => KIND_LABELS[kind]()).join(", ")
-    return `<p>${side === "buy" ? "🟢" : "🔴"} <b>${sideLabel(side)} <a href="${transactionUrl(signature)}">${usd(valueUsd)}</a> ${escapeHtml(symbol)}</b></p><p><a href="${escapeHtml(profile)}">${escapeHtml(traderName(trader))}</a>, ${kinds}, ${elapsed(tradedAt, now)}</p>`
-  })
-  const hidden = alerts.length - rows.length
-  return {
-    html: rows.join("") + (hidden > 0 ? `<p>${say(`Dan ${hidden} trade lain.`, `And ${hidden} more trades.`)}</p>` : ""),
-    keyboard: [[
-      { text: `${ICON.token} ${say("Cek token", "Check token")}`, callback_data: `${TOKEN_ACTION}${mint}` },
-      { text: `${ICON.alertOff} ${say("Matikan alert ini", "Turn off this alert")}`, callback_data: `${MUTE_ACTION}${mint}` }
-    ]]
-  }
-}
+export const tradeAlertMessage = ({ mint, symbol }: Pick<TradeAlert, "mint" | "symbol">, alerts: ReadonlyArray<TradeAlert>): RichMessage => ({
+  html: tradeAlertHtml(symbol, alerts),
+  keyboard: [[
+    { text: `${ICON.token} ${say("Cek token", "Check token")}`, callback_data: `${TOKEN_ACTION}${mint}` },
+    { text: `${ICON.alertOff} ${say("Matikan alert ini", "Turn off this alert")}`, callback_data: `${MUTE_ACTION}${mint}` }
+  ]]
+})
 
 export const mutedMessage = (symbol: string): RichMessage => ({
   html: `<p>🔕 ${say(`Alert <b>${escapeHtml(symbol)}</b> dimatikan. Nyalakan lagi lewat menu alert di web.`, `Alerts for <b>${escapeHtml(symbol)}</b> are off. Turn them back on from the alert menu on the web.`)}</p>`,

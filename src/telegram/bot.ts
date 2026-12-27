@@ -1,4 +1,4 @@
-import { Clock, Config, Context, Duration, Effect, Layer, Option, Ref, Schedule } from "effect"
+import { Config, Context, Duration, Effect, Layer, Option, Ref, Schedule } from "effect"
 import { Binar, DEFAULT_FILTER } from "../app/Binar.ts"
 import { type RuleFile, ruleFile } from "../alerts/ruleFile.ts"
 import { makeTradeWatcher } from "../alerts/tradeWatcher.ts"
@@ -198,7 +198,7 @@ export const makeTradeAlertCheck = (file: Pick<RuleFile, "read">, findTraders: F
     )
     for (const [token, trades] of Map.groupBy(alerts, ({ mint }) => mint)) {
       const [first] = trades
-      if (first !== undefined) yield* telegram.send(tradeAlertMessage({ mint: token, symbol: first.symbol }, trades, yield* Clock.currentTimeMillis)).pipe(
+      if (first !== undefined) yield* telegram.send(tradeAlertMessage({ mint: token, symbol: first.symbol }, trades)).pipe(
         Effect.catch((error) => Effect.logWarning(tell(error.words)))
       )
     }

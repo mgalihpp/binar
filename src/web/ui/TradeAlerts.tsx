@@ -12,6 +12,7 @@ import { LIVE_MS, repeat, visitAlert } from "./data.ts"
 import { findTraders } from "./findTraders.ts"
 import icon from "./icon.svg"
 import { Elapsed, Icon, TokenIcon } from "./parts.tsx"
+import { pushAlerts } from "./telegramPush.ts"
 import { KindBadges, sideTone } from "./trader.tsx"
 
 const CHECK_TIMEOUT_MS = 15_000
@@ -118,6 +119,7 @@ export const TradeAlerts = () => {
       if (alerts.length > 0) {
         addHistory(alerts)
         showAlerts(alerts)
+        void pushAlerts(alerts)
       }
     }
     const syncWhenVisible = () => { if (document.visibilityState === "visible") void syncRules() }
