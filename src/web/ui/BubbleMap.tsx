@@ -232,6 +232,7 @@ const useBubbleMotion = (layout: ReturnType<typeof pack>, width: number, contain
     const button = (event.target as Element).closest<HTMLButtonElement>(".pool-bubble")
     if (button === null || event.button !== 0) return
     suppressClick.current = false
+    button.dataset.dragging = "true"
     drag.current = { pointer: event.pointerId, index: Number(button.dataset.index), startX: event.clientX, startY: event.clientY, moved: false, node: button }
     button.style.transition = "none"
     button.setPointerCapture(event.pointerId)
@@ -257,6 +258,7 @@ const useBubbleMotion = (layout: ReturnType<typeof pack>, width: number, contain
     d.node.style.transition = "transform 180ms ease-out"
     d.node.style.transform = ""
     d.node.style.zIndex = ""
+    delete d.node.dataset.dragging
     drag.current = null
   }
   return { down, move, up, suppressClick }
@@ -337,7 +339,7 @@ export const BubbleMap = ({ items, filters, now, criteria, hasPulse = false, max
               data-signal={signal}
               data-multi-signal={ring === undefined ? undefined : ""}
               data-featured={index < 3 && r >= 44}
-              style={{ width: r * 2, height: r * 2, left: x - r, top: y - r, ...(ring === undefined ? {} : { "--signal-ring": ring } as CSSProperties) }}
+              style={{ width: r * 2, height: r * 2, left: x - r, top: y - r, "--float-delay": `${-index * .37}s`, "--float-duration": `${3.8 + (index % 5) * .31}s`, ...(ring === undefined ? {} : { "--signal-ring": ring }), } as CSSProperties}
               aria-current={selected === pool.address || selected === pool.base.address}
               aria-label={`${pool.name}, ${readout.detail}, ${signals || verdictLabel(verdict)}`}
               title={`${pool.name} · ${readout.detail} · ${signals || verdictLabel(verdict)}`}
