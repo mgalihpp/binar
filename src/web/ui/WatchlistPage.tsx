@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { memo, useMemo, useRef } from "react"
 import type { PoolsResult } from "../../domain/Report.ts"
 import { say, tell } from "../../report/language.ts"
 import { type Remote, type SelectPool, useSavedSorting } from "./data.ts"
@@ -28,7 +28,7 @@ interface WatchlistPageProps {
   readonly onInspect: (address: string) => void
 }
 
-export const WatchlistPage = ({ onInspect, onSelect, remote, selected, watchlist }: WatchlistPageProps) => {
+export const WatchlistPage = memo(({ onInspect, onSelect, remote, selected, watchlist }: WatchlistPageProps) => {
   const { error, isLoading, reload } = remote
   const { cycle, sorting } = useSavedSorting("watchlistSorting", SORTS)
   // Menambah atau menghapus pool mengganti URL-nya; baris yang lama tetap tampil selagi data baru diambil.
@@ -36,9 +36,13 @@ export const WatchlistPage = ({ onInspect, onSelect, remote, selected, watchlist
   if (remote.data !== null) latest.current = remote.data
   const data = remote.data ?? latest.current
 
-  const found = new Map(data?.pools.map((assessment) => [assessment.pool.address as string, assessment]))
-  const pools = sortPools(watchlist.flatMap(({ address }) => found.get(address) ?? []), sorting)
-  const missing = watchlist.filter(({ address }) => !found.has(address))
+  const { pools, missing } = useMemo(() => {
+    const found = new Map(data?.pools.map((assessment) => [assessment.pool.address as string, assessment]))
+    return {
+      pools: sortPools(watchlist.flatMap(({ address }) => found.get(address) ?? []), sorting),
+      missing: watchlist.filter(({ address }) => !found.has(address))
+    }
+  }, [data, sorting, watchlist])
   const isPending = remote.data === null && error === null
   return (
     <>
@@ -56,4 +60,4 @@ export const WatchlistPage = ({ onInspect, onSelect, remote, selected, watchlist
       )}
     </>
   )
-}
+})

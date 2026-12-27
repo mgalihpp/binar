@@ -6,7 +6,7 @@ import { usd } from "../../report/format.ts"
 import { say, tell } from "../../report/language.ts"
 import { groupLabel, sideLabel, traderName } from "../../report/trades.ts"
 import { loadCustomSound, MAX_SOUND_BYTES, playSound, saveCustomSound, type SoundKey, TONE_KEYS, toneName } from "./alertSound.ts"
-import { clearHistory, deleteRule, DURATIONS, type Position, POSITIONS, saveRule, setLook, useAlerts } from "./alertStore.ts"
+import { clearHistory, deleteRule, DURATIONS, type Position, POSITIONS, saveRule, setLook, useActiveAlertCount, useAlertRule, useAlerts } from "./alertStore.ts"
 import { visitAlert, visitToken } from "./data.ts"
 import { Elapsed, Icon, Switch, TokenIcon } from "./parts.tsx"
 import { Select } from "./Menu.tsx"
@@ -269,7 +269,7 @@ const AlertsSheet = ({ initial, onClose }: { initial: View; onClose: () => void 
 
 export const AlertsButton = () => {
   const [isOpen, setIsOpen] = useState(false)
-  const active = useAlerts().rules.filter(({ isOn }) => isOn).length
+  const active = useActiveAlertCount()
   return (
     <>
       <button type="button" className="round alerts-button" aria-label={say("Atur alert", "Manage alerts")} title={say("Atur alert", "Manage alerts")} onClick={() => setIsOpen(true)}>
@@ -283,7 +283,7 @@ export const AlertsButton = () => {
 /** Membuka aturan token yang sedang dilihat. */
 export const TokenAlertButton = ({ token }: { token: Token }) => {
   const [isOpen, setIsOpen] = useState(false)
-  const rule = useAlerts().rules.find(({ mint }) => mint === token.mint)
+  const rule = useAlertRule(token.mint)
   return (
     <>
       <button type="button" className="chip-button" data-active={rule?.isOn ? "" : undefined} onClick={() => setIsOpen(true)}>

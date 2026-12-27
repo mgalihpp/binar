@@ -1,4 +1,4 @@
-import { type PointerEvent, useCallback, useEffect, useState, useSyncExternalStore } from "react"
+import { type PointerEvent, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { Candle } from "../../domain/Chart.ts"
 import type { Pool, Timeframe } from "../../domain/Pool.ts"
@@ -124,8 +124,10 @@ export const useRemote = <A>(url: string | null, hold: Hold): Remote<A> => {
     }
   }, [url, attempt, hold])
 
-  const isCurrent = state.url === url
-  return { data: isCurrent ? state.data : null, error: isCurrent ? state.error : null, isLoading, isRefreshing, reload }
+  const data = state.url === url ? state.data : null
+  const error = state.url === url ? state.error : null
+  // Identitas objek stabil selama isinya sama, supaya komponen induk yang di-memo tidak ikut dirender ulang.
+  return useMemo<Remote<A>>(() => ({ data, error, isLoading, isRefreshing, reload }), [data, error, isLoading, isRefreshing, reload])
 }
 
 export const LIVE_MS = 5_000
@@ -233,17 +235,18 @@ const ticks = new Set<() => void>()
 let ticking: ReturnType<typeof setInterval> | undefined
 
 /** Detik saat ini. Satu timer dipakai bersama semua yang menampilkannya. */
-export const useSecond = (): number =>
-  useSyncExternalStore((listener) => {
-    ticks.add(listener)
-    ticking ??= setInterval(() => { for (const tick of ticks) tick() }, 1_000)
-    return () => {
-      ticks.delete(listener)
-      if (ticks.size > 0) return
-      clearInterval(ticking)
-      ticking = undefined
-    }
-  }, () => Math.floor(Date.now() / 1_000))
+const getSecond = (): number => Math.floor(Date.now() / 1_000)
+export const subscribeSeconds = (listener: () => void): (() => void) => {
+  ticks.add(listener)
+  ticking ??= setInterval(() => { for (const tick of ticks) tick() }, 1_000)
+  return () => {
+    ticks.delete(listener)
+    if (ticks.size > 0) return
+    clearInterval(ticking)
+    ticking = undefined
+  }
+}
+export const useSecond = (): number => useSyncExternalStore(subscribeSeconds, getSecond, getSecond)
 
 export const TOKEN_TABS = ["overview", "trades", "holders", "lps"] as const
 export type TokenTab = typeof TOKEN_TABS[number]
@@ -302,12 +305,12 @@ export const useRoute = (): Navigation => {
     visits.add(go)
     return () => void visits.delete(go)
   }, [go])
-  const showTab = (tab: TokenTab) => {
+  const showTab = useCallback((tab: TokenTab) => {
     if (route.page !== "token") return
     const next = { ...route, tab }
     history.replaceState(null, "", pathOf(next))
     setRoute(next)
-  }
+  }, [route])
   return { route, go, showTab }
 }
 
@@ -315,10 +318,11 @@ export const useRoute = (): Navigation => {
 export const useSavedChoice = <K extends string>(name: string, options: ReadonlyArray<K>, initial: K): readonly [K, (choice: K) => void] => {
   const key = `binar.${name}`
   const [choice, setChoice] = useState(() => options.find((option) => option === localStorage.getItem(key)) ?? initial)
-  return [choice, (next) => {
+  const choose = useCallback((next: K) => {
     setChoice(next)
     localStorage.setItem(key, next)
-  }]
+  }, [key])
+  return [choice, choose]
 }
 
 interface SavedSorting<K extends string> {
@@ -332,15 +336,13 @@ interface SavedSorting<K extends string> {
 export const useSavedSorting = <K extends string>(name: string, sorts: Readonly<Record<K, { readonly first: Direction }>>): SavedSorting<K> => {
   const key = `binar.${name}`
   const [sorting, setSorting] = useState(() => parseSorting(localStorage.getItem(key), Object.keys(sorts) as Array<K>))
-  const save = (next: Sorting<K>) => {
+  const save = useCallback((next: Sorting<K>) => {
     setSorting(next)
     localStorage.setItem(key, JSON.stringify(next))
-  }
-  return {
-    sorting,
-    toggle: (chosen) => save(toggleSort(sorting, chosen, sorts[chosen].first)),
-    flip: (chosen) => save(flipSort(sorting, chosen)),
-    cycle: (chosen) => save(cycleSort(sorting, chosen, sorts[chosen].first)),
-    reset: () => save({} as Sorting<K>)
-  }
+  }, [key])
+  const toggle = useCallback((chosen: K) => save(toggleSort(sorting, chosen, sorts[chosen].first)), [save, sorting, sorts])
+  const flip = useCallback((chosen: K) => save(flipSort(sorting, chosen)), [save, sorting])
+  const cycle = useCallback((chosen: K) => save(cycleSort(sorting, chosen, sorts[chosen].first)), [save, sorting, sorts])
+  const reset = useCallback(() => save({} as Sorting<K>), [save])
+  return { sorting, toggle, flip, cycle, reset }
 }

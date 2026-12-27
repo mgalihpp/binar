@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react"
+import { useCallback, useSyncExternalStore } from "react"
 import type { Pool } from "../../domain/Pool.ts"
 import { say } from "../../report/language.ts"
 import { isRecent, recentPool, type RecentSearch } from "./recent.ts"
@@ -55,15 +55,24 @@ export const toggleWatched = (entry: Watched): void => {
   for (const listener of listeners) listener()
 }
 
-/** Untuk tombol yang menyimpan atau menghapus satu pool. */
+/**
+ * Untuk tombol yang menyimpan atau menghapus satu pool.
+ * Snapshot-nya nilai turunan pool ini saja, jadi perubahan watchlist lain tidak me-render ulang tombol ini.
+ */
 export const useWatchToggle = (pool: Pool) => {
-  const entries = useWatchlist()
-  const isWatched = entries.some(({ address }) => address === pool.address)
-  const isFull = !isWatched && entries.length >= MAX_WATCHED
+  const status = useSyncExternalStore(subscribe, () => {
+    const entries = read()
+    const isWatched = entries.some(({ address }) => address === pool.address)
+    return `${isWatched}:${!isWatched && entries.length >= MAX_WATCHED}`
+  })
+  const [watched, full] = status.split(":")
+  const isWatched = watched === "true"
+  const isFull = full === "true"
   const label = isWatched
     ? say("Hapus dari watchlist", "Remove from watchlist")
     : isFull
       ? say(`Watchlist penuh, maksimal ${MAX_WATCHED} pool`, `Watchlist is full, ${MAX_WATCHED} pools max`)
       : say("Simpan ke watchlist", "Save to watchlist")
-  return { isFull, isWatched, label, toggle: () => toggleWatched(recentPool(pool)) }
+  const toggle = useCallback(() => toggleWatched(recentPool(pool)), [pool])
+  return { isFull, isWatched, label, toggle }
 }

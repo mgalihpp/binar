@@ -1,14 +1,15 @@
-import { type MouseEvent, type ReactNode, useMemo, useRef, useState } from "react"
+import { memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react"
 import { groupHits, type RadarHit, type RadarResult, type SignalKind, type TokenGroup } from "../../domain/Radar.ts"
 import { compact, percent, usd } from "../../report/format.ts"
 import { netResult, resultLabel } from "../../report/summary.ts"
 import { type Remote, type SelectPool, useSavedChoice, useSavedSorting } from "./data.ts"
 import { FilterSheet } from "./filters.tsx"
 import { applyRadarFilters, countFilters, loadFilters, saveFilters } from "./poolFilters.ts"
+import { useLanguage } from "./language.tsx"
 import { ListControls, VERDICT_TABS, type VerdictTab } from "./ListControls.tsx"
 import { useBoardOrder } from "./boardOrder.ts"
 import { RADAR_SORT_KEYS, RADAR_SORTS, sortHits } from "./poolSort.ts"
-import { usePoolMenu } from "./PoolMenu.tsx"
+import { type OpenPoolMenu, usePoolMenu } from "./PoolMenu.tsx"
 import { PullToRefresh } from "./PullToRefresh.tsx"
 import { useSidewaysWheel } from "./sidewaysWheel.ts"
 import { AgeBadge, Bone, FeeBadge, Icon, Notice, PoolIcons, PoolName, StepBadge, toneOf, VerdictBadge } from "./parts.tsx"
@@ -36,11 +37,12 @@ const HitFacts = ({ values }: { values: ReadonlyArray<ReactNode> }) => (
   <dl className="hit-facts">{factLabels().map((label, i) => <div key={label}><dt>{label}</dt><dd>{values[i]}</dd></div>)}</dl>
 )
 
-const HitCard = ({ hit: { assessment, pulse, signals }, now, onMenu, onSelect }: { hit: RadarHit; now: number; onSelect: () => void; onMenu: (event: MouseEvent<HTMLElement>) => void }) => {
+// Handler dibuat di dalam kartu dari callback yang stabil, supaya memo bisa menahan kartu yang tidak berubah saat papan digeser.
+const HitCard = memo(({ hit: { assessment, pulse, signals }, now, onOpenMenu, onSelect }: { hit: RadarHit; now: number; onSelect: SelectPool; onOpenMenu: OpenPoolMenu }) => {
   const { estimate, pool, score, verdict } = assessment
   return (
     <li>
-      <button type="button" className="hit" onClick={onSelect} onContextMenu={onMenu}>
+      <button type="button" className="hit" onClick={() => onSelect(assessment)} onContextMenu={(event) => onOpenMenu(assessment, event)}>
         <span className="who">
           <PoolIcons pool={pool} />
           <span className="stack"><PoolName pool={pool} /><span className="sub"><StepBadge pool={pool} /><FeeBadge pool={pool} /><AgeBadge pool={pool} now={now} /></span></span>
@@ -66,7 +68,7 @@ const HitCard = ({ hit: { assessment, pulse, signals }, now, onMenu, onSelect }:
       </button>
     </li>
   )
-}
+})
 
 const HitSkeleton = () => (
   <li aria-hidden="true">
@@ -81,7 +83,8 @@ const HitSkeleton = () => (
   </li>
 )
 
-export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; onSelect: SelectPool }) => {
+export const RadarPage = memo(({ onSelect, remote }: { remote: Remote<RadarResult>; onSelect: SelectPool }) => {
+  useLanguage()
   const { data, error, isLoading, reload } = remote
   const [verdict, setVerdict] = useSavedChoice("radarVerdict", VERDICT_TABS, "semua")
   const { flip, reset, sorting, toggle } = useSavedSorting("radarSorting", RADAR_SORTS)
@@ -100,17 +103,20 @@ export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; o
   const isShown = (tab: VerdictTab) => ({ assessment }: RadarHit) => tab === "semua" || assessment.verdict === tab
   const filterCount = countFilters(filters)
   const isNarrowed = filterCount > 0 || verdict !== "semua"
-  const change = (next: typeof filters) => {
+  const change = useCallback((next: typeof filters) => {
     setFilters(next)
     saveFilters("binar.radarFilters", next)
-  }
+  }, [])
+  const countOf = useCallback((tab: VerdictTab) => (data === null ? <Bone>00</Bone> : matching.filter(isShown(tab)).length), [data, matching])
+  // Pengelompokan tidak dihitung ulang saat kolom digeser; yang berubah hanya transformasinya.
+  const columns = useMemo(() => (data === null ? [] : groupHits({ generatedAt: data.generatedAt, hits: matching.filter(isShown(verdict)) }).toSorted((a, b) => order.indexOf(a.group) - order.indexOf(b.group))), [data, matching, verdict, order])
   return (
     <>
       <PullToRefresh isLoading={isLoading} onRefresh={reload} />
       <PageHead title="Radar" />
       <ListControls
         verdict={verdict}
-        countOf={(tab) => (data === null ? <Bone>00</Bone> : matching.filter(isShown(tab)).length)}
+        countOf={countOf}
         onVerdict={setVerdict}
         sorts={RADAR_SORTS}
         sortKeys={RADAR_SORT_KEYS}
@@ -132,7 +138,7 @@ export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; o
             </section>
           ))
           : null}
-        {data === null ? null : groupHits({ generatedAt: data.generatedAt, hits: matching.filter(isShown(verdict)) }).toSorted((a, b) => order.indexOf(a.group) - order.indexOf(b.group)).map(({ group, hits }) => (
+        {data === null ? null : columns.map(({ group, hits }) => (
           <section key={group} className="column" aria-labelledby={`group-${group}`} data-dragged={dragged === group ? "" : undefined} style={{ transform: shiftOf(group) }}>
             <h2 id={`group-${group}`} title={say("Geser untuk mengubah urutan", "Drag to reorder")} onPointerDown={(event) => start(group, event)}>
               <button
@@ -153,7 +159,7 @@ export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; o
             {hits.length === 0 ? <p className="empty">{isNarrowed ? say("Tidak ada yang cocok", "No matches") : say("Belum ada lonjakan", "No spikes right now")}</p> : null}
             <ul aria-busy="false">
               {hits.map((hit) => (
-                <HitCard key={hit.assessment.pool.address} hit={hit} now={data.generatedAt} onSelect={() => onSelect(hit.assessment)} onMenu={openMenu(hit.assessment)} />
+                <HitCard key={hit.assessment.pool.address} hit={hit} now={data.generatedAt} onSelect={onSelect} onOpenMenu={openMenu} />
               ))}
             </ul>
           </section>
@@ -165,4 +171,4 @@ export const RadarPage = ({ onSelect, remote }: { remote: Remote<RadarResult>; o
         : null}
     </>
   )
-}
+})

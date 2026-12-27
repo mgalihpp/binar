@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from "react"
+import { memo, useCallback, useMemo, useState } from "react"
 import type { ScreenResult } from "../../domain/Report.ts"
 import { type Remote, type SelectPool, useSavedChoice, useSavedSorting } from "./data.ts"
 import { FilterSheet } from "./filters.tsx"
@@ -9,6 +9,7 @@ import { PoolTable } from "./PoolTable.tsx"
 import { words } from "../../domain/Words.ts"
 import { PageHead } from "./PageHead.tsx"
 import { say, tell } from "../../report/language.ts"
+import { useLanguage } from "./language.tsx"
 import { ListControls, VERDICT_TABS, type VerdictTab } from "./ListControls.tsx"
 import { SORT_KEYS, SORTS, sortPools } from "./poolSort.ts"
 
@@ -36,7 +37,8 @@ interface ScreenPageProps {
   readonly onSelect: SelectPool
 }
 
-export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
+export const ScreenPage = memo(({ onSelect, remote, selected }: ScreenPageProps) => {
+  const language = useLanguage()
   const [verdict, setVerdict] = useSavedChoice("verdict", VERDICT_TABS, "semua")
   const { cycle, flip, reset, sorting, toggle } = useSavedSorting("sorting", SORTS)
   const [filters, setFilters] = useState(() => loadFilters("binar.filters"))
@@ -50,19 +52,24 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
     return sortPools(chosen, sorting)
   }, [matching, sorting, verdict])
 
-  const shown = visible.slice(0, limit)
+  const shown = useMemo(() => visible.slice(0, limit), [visible, limit])
   const isFirstLoad = data === null && error === null
   const filterCount = countFilters(filters)
-  const countOf = (tab: VerdictTab): ReactNode =>
-    data === null ? <Bone>00</Bone> : tab === "semua" ? matching.length : matching.filter((assessment) => assessment.verdict === tab).length
-  const chooseVerdict = (tab: VerdictTab) => {
+  const countOf = useCallback((tab: VerdictTab) =>
+    data === null ? <Bone>00</Bone> : tab === "semua" ? matching.length : matching.filter((assessment) => assessment.verdict === tab).length,
+  [data, matching])
+  const chooseVerdict = useCallback((tab: VerdictTab) => {
     setVerdict(tab)
     setLimit(PAGE_SIZE)
-  }
-  const change = (next: typeof filters) => {
+  }, [setVerdict])
+  const change = useCallback((next: typeof filters) => {
     setFilters(next)
     saveFilters("binar.filters", next)
-  }
+  }, [])
+  const more = useMemo(() => (visible.length <= limit
+    ? null
+    : <button type="button" className="button more" onClick={() => setLimit((current) => current + PAGE_SIZE)}>{say("Tampilkan", "Show")} {Math.min(PAGE_SIZE, visible.length - limit)} {say("pool lagi", "more pools")}</button>),
+  [visible.length, limit, language])
 
   return (
     <>
@@ -97,9 +104,7 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
         : null}
       {visible.length === 0 && !isFirstLoad ? null : (
         <PoolTable pools={shown} now={data?.generatedAt ?? 0} skeletons={isFirstLoad ? 12 : 0} selected={selected} sorting={sorting} onSort={cycle} onSelect={onSelect}>
-          {visible.length > limit
-            ? <button type="button" className="button more" onClick={() => setLimit(limit + PAGE_SIZE)}>{say("Tampilkan", "Show")} {Math.min(PAGE_SIZE, visible.length - limit)} {say("pool lagi", "more pools")}</button>
-            : null}
+          {more}
         </PoolTable>
       )}
       {isFilterOpen
@@ -107,4 +112,4 @@ export const ScreenPage = ({ onSelect, remote, selected }: ScreenPageProps) => {
         : null}
     </>
   )
-}
+})

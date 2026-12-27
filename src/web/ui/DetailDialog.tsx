@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect, useRef } from "react"
+import { type ReactNode, useCallback, useLayoutEffect, useRef } from "react"
 import type { Hold } from "./data.ts"
 import { dismiss, present, WIDE } from "./motion.ts"
 
@@ -30,11 +30,11 @@ export const DetailDialog = ({ children, hold, label, onClose }: DetailDialogPro
     return () => wide.removeEventListener("change", show)
   }, [])
 
-  const close = () => {
+  const close = useCallback(() => {
     const element = dialog.current
     if (element?.matches(":modal")) dismiss(element, { opacity: 0 })
     else onClose()
-  }
+  }, [onClose])
 
   return (
     <dialog

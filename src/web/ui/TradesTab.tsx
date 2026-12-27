@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react"
+import { memo, type ReactNode, useState } from "react"
 import { isInGroup, sumBySide, type TopTrader, type Trade, type Trader, WATCHED_GROUPS } from "../../domain/Trade.ts"
 import { withWhale } from "../../domain/WalletSize.ts"
 import { compact, signed, signedPercent, usd } from "../../report/format.ts"
@@ -248,10 +248,10 @@ const TopTraders = ({ onOpen, token: { mint, priceUsd } }: TokenProps) => {
   )
 }
 
-export const TradesTab = ({ onOpen, token }: TokenProps) => (
+export const TradesTab = memo(({ onOpen, token }: TokenProps) => (
   <>
     <Entrants token={token} onOpen={onOpen} />
     <RecentTrades token={token} onOpen={onOpen} />
     <TopTraders token={token} onOpen={onOpen} />
   </>
-)
+))

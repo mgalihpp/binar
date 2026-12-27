@@ -1,5 +1,6 @@
-import { type ComponentProps, StrictMode, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { type ComponentProps, memo, StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
+import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { RadarResult } from "../../domain/Radar.ts"
 import type { PoolsResult, ScreenResult, TokenReport } from "../../domain/Report.ts"
 import { type ListPage, type SelectPool, type TokenTab, useHold, useRemote, useRoute } from "./data.ts"
@@ -19,7 +20,12 @@ import { WatchlistPage } from "./WatchlistPage.tsx"
 import { say } from "../../report/language.ts"
 import { LanguageSwitch, useLanguage } from "./language.tsx"
 
-const TokenRoute = ({ address, onBack, ...props }: { address: string } & Omit<ComponentProps<typeof TokenPage>, "remote" | "chosen" | "onChoose">) => {
+const EMPTY_POOLS: ReadonlyArray<PoolAssessment> = []
+
+// Di-memo: perubahan data daftar di belakang dialog tidak boleh me-render ulang laporan yang terbuka.
+const TokenRoute = memo(({ address, onBack, ...props }: { address: string } & Omit<ComponentProps<typeof TokenPage>, "remote" | "chosen" | "onChoose">) => {
+  // Berlangganan bahasa sendiri: memo tidak boleh menahan teks lama saat bahasa diganti dari App.
+  useLanguage()
   const hold = useHold()
   const [chosen, choose] = useState(address)
   const remote = useRemote<TokenReport>(`/api/token/${encodeURIComponent(chosen)}`, hold)
@@ -36,7 +42,18 @@ const TokenRoute = ({ address, onBack, ...props }: { address: string } & Omit<Co
       )}
     </DetailDialog>
   )
-}
+})
+
+/** Cuma jumlah hit radar yang berubah-ubah di sini; sisanya dari alamat halaman aktif. */
+const Tabs = memo(({ active, hits, onSwitch }: { active: ListPage; hits: number; onSwitch: (page: ListPage) => void }) => (
+  <>
+    <button type="button" aria-current={active === "screen" ? "page" : undefined} onClick={() => onSwitch("screen")}><Icon name="screen" />Screening</button>
+    <button type="button" aria-current={active === "radar" ? "page" : undefined} onClick={() => onSwitch("radar")}>
+      <Icon name="radar" />Radar{hits === 0 ? null : <span key={hits} className="count">{hits}</span>}
+    </button>
+    <button type="button" aria-current={active === "watchlist" ? "page" : undefined} onClick={() => onSwitch("watchlist")}><Icon name="star" />Watchlist</button>
+  </>
+))
 
 const App = () => {
   useLanguage()
@@ -73,6 +90,8 @@ const App = () => {
   }, [])
 
   const listScroll = useRef(0)
+  const navigation = useRef({ list, isReport: route.page === "token" })
+  navigation.current = { list, isReport: route.page === "token" }
   const shownRoute = useRef(route)
 
   // Di layar sempit daftar dan laporan bergantian memakai scroll halaman yang sama.
@@ -84,44 +103,45 @@ const App = () => {
     if (!matchMedia(WIDE).matches) scrollTo(0, route.page === "token" ? 0 : listScroll.current)
   }, [route])
 
-  const open = (page: ListPage) => {
+  // Callback stabil: halaman daftar dan dialog yang di-memo hanya dirender ulang bila propnya benar-benar berubah.
+  const open = useCallback((page: ListPage) => {
     setListPage(page)
     go({ page })
-  }
-  const switchTo = (page: ListPage) => {
+  }, [go])
+  const switchTo = useCallback((page: ListPage) => {
     listScroll.current = 0
     open(page)
     scrollTo(0, 0)
-  }
+  }, [open])
   /** Alamat pool atau token. Laporannya mengikuti pool yang dibuka. */
-  const inspect = (address: string, tab: TokenTab = "overview") => {
-    if (route.page !== "token") listScroll.current = scrollY
-    setListPage(list)
+  const inspect = useCallback((address: string, tab: TokenTab = "overview") => {
+    const { isReport, list: currentList } = navigation.current
+    if (!isReport) listScroll.current = scrollY
+    setListPage(currentList)
     go({ page: "token", address, tab })
-  }
-  const select: SelectPool = ({ pool }, tab) => inspect(pool.address, tab)
+  }, [go])
+  const select = useCallback<SelectPool>(({ pool }, tab) => inspect(pool.address, tab), [inspect])
+  const backToList = useCallback(() => open(listPage), [open, listPage])
+  const closeSearch = useCallback(() => setIsSearching(false), [])
+  const openSearch = useCallback(() => setIsSearching(true), [])
   // Hanya pool yang diklik dari daftar yang boleh tampil duluan; alamat token menunggu laporannya selesai.
-  const listed = (list === "watchlist" ? watched.data : screen.data)?.pools ?? []
-  const clicked = route.page === "token" ? listed.find(({ pool }) => pool.address === route.address) : undefined
-  const known = clicked === undefined ? [] : listed.filter(({ pool }) => pool.base.address === clicked.pool.base.address)
-  const selected = route.page === "token" ? route.address : null
-
-  const tabs = (
-    <>
-      <button type="button" aria-current={list === "screen" ? "page" : undefined} onClick={() => switchTo("screen")}><Icon name="screen" />Screening</button>
-      <button type="button" aria-current={list === "radar" ? "page" : undefined} onClick={() => switchTo("radar")}>
-        <Icon name="radar" />Radar{radar.data === null || radar.data.hits.length === 0 ? null : <span key={radar.data.hits.length} className="count">{radar.data.hits.length}</span>}
-      </button>
-      <button type="button" aria-current={list === "watchlist" ? "page" : undefined} onClick={() => switchTo("watchlist")}><Icon name="star" />Watchlist</button>
-    </>
-  )
+  const listed = (list === "watchlist" ? watched.data : screen.data)?.pools ?? EMPTY_POOLS
+  const selectedAddress = route.page === "token" ? route.address : null
+  const known = useMemo(() => {
+    if (selectedAddress === null) return EMPTY_POOLS
+    const clicked = listed.find(({ pool }) => pool.address === selectedAddress)
+    return clicked === undefined ? EMPTY_POOLS : listed.filter(({ pool }) => pool.base.address === clicked.pool.base.address)
+  }, [listed, selectedAddress])
+  // Di desktop laporan berupa modal. Daftar di belakangnya tidak perlu berubah saat modal dibuka.
+  const selected = matchMedia(WIDE).matches ? null : selectedAddress
+  const hits = radar.data?.hits.length ?? 0
 
   return (
     <div className={`app${route.page === "token" ? " has-token" : hasOpenedReport.current ? " is-back" : ""}`}>
       <header className="topbar">
         <button type="button" className="brand" onClick={() => switchTo("screen")}><img src={icon} alt="" />Binar</button>
-        <nav aria-label={say("Halaman", "Pages")}>{tabs}</nav>
-        <button type="button" className="search-button" aria-label={say("Cari token atau pool", "Search tokens or pools")} onClick={() => setIsSearching(true)}><Icon name="search" /><span>{say("Cari token atau pool", "Search tokens or pools")}</span><kbd>/</kbd></button>
+        <nav aria-label={say("Halaman", "Pages")}><Tabs active={list} hits={hits} onSwitch={switchTo} /></nav>
+        <button type="button" className="search-button" aria-label={say("Cari token atau pool", "Search tokens or pools")} onClick={openSearch}><Icon name="search" /><span>{say("Cari token atau pool", "Search tokens or pools")}</span><kbd>/</kbd></button>
         <AlertsButton />
         <LanguageSwitch />
       </header>
@@ -134,13 +154,13 @@ const App = () => {
             : <ScreenPage remote={screen} selected={selected} onSelect={select} />}
       </main>
       {route.page === "token"
-        ? <TokenRoute key={route.address} address={route.address} tab={route.tab} onTab={showTab} alert={route.alert} known={known} onBack={() => open(listPage)} />
+        ? <TokenRoute key={route.address} address={route.address} tab={route.tab} onTab={showTab} alert={route.alert} known={known} onBack={backToList} />
         : null}
       <div className="dock">
-        <nav className="tabbar" aria-label={say("Halaman", "Pages")}>{tabs}</nav>
-        <button type="button" className="search-fab" aria-label={say("Cari token atau pool", "Search tokens or pools")} onClick={() => setIsSearching(true)}><Icon name="search" /></button>
+        <nav className="tabbar" aria-label={say("Halaman", "Pages")}><Tabs active={list} hits={hits} onSwitch={switchTo} /></nav>
+        <button type="button" className="search-fab" aria-label={say("Cari token atau pool", "Search tokens or pools")} onClick={openSearch}><Icon name="search" /></button>
       </div>
-      {isSearching ? <SearchSheet pools={screen.data?.pools ?? null} onClose={() => setIsSearching(false)} onInspect={inspect} /> : null}
+      {isSearching ? <SearchSheet pools={screen.data?.pools ?? null} onClose={closeSearch} onInspect={inspect} /> : null}
       <TradeAlerts />
     </div>
   )
