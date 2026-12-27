@@ -2,7 +2,6 @@ export interface BubbleLayoutInput {
   readonly weights: ReadonlyArray<number>
   readonly width: number
   readonly maxHeight?: number
-  readonly compact?: boolean
 }
 
 export interface BubbleLayout {
@@ -11,8 +10,7 @@ export interface BubbleLayout {
 }
 
 /** Fungsi mandiri ini juga dijalankan di worker. Urutan kandidat mengikuti susunan bubble semula. */
-export function computeBubbleLayout({ weights, width, maxHeight, compact = false }: BubbleLayoutInput): BubbleLayout {
-  const ranks = new Map([...new Set(weights)].toSorted((a, b) => b - a).map((weight, index) => [weight, index]))
+export function computeBubbleLayout({ weights, width, maxHeight }: BubbleLayoutInput): BubbleLayout {
   const directions = Array.from({ length: 48 }, (_, step) => {
     const angle = step * Math.PI / 24
     return { x: Math.cos(angle), y: Math.sin(angle) }
@@ -20,10 +18,10 @@ export function computeBubbleLayout({ weights, width, maxHeight, compact = false
   const pack = (heightLimit: number, scale = 1, minScale = 1): BubbleLayout => {
     const fitted = Number.isFinite(heightLimit)
     const radiusLimit = Math.min(fitted ? 112 : 110, width * (fitted ? .29 : .24), Math.max(20, (heightLimit - 12) / 2))
-    const minRadius = Math.min(fitted ? 36 : 16, radiusLimit * .8) * minScale
+    const minRadius = Math.min(fitted ? 36 : 40, radiusLimit * .8) * minScale
     const maxRadius = minRadius + (radiusLimit - minRadius) * scale
     const ranked = weights.map((weight, index) => ({
-      index, r: minRadius + (maxRadius - minRadius) * Math.pow(weight, 1.3) / (compact ? 1 + (ranks.get(weight) ?? 0) * .7 : 1)
+      index, r: minRadius + (maxRadius - minRadius) * Math.pow(weight, 1.3)
     })).toSorted((a, b) => b.r - a.r)
     const circles: Array<{ index: number; x: number; y: number; r: number }> = []
     const gap = Math.max(2, 3 * scale)

@@ -222,6 +222,8 @@ export const BubbleMap = ({ items, filters, now, criteria, hasPulse = false, max
   selected?: string | null
 }) => {
   const container = useRef<HTMLDivElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
+  const centeredLayout = useRef("")
   const [width, setWidth] = useState(360)
   useLayoutEffect(() => {
     const element = container.current
@@ -237,16 +239,23 @@ export const BubbleMap = ({ items, filters, now, criteria, hasPulse = false, max
   const layoutInput = useMemo(() => ({
     weights: weightKey === "" ? [] : weightKey.split(",").map(Number),
     width,
-    compact: !hasPulse,
     ...(maxHeight === undefined ? {} : { maxHeight })
   }), [weightKey, width, maxHeight, hasPulse])
   const layout = useBubbleLayout(layoutInput)
+  useLayoutEffect(() => {
+    const hero = layout.circles[0]
+    const element = stage.current
+    const key = `${width}:${items.length}`
+    if (hasPulse || hero === undefined || element === null || centeredLayout.current === key) return
+    element.scrollTop = Math.max(0, hero.y - element.clientHeight / 2)
+    centeredLayout.current = key
+  }, [layout, width, items.length, hasPulse])
   const details = useMemo(() => new Map(items.map(({ assessment }, i) => [assessment.pool.address, measured.values[i]!])), [items, measured])
   const motion = useBubbleMotion(layout, width, container)
   const waiting = items.length > 0 && layout.circles.length === 0
   return (
     <section className="bubble-panel" data-mode={hasPulse ? "radar" : "screen"} aria-busy={waiting} aria-label={say("Peta bubble pool", "Pool bubble map")}>
-      <div className="bubble-stage">
+      <div className="bubble-stage" ref={stage}>
       {waiting ? <BubbleBones /> : null}
       <div className="bubble-cloud" ref={container} style={{ height: waiting ? 0 : layout.height }}
         onPointerDown={motion.down} onPointerMove={motion.move} onPointerUp={motion.up} onPointerCancel={motion.up}
@@ -266,7 +275,7 @@ export const BubbleMap = ({ items, filters, now, criteria, hasPulse = false, max
               data-signal={signal}
               data-multi-signal={ring === undefined ? undefined : ""}
               data-featured={index < 3 && r >= 44}
-              style={{ width: r * 2, height: r * 2, left: x - r, top: y - r, "--float-delay": `${-index * .37}s`, "--float-duration": `${3.8 + (index % 5) * .31}s`, ...(ring === undefined ? {} : { "--signal-ring": ring }), } as CSSProperties}
+              style={{ width: r * 2, height: r * 2, left: x - r, top: y - r, "--symbol-size": `${Math.max(11, Math.min(index < 3 && r >= 44 ? 20 : 16, r * 1.6 / Math.max(1, pool.base.symbol.length * .65)))}px`, "--float-delay": `${-index * .37}s`, "--float-duration": `${3.8 + (index % 5) * .31}s`, ...(ring === undefined ? {} : { "--signal-ring": ring }), } as CSSProperties}
               aria-current={selected === pool.address || selected === pool.base.address}
               aria-label={`${pool.name}, ${readout.detail}, ${signals || verdictLabel(verdict)}`}
               title={`${pool.name} · ${readout.detail} · ${signals || verdictLabel(verdict)}`}

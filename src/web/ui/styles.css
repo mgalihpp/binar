@@ -760,7 +760,7 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 }
 @keyframes bubble-bone-pulse { 50% { opacity: .45; } }
 
-.bubble-panel[data-mode="screen"] .bubble-cloud { max-width: 560px; }
+.bubble-panel[data-mode="screen"] .bubble-cloud { max-width: 800px; }
 .bubble-panel[data-mode="screen"] .pool-bubble[data-verdict] {
   border: 1px solid #303234;
   background: #232527;
@@ -768,11 +768,20 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 }
 .bubble-panel[data-mode="screen"] .pool-bubble[data-featured="true"] { border: 2px solid #e8e8e8; }
 .bubble-panel[data-mode="screen"] .pool-bubble:is(:hover, :focus-visible, [aria-current="true"]) { border: 2px solid #fff; z-index: 2; }
-.bubble-panel[data-mode="screen"] .pool-bubble[data-label="icon"] .bubble-art { opacity: .55; }
-.bubble-panel[data-mode="screen"] .pool-bubble[data-label="icon"] :is(.bubble-text, .bubble-verdict) { display: none; }
-.bubble-panel[data-mode="screen"] .pool-bubble[data-label="short"] :is(.bubble-text small, .bubble-verdict) { display: none; }
-.bubble-panel[data-mode="screen"] .pool-bubble[data-label="short"] .bubble-text { transform: none; }
-.bubble-panel[data-mode="screen"] .pool-bubble[data-label="short"] .bubble-text :is(strong, b) { font-size: 11px; }
+.bubble-panel[data-mode="screen"] .bubble-text { gap: 2px; }
+.bubble-panel[data-mode="screen"] .bubble-art::after { background: linear-gradient(180deg, rgba(0,0,0,.18), rgba(0,0,0,.68) 48%, rgba(0,0,0,.8)); }
+.bubble-panel[data-mode="screen"] .pool-bubble .bubble-text strong {
+  font-size: var(--symbol-size, 16px);
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.bubble-panel[data-mode="screen"] .bubble-text b { font-size: 18px; }
+.bubble-panel[data-mode="screen"] .bubble-text small { font-size: 12px; color: #e0e3e7; }
+.bubble-panel[data-mode="screen"] .pool-bubble[data-featured="true"] .bubble-text b { font-size: 24px; }
+.bubble-panel[data-mode="screen"] .bubble-verdict { font-size: 11px; bottom: 6%; }
 @media (max-width: 560px) {
   .controls:has(.view-switch) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; }
   .view-switch { grid-column: 1 / -1; justify-self: start; }
