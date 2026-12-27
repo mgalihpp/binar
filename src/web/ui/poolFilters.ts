@@ -47,6 +47,16 @@ export const PULSE_KEYS = Object.keys(PULSE_RANGES) as ReadonlyArray<PulseKey>
 export const LABELS = { ...RANGES, ...PULSE_RANGES }
 export type AnyRangeKey = RangeKey | PulseKey
 
+/** Nilai yang sama dengan yang dipakai oleh filter, termasuk data 30 menit di Radar. */
+export const filterMetric = (key: AnyRangeKey, assessment: PoolAssessment, now: number, pulse?: PoolWindow): number | null =>
+  key in RANGES ? RANGES[key as RangeKey].read(assessment, now) : pulse === undefined ? null : PULSE_RANGES[key as PulseKey].read(pulse)
+
+export const activeRangeKeys = (filters: Filters, hasPulse: boolean): ReadonlyArray<AnyRangeKey> =>
+  [...(hasPulse ? PULSE_KEYS : []), ...RANGE_KEYS].filter((key) => {
+    const range = filters.ranges[key]
+    return range !== undefined && (range.min !== "" || range.max !== "")
+  })
+
 export interface Filters {
   /** Teks mentah dari input, supaya angka yang sedang diketik tidak berubah sendiri. */
   readonly ranges: Partial<Record<AnyRangeKey, { readonly min: string; readonly max: string }>>

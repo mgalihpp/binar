@@ -15,6 +15,7 @@ const tabTone = (tab: VerdictTab): string => (tab === "semua" ? "all" : VERDICTS
 export const ARROWS = { asc: "ascending", desc: "descending" } as const satisfies Record<Direction, string>
 
 interface ListControlsProps<K extends string> {
+  readonly viewControl?: ReactNode
   readonly verdict: VerdictTab
   readonly countOf: (tab: VerdictTab) => ReactNode
   readonly onVerdict: (tab: VerdictTab) => void
@@ -31,7 +32,7 @@ interface ListControlsProps<K extends string> {
 }
 
 /** Status, urutan, dan filter. Dipakai Screening dan Radar. */
-export const ListControls = <K extends string>({ countOf, defaultSort, filterCount, onFilter, onFlipSort, onResetSort, onSort, onVerdict, sorting, sortKeys, sorts, verdict }: ListControlsProps<K>) => {
+export const ListControls = <K extends string>({ countOf, defaultSort, filterCount, onFilter, onFlipSort, onResetSort, onSort, onVerdict, sorting, sortKeys, sorts, verdict, viewControl }: ListControlsProps<K>) => {
   const chosen = sortKeys.filter((key) => sorting[key] !== undefined)
   const [only] = chosen
   const sortLabel = only === undefined ? tell(defaultSort) : chosen.length === 1 ? tell(sorts[only].label) : say(`${chosen.length} kriteria`, `${chosen.length} criteria`)
@@ -83,6 +84,7 @@ export const ListControls = <K extends string>({ countOf, defaultSort, filterCou
         <button type="button" className="round" aria-label="Filter" onClick={onFilter}>
           <Icon name="filter" />{filterCount > 0 ? <span className="count">{filterCount}</span> : null}
         </button>
+        {viewControl}
       </div>
     </div>
   )
