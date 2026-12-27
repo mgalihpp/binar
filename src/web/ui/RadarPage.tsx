@@ -1,4 +1,5 @@
-import { memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react"
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react"
+import { memoLocalized as memo } from "./language.tsx"
 import { groupHits, type RadarHit, type RadarResult, type SignalKind, type TokenGroup } from "../../domain/Radar.ts"
 import { compact, percent, usd } from "../../report/format.ts"
 import { netResult, resultLabel } from "../../report/summary.ts"

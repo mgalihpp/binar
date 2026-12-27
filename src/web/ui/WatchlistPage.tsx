@@ -1,4 +1,5 @@
-import { memo, useMemo, useRef } from "react"
+import { useMemo, useRef } from "react"
+import { memoLocalized as memo } from "./language.tsx"
 import type { PoolsResult } from "../../domain/Report.ts"
 import { say, tell } from "../../report/language.ts"
 import { type Remote, type SelectPool, useSavedSorting } from "./data.ts"

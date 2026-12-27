@@ -1,4 +1,5 @@
-import { memo, type ReactNode } from "react"
+import { type ReactNode } from "react"
+import { memoLocalized as memo } from "./language.tsx"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import { compact, percent, usd } from "../../report/format.ts"
 import { say, tell } from "../../report/language.ts"

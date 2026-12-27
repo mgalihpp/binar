@@ -1,4 +1,5 @@
-import { memo, useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
+import { memoLocalized as memo } from "./language.tsx"
 import type { ScreenResult } from "../../domain/Report.ts"
 import { type Remote, type SelectPool, useSavedChoice, useSavedSorting } from "./data.ts"
 import { FilterSheet } from "./filters.tsx"

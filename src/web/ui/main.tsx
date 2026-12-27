@@ -1,4 +1,5 @@
-import { type ComponentProps, memo, StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { type ComponentProps, StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { memoLocalized as memo } from "./language.tsx"
 import { createRoot, type Root } from "react-dom/client"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { RadarResult } from "../../domain/Radar.ts"

@@ -1,4 +1,5 @@
-import { memo, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { memoLocalized as memo } from "./language.tsx"
 import { createPortal } from "react-dom"
 import { makeTradeWatcher } from "../../alerts/tradeWatcher.ts"
 import type { TradeAlert } from "../../domain/TradeAlert.ts"

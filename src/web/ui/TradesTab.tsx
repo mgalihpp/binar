@@ -1,4 +1,5 @@
-import { memo, type ReactNode, useState } from "react"
+import { type ReactNode, useState } from "react"
+import { memoLocalized as memo } from "./language.tsx"
 import { isInGroup, sumBySide, type TopTrader, type Trade, type Trader, WATCHED_GROUPS } from "../../domain/Trade.ts"
 import { withWhale } from "../../domain/WalletSize.ts"
 import { compact, signed, signedPercent, usd } from "../../report/format.ts"
