@@ -1,10 +1,10 @@
-import { type ReactNode, useEffect, useRef, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import type { Verdict } from "../../domain/Assessment.ts"
 import type { Pool, TokenInfo } from "../../domain/Pool.ts"
 import { age, compact, elapsed, percent, shortAddress, usd } from "../../report/format.ts"
 import { stepName, verdictLabel, VERDICTS } from "../../report/summary.ts"
 import { say } from "../../report/language.ts"
-import { useSecond } from "./data.ts"
+import { subscribeSeconds } from "./data.ts"
 
 const PATHS = {
   screen: "M4 6h16M7 12h10M10 18h4",
@@ -150,8 +150,14 @@ export const Facts = ({ items }: { items: ReadonlyArray<readonly [label: string,
 /** Nilai yang berubah saat data diperbarui muncul halus, bukan berganti mendadak. */
 export const Live = ({ children }: { children: string }) => <span key={children} className="live">{children}</span>
 
-/** Berdetak tiap detik. */
-export const Elapsed = ({ since }: { since: number }) => <>{elapsed(since, useSecond() * 1_000)}</>
+/**
+ * Berdetak tiap detik, tapi hanya dirender ulang saat teksnya berubah:
+ * React membandingkan snapshot string ini, jadi "3 jam" tidak dirender ulang tiap detik.
+ */
+export const Elapsed = ({ since }: { since: number }) => {
+  const text = useSyncExternalStore(subscribeSeconds, () => elapsed(since, Date.now()), () => elapsed(since, Date.now()))
+  return <>{text}</>
+}
 
 /** Garis tipis yang berjalan selama data diambil. Tingginya nol, jadi tidak menggeser apa pun. */
 export const ProgressLine = ({ isActive }: { isActive: boolean }) => <i className="progress" data-active={isActive ? "" : undefined} aria-hidden="true" />

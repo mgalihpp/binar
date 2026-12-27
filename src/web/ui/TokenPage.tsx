@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react"
+import { memo, type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { PoolAssessment, Verdict } from "../../domain/Assessment.ts"
 import type { Section } from "../../domain/OnChain.ts"
 import type { Risk } from "../../domain/Risk.ts"
@@ -101,7 +101,7 @@ type PoolSection<K extends "bins" | "lps"> = TokenReport[K] | "loading"
 
 const TileBones = () => <><b><Bone>24</Bone></b><small><Bone>{say("membaca Solana", "reading Solana")}</Bone></small></>
 
-const Insiders = ({ lps, report: { holders, labels } }: { report: TokenReport; lps: PoolSection<"lps"> }) => {
+const Insiders = memo(({ lps, report: { holders, labels } }: { report: TokenReport; lps: PoolSection<"lps"> }) => {
   const kols = labels.status === "ok" ? labels.data.holdings.filter(({ label }) => label.kind === "kol") : null
   const tiles: ReadonlyArray<readonly [string, string | null, string]> = [
     [say("KOL memegang", "KOLs holding"), kols === null ? "n/a" : String(kols.length), kols === null ? say("tidak tersedia", "unavailable") : `${percent(kols.reduce((sum, { supplyPct }) => sum + supplyPct, 0))} ${say("suplai", "of supply")}`],
@@ -114,7 +114,7 @@ const Insiders = ({ lps, report: { holders, labels } }: { report: TokenReport; l
       {tiles.map(([label, value, note]) => <li key={label}><span>{label}</span>{value === null ? <TileBones /> : <><b><Live>{value}</Live></b><small>{note}</small></>}</li>)}
     </ul>
   )
-}
+})
 
 const InsidersSkeleton = () => (
   <ul className="tiles" aria-hidden="true">
@@ -164,7 +164,7 @@ interface PoolOverviewProps {
   readonly bins: PoolSection<"bins">
 }
 
-const PoolOverview = ({ assessment, bins: liquidity, now }: PoolOverviewProps) => {
+const PoolOverview = memo(({ assessment, bins: liquidity, now }: PoolOverviewProps) => {
   const { estimate, pool } = assessment
   const { day } = pool
   const bins = binsInRange(assessment)
@@ -240,7 +240,7 @@ const PoolOverview = ({ assessment, bins: liquidity, now }: PoolOverviewProps) =
       </Card>
     </>
   )
-}
+})
 
 const Safety = ({ report: { facts, mintRisks, token } }: { report: TokenReport }) => {
   const authority = (value: string | null, empty: string) =>
@@ -285,7 +285,7 @@ const Labels = ({ onOpen, report }: { report: TokenReport; onOpen: OpenWallet })
   </Card>
 )
 
-const HolderTab = ({ onOpen, report }: { report: TokenReport; onOpen: OpenWallet }) => (
+const HolderTab = memo(({ onOpen, report }: { report: TokenReport; onOpen: OpenWallet }) => (
   <>
     <Labels report={report} onOpen={onOpen} />
     <Card title={say("Holder terbesar", "Largest holders")}>
@@ -314,9 +314,9 @@ const HolderTab = ({ onOpen, report }: { report: TokenReport; onOpen: OpenWallet
       </WhenOk>
     </Card>
   </>
-)
+))
 
-const LpTab = ({ name, onOpen, section }: { name: string; section: TokenReport["lps"]; onOpen: OpenWallet }) => (
+const LpTab = memo(({ name, onOpen, section }: { name: string; section: TokenReport["lps"]; onOpen: OpenWallet }) => (
   <Card title={`${say("LP di", "LPs in")} ${name}`}>
     <WhenOk section={section}>
       {(lps) => (
@@ -337,7 +337,7 @@ const LpTab = ({ name, onOpen, section }: { name: string; section: TokenReport["
       )}
     </WhenOk>
   </Card>
-)
+))
 
 interface TokenHeadProps {
   readonly isLoading: boolean
@@ -405,7 +405,7 @@ interface TokenPageProps {
 const tokenOf = ({ icon, mint, symbol, trade }: TradeAlert): TradedToken =>
   ({ mint, symbol, icon, priceUsd: tradePrice(trade) ?? 0, supply: null })
 
-export const TokenPage = ({ alert, chosen, known, onBack, onChoose, onTab, remote, tab }: TokenPageProps) => {
+export const TokenPage = memo(({ alert, chosen, known, onBack, onChoose, onTab, remote, tab }: TokenPageProps) => {
   const { error, isLoading, reload } = remote
   // Saat pindah pool, data token yang sama tetap tampil; hanya bagian milik pool yang dimuat ulang.
   const latest = useRef(remote.data)
@@ -441,9 +441,12 @@ export const TokenPage = ({ alert, chosen, known, onBack, onChoose, onTab, remot
   const lps = ofPool("lps")
   const token = report === null ? known[0]?.pool.base ?? null : report.token
   const mint = report?.mint ?? token?.address ?? null
-  const traded: TradedToken | null = mint !== null && token !== null
+  // Objek baru tiap render akan menggagalkan memo di tab trade, jadi hitungannya dihafal dari tokennya.
+  const traded = useMemo<TradedToken | null>(() => mint !== null && token !== null
     ? { mint, symbol: token.symbol, icon: token.icon, priceUsd: token.priceUsd, supply: token.priceUsd > 0 && token.marketCap > 0 ? token.marketCap / token.priceUsd : null }
-    : alert !== undefined ? tokenOf(alert) : mint !== null ? { mint, symbol: "Token", icon: "", priceUsd: 0, supply: null } : null
+    : alert !== undefined ? tokenOf(alert) : mint !== null ? { mint, symbol: "Token", icon: "", priceUsd: 0, supply: null } : null,
+  [mint, token, alert])
+  const risks = useMemo(() => [...(report?.mintRisks ?? []), ...(assessment?.risks ?? [])], [report?.mintRisks, assessment?.risks])
   const now = report?.generatedAt ?? Date.now()
 
   if (report === null && error !== null) {
@@ -466,7 +469,7 @@ export const TokenPage = ({ alert, chosen, known, onBack, onChoose, onTab, remot
           <VerdictBanner
             key={assessment?.pool.address}
             verdict={tokenVerdict({ focus: assessment ?? null, mintRisks: report?.mintRisks ?? [] })}
-            risks={[...(report?.mintRisks ?? []), ...(assessment?.risks ?? [])]}
+            risks={risks}
           />
         )}
       {report === null ? <InsidersSkeleton /> : <Insiders report={report} lps={lps} />}
@@ -495,4 +498,4 @@ export const TokenPage = ({ alert, chosen, known, onBack, onChoose, onTab, remot
       {wallet === null || traded === null ? null : <WalletSheet key={wallet.address} trader={wallet} token={traded} onClose={() => setWallet(null)} />}
     </div>
   )
-}
+})

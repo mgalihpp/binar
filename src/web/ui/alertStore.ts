@@ -77,11 +77,19 @@ const update = (change: Partial<AlertState>): void => {
 }
 
 export const alertState = (): AlertState => state
-export const useAlerts = (): AlertState =>
-  useSyncExternalStore((listener) => {
-    listeners.add(listener)
-    return () => void listeners.delete(listener)
-  }, alertState)
+const subscribeAlerts = (listener: () => void): (() => void) => {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+export const useAlerts = (): AlertState => useSyncExternalStore(subscribeAlerts, alertState)
+
+/** Hanya untuk lencana jumlahnya: snapshot angka, jadi riwayat baru tidak me-render ulang tombol header. */
+export const useActiveAlertCount = (): number =>
+  useSyncExternalStore(subscribeAlerts, () => state.rules.filter(({ isOn }) => isOn).length)
+
+/** Aturan satu token, atau undefined. Referensinya stabil selama aturannya tidak diganti. */
+export const useAlertRule = (mint: string): AlertRule | undefined =>
+  useSyncExternalStore(subscribeAlerts, () => state.rules.find((rule) => rule.mint === mint))
 
 /** Server sendiri menjadi acuan. Vercel menjawab 204 karena tidak menyimpan aturan, jadi aturan di browser yang dipakai. */
 export const syncRules = async (): Promise<void> => {

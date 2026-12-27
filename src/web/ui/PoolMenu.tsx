@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { Pool } from "../../domain/Pool.ts"
 import { words } from "../../domain/Words.ts"
@@ -136,13 +136,17 @@ const PoolMenu = ({ assessment, onClose, onSelect, x, y }: PoolMenuProps) => {
 }
 
 /** Menu klik kanan untuk daftar pool. `menu` dirender sekali per daftar, `openMenu` dipasang di tiap baris. */
+export type OpenPoolMenu = (assessment: PoolAssessment, event: MouseEvent<HTMLElement>) => void
+
 export const usePoolMenu = (onSelect: SelectPool) => {
   const [opened, setOpened] = useState<Pick<PoolMenuProps, "assessment" | "x" | "y"> | null>(null)
-  const openMenu = (assessment: PoolAssessment) => (event: MouseEvent<HTMLElement>) => {
+  // Stabil supaya baris yang di-memo tidak dirender ulang hanya karena handler barunya.
+  const openMenu = useCallback<OpenPoolMenu>((assessment, event) => {
     event.preventDefault()
     // Dialog mengembalikan fokus ke elemen yang terakhir fokus, dan klik kanan belum tentu memindahkannya ke baris ini.
     event.currentTarget.focus({ preventScroll: true })
     setOpened({ assessment, x: event.clientX, y: event.clientY })
-  }
-  return { openMenu, menu: opened === null ? null : <PoolMenu {...opened} onSelect={onSelect} onClose={() => setOpened(null)} /> }
+  }, [])
+  const closeMenu = useCallback(() => setOpened(null), [])
+  return { openMenu, menu: opened === null ? null : <PoolMenu {...opened} onSelect={onSelect} onClose={closeMenu} /> }
 }

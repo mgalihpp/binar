@@ -246,6 +246,29 @@ export const PoolChartSkeleton = () => (
   </Frame>
 )
 
+interface PlotProps {
+  readonly candles: ReadonlyArray<Candle>
+  readonly indicators: Indicators
+  readonly isLive: boolean
+  readonly measure: Measure
+  readonly onReady: (chart: IChartApi | null) => void
+  readonly pool: Pool
+  readonly timeframe: Timeframe
+}
+
+/** Candle yang ditunjuk kursor hanya milik legenda dan kanvasnya; toolbar tidak dirender ulang tiap gerakan kursor. */
+const Plot = ({ candles, indicators, isLive, measure, onReady, pool, timeframe }: PlotProps) => {
+  const [pickedAt, setPickedAt] = useState<number | null>(null)
+  const shown = candles.find(({ openedAt }) => openedAt === pickedAt) ?? candles.at(-1)
+  if (shown === undefined) return null
+  return (
+    <>
+      <Legend candle={shown} indicators={indicators} isLive={isLive} measure={measure} pool={pool} timeframe={timeframe} />
+      <CandleCanvas key={timeframe} candles={candles} indicators={indicators} measure={measure} label={`Chart ${MEASURES[measure].label()}, volume, ${pool.name}`} onPick={setPickedAt} onReady={onReady} />
+    </>
+  )
+}
+
 export const PoolChart = ({ now, pool }: { pool: Pool; now: number }) => {
   const hold = useHold()
   const [timeframe, setTimeframe] = useSavedChoice<Timeframe>("timeframe", TIMEFRAMES, now - pool.createdAt < DAY_MS ? "5m" : "30m")
@@ -270,9 +293,7 @@ export const PoolChart = ({ now, pool }: { pool: Pool; now: number }) => {
     bands: bandsSwitch === "on" ? bollinger(candles ?? []) : null,
     momentum: momentumSwitch === "on" ? stochastic(candles ?? []) : null
   }), [candles, bandsSwitch, momentumSwitch])
-  const [pickedAt, setPickedAt] = useState<number | null>(null)
   const [chart, setChart] = useState<IChartApi | null>(null)
-  const shown = candles?.find(({ openedAt }) => openedAt === pickedAt) ?? candles?.at(-1)
 
   /** Candle terbaru di layar tetap di tempatnya. */
   const zoom = (factor: number) => {
@@ -321,13 +342,8 @@ export const PoolChart = ({ now, pool }: { pool: Pool; now: number }) => {
       }
     >
       <div className="plot" {...hold.handlers}>
-        {candles !== null && shown !== undefined
-          ? (
-            <>
-              <Legend candle={shown} indicators={indicators} isLive={live.isLive} measure={measure} pool={pool} timeframe={timeframe} />
-              <CandleCanvas key={timeframe} candles={candles} indicators={indicators} measure={measure} label={`Chart ${MEASURES[measure].label()}, volume, ${pool.name}`} onPick={setPickedAt} onReady={setChart} />
-            </>
-          )
+        {candles !== null && candles.length > 0
+          ? <Plot candles={candles} indicators={indicators} isLive={live.isLive} measure={measure} pool={pool} timeframe={timeframe} onReady={setChart} />
           : candles !== null
           ? <p className="chart-empty">{say("Belum ada transaksi.", "No trades yet.")}</p>
           : data !== null

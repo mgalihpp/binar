@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react"
+import { memo, type ReactNode } from "react"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import { compact, percent, usd } from "../../report/format.ts"
 import { say, tell } from "../../report/language.ts"
@@ -8,7 +8,7 @@ import { ARROWS } from "./ListControls.tsx"
 import type { SelectPool } from "./data.ts"
 import { useGlide } from "./motion.ts"
 import { AgeBadge, Bone, FeeBadge, Icon, PoolIcons, PoolName, StepBadge, toneOf, TvlBadge, VerdictBadge } from "./parts.tsx"
-import { usePoolMenu } from "./PoolMenu.tsx"
+import { type OpenPoolMenu, usePoolMenu } from "./PoolMenu.tsx"
 import { type Direction, hourFee, type SortKey, SORTS, type Sorting } from "./poolSort.ts"
 
 /** Satu angka di baris pool. Labelnya hanya tampil di layar sempit, karena di sana tabelnya tanpa header. */
@@ -20,15 +20,16 @@ interface PoolRowProps {
   readonly assessment: PoolAssessment
   readonly isSelected: boolean
   readonly now: number
-  readonly onSelect: () => void
-  readonly onMenu: (event: MouseEvent<HTMLElement>) => void
+  readonly onSelect: SelectPool
+  readonly onOpenMenu: OpenPoolMenu
 }
 
-const PoolRow = ({ assessment, isSelected, now, onMenu, onSelect }: PoolRowProps) => {
+// Handler dibuat di dalam baris dari callback yang stabil, supaya memo bisa menahan baris yang tidak berubah.
+const PoolRow = memo(({ assessment, isSelected, now, onOpenMenu, onSelect }: PoolRowProps) => {
   const { estimate, pool, score } = assessment
   return (
     <li>
-      <button type="button" className="pool-row" aria-current={isSelected} onClick={onSelect} onContextMenu={onMenu}>
+      <button type="button" className="pool-row" aria-current={isSelected} onClick={() => onSelect(assessment)} onContextMenu={(event) => onOpenMenu(assessment, event)}>
         <span className="who">
           <PoolIcons pool={pool} />
           <span className="stack">
@@ -48,7 +49,7 @@ const PoolRow = ({ assessment, isSelected, now, onMenu, onSelect }: PoolRowProps
       </button>
     </li>
   )
-}
+})
 
 interface SortHeadProps {
   readonly className: string
@@ -101,7 +102,7 @@ interface PoolTableProps {
 }
 
 /** Dipakai Screening dan Watchlist. */
-export const PoolTable = ({ children, now, onSelect, onSort, pools, selected, skeletons, sorting }: PoolTableProps) => {
+export const PoolTable = memo(({ children, now, onSelect, onSort, pools, selected, skeletons, sorting }: PoolTableProps) => {
   const rows = useGlide(pools.map(({ pool }) => pool.address))
   const { menu, openMenu } = usePoolMenu(onSelect)
   const head = (key: SortKey, className: string, title = tell(SORTS[key].label)) => (
@@ -122,8 +123,8 @@ export const PoolTable = ({ children, now, onSelect, onSort, pools, selected, sk
             assessment={assessment}
             now={now}
             isSelected={selected === assessment.pool.address || selected === assessment.pool.base.address}
-            onSelect={() => onSelect(assessment)}
-            onMenu={openMenu(assessment)}
+            onSelect={onSelect}
+            onOpenMenu={openMenu}
           />
         ))}
       </ul>
@@ -131,4 +132,4 @@ export const PoolTable = ({ children, now, onSelect, onSort, pools, selected, sk
       {menu}
     </div>
   )
-}
+})
