@@ -8,6 +8,7 @@
   "scripts": {
     "binar": "bun src/main.ts",
     "web": "bun src/main.ts web",
+    "dev": "BINAR_DEV=1 bun src/main.ts web",
     "telegram": "bun src/main.ts telegram",
     "start": "bun src/main.ts serve",
     "build": "bun build src/web/ui/index.html --outdir dist --production --public-path=/",

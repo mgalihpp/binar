@@ -1,5 +1,5 @@
 import { type ComponentProps, StrictMode, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { createRoot } from "react-dom/client"
+import { createRoot, type Root } from "react-dom/client"
 import type { RadarResult } from "../../domain/Radar.ts"
 import type { PoolsResult, ScreenResult, TokenReport } from "../../domain/Report.ts"
 import { type ListPage, type SelectPool, type TokenTab, useHold, useRemote, useRoute } from "./data.ts"
@@ -146,5 +146,9 @@ const App = () => {
   )
 }
 
-const root = document.getElementById("root")
-if (root !== null) createRoot(root).render(<StrictMode><App /></StrictMode>)
+const container = document.getElementById("root")
+if (container !== null) {
+  // Root yang sama dipakai lagi saat hot reload, supaya isi halaman tidak hilang.
+  const root: Root = import.meta.hot.data.root ??= createRoot(container)
+  root.render(<StrictMode><App /></StrictMode>)
+}
