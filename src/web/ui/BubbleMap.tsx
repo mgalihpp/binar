@@ -1,3 +1,5 @@
+import { type BubbleLayout } from "./bubbleLayout.ts"
+import { useBubbleLayout } from "./useBubbleLayout.ts"
 import { useSavedChoice, type SelectPool } from "./data.ts"
 import { TokenIcon } from "./parts.tsx"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
@@ -147,83 +149,7 @@ const measure = (items: ReadonlyArray<BubbleItem>, filters: Filters, now: number
   }
 }
 
-interface Circle {
-  readonly item: BubbleItem
-  readonly x: number
-  readonly y: number
-  readonly r: number
-}
-
-/** Susun lingkaran dari yang terbesar, dengan jarak kecil di antara tepinya. */
-const pack = (items: ReadonlyArray<BubbleItem>, weights: ReadonlyArray<number>, width: number, heightLimit = Infinity, scale = 1, minScale = 1) => {
-  const fitted = Number.isFinite(heightLimit)
-  const radiusLimit = Math.min(fitted ? 112 : 110, width * (fitted ? .29 : .24), Math.max(20, (heightLimit - 12) / 2))
-  const minRadius = Math.min(fitted ? 36 : 43, radiusLimit * .8) * minScale
-  const maxRadius = minRadius + (radiusLimit - minRadius) * scale
-  const ranked = items.map((item, i) => {
-    const ratio = weights[i] ?? .5
-    return { item, r: minRadius + (maxRadius - minRadius) * Math.pow(ratio, 1.3) }
-  }).toSorted((a, b) => b.r - a.r)
-  const circles: Array<Circle> = []
-  const gap = Math.max(2, 3 * scale)
-  // Susun per baris untuk daftar besar agar Screening dan Radar tetap ringan.
-  if (fitted || items.length > 12) {
-    let row: Array<{ item: BubbleItem; r: number }> = []
-    let rowWidth = 0
-    let y = 6
-    const flush = () => {
-      if (row.length === 0) return
-      const radius = Math.max(...row.map((entry) => entry.r))
-      let x = (width - rowWidth) / 2
-      for (const entry of row) {
-        circles.push({ ...entry, x: x + entry.r, y: y + radius })
-        x += entry.r * 2 + gap
-      }
-      y += radius * 2 + gap
-      row = []
-      rowWidth = 0
-    }
-    for (const entry of ranked) {
-      if (row.length > 0 && rowWidth + gap + entry.r * 2 > width) flush()
-      rowWidth += (row.length === 0 ? 0 : gap) + entry.r * 2
-      row.push(entry)
-    }
-    flush()
-    return { circles, height: Math.max(12, y - gap + 6) }
-  }
-  for (const { item, r } of ranked) {
-    let x = 0
-    let y = 0
-    if (circles.length > 0) {
-      let best = Infinity
-      for (const neighbor of circles) {
-        const distance = neighbor.r + r + gap
-        for (let step = 0; step < 48; step++) {
-          const angle = step * Math.PI / 24
-          const cx = neighbor.x + Math.cos(angle) * distance
-          const cy = neighbor.y + Math.sin(angle) * distance
-          if (Math.abs(cx) + r > width / 2) continue
-          const cost = cx * cx + cy * cy
-          if (cost >= best) continue
-          if (circles.some((c) => (c.x - cx) ** 2 + (c.y - cy) ** 2 < (c.r + r + gap - .01) ** 2)) continue
-          best = cost
-          x = cx
-          y = cy
-        }
-      }
-      if (!Number.isFinite(best)) {
-        x = 0
-        y = Math.max(...circles.map((c) => c.y + c.r)) + r + gap
-      }
-    }
-    circles.push({ item, x, y, r })
-  }
-  const top = Math.min(0, ...circles.map((c) => c.y - c.r))
-  const bottom = Math.max(0, ...circles.map((c) => c.y + c.r))
-  return { circles: circles.map((c) => ({ ...c, x: c.x + width / 2, y: c.y - top + 6 })), height: bottom - top + 12 }
-}
-
-const useBubbleMotion = (layout: ReturnType<typeof pack>, width: number, container: RefObject<HTMLDivElement | null>) => {
+const useBubbleMotion = (layout: BubbleLayout, width: number, container: RefObject<HTMLDivElement | null>) => {
   const drag = useRef<{ pointer: number; index: number; startX: number; startY: number; moved: boolean; node: HTMLButtonElement } | null>(null)
   const suppressClick = useRef(false)
 
@@ -264,6 +190,27 @@ const useBubbleMotion = (layout: ReturnType<typeof pack>, width: number, contain
   return { down, move, up, suppressClick }
 }
 
+const skeletonBubbles = [
+  [46, 47, 34], [72, 45, 18], [60, 23, 14], [30, 24, 13], [25, 48, 11],
+  [32, 69, 15], [54, 73, 13], [72, 66, 12], [84, 32, 8], [43, 19, 9],
+  [20, 34, 8], [18, 58, 8], [24, 75, 8], [42, 80, 8], [65, 82, 8],
+  [81, 55, 8], [75, 19, 7], [52, 11, 7], [35, 12, 6], [13, 44, 6], [84, 72, 6]
+] as const
+
+const BubbleBones = () => (
+  <div className="bubble-bones" aria-hidden="true">
+    {skeletonBubbles.map(([x, y, size], index) => (
+      <span key={index} style={{ left: `${x}%`, top: `${y}%`, width: `${size}%`, "--bone-delay": `${-index * .08}s` } as CSSProperties} />
+    ))}
+  </div>
+)
+
+export const BubbleSkeleton = () => (
+  <section className="bubble-panel" data-mode="screen" aria-busy="true" aria-label={say("Memuat peta bubble", "Loading bubble map")}>
+    <div className="bubble-stage"><BubbleBones /></div>
+  </section>
+)
+
 export const BubbleMap = ({ items, filters, now, criteria, hasPulse = false, maxHeight, onSelect, selected = null }: {
   items: ReadonlyArray<BubbleItem>
   filters: Filters
@@ -286,46 +233,26 @@ export const BubbleMap = ({ items, filters, now, criteria, hasPulse = false, max
     return () => observer.disconnect()
   }, [])
   const measured = useMemo(() => measure(items, filters, now, hasPulse, criteria), [items, filters, now, hasPulse, criteria])
-  const layout = useMemo(() => {
-    const weights = measured.values.map(({ weight }) => weight)
-    let result = pack(items, weights, width, maxHeight)
-    if (maxHeight === undefined || result.height <= maxHeight) return result
-    let low = .1
-    let high = 1
-    for (let step = 0; step < 8; step++) {
-      const scale = (low + high) / 2
-      const candidate = pack(items, weights, width, maxHeight, scale)
-      if (candidate.height <= maxHeight) {
-        result = candidate
-        low = scale
-      } else {
-        high = scale
-      }
-    }
-    if (result.height <= maxHeight) return result
-    result = pack(items, weights, width, maxHeight, .01, .1)
-    low = .1
-    high = 1
-    for (let step = 0; step < 8; step++) {
-      const size = (low + high) / 2
-      const candidate = pack(items, weights, width, maxHeight, .01, size)
-      if (candidate.height <= maxHeight) {
-        result = candidate
-        low = size
-      } else {
-        high = size
-      }
-    }
-    return result
-  }, [items, measured, width, maxHeight])
+  const weightKey = measured.values.map(({ weight }) => weight).join(",")
+  const layoutInput = useMemo(() => ({
+    weights: weightKey === "" ? [] : weightKey.split(",").map(Number),
+    width,
+    compact: !hasPulse,
+    ...(maxHeight === undefined ? {} : { maxHeight })
+  }), [weightKey, width, maxHeight, hasPulse])
+  const layout = useBubbleLayout(layoutInput)
   const details = useMemo(() => new Map(items.map(({ assessment }, i) => [assessment.pool.address, measured.values[i]!])), [items, measured])
   const motion = useBubbleMotion(layout, width, container)
+  const waiting = items.length > 0 && layout.circles.length === 0
   return (
-    <section className="bubble-panel" aria-label={say("Peta bubble pool", "Pool bubble map")}>
-      <div className="bubble-cloud" ref={container} style={{ height: layout.height }}
+    <section className="bubble-panel" data-mode={hasPulse ? "radar" : "screen"} aria-busy={waiting} aria-label={say("Peta bubble pool", "Pool bubble map")}>
+      <div className="bubble-stage">
+      {waiting ? <BubbleBones /> : null}
+      <div className="bubble-cloud" ref={container} style={{ height: waiting ? 0 : layout.height }}
         onPointerDown={motion.down} onPointerMove={motion.move} onPointerUp={motion.up} onPointerCancel={motion.up}
         onClickCapture={(event) => { if (motion.suppressClick.current) { event.preventDefault(); event.stopPropagation(); motion.suppressClick.current = false } }}>
-        {layout.circles.map(({ item: { assessment, hit }, x, y, r }, index) => {
+        {layout.circles.map(({ index: itemIndex, x, y, r }, index) => {
+          const { assessment, hit } = items[itemIndex]!
           const { pool, verdict } = assessment
           const readout = details.get(pool.address)!
           const signal = hit?.signals.toSorted((a, b) => (b.ratio ?? 1) - (a.ratio ?? 1))[0]?.kind
@@ -359,6 +286,7 @@ export const BubbleMap = ({ items, filters, now, criteria, hasPulse = false, max
             </button>
           )
         })}
+      </div>
       </div>
     </section>
   )

@@ -730,6 +730,49 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   box-shadow: 0 0 9px color-mix(in srgb, var(--aura) 30%, transparent);
 }
 .bubble-panel + .button.more { margin: 16px auto; }
+
+.bubble-stage { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.bubble-panel[data-mode="screen"] .bubble-stage {
+  height: clamp(360px, 65vh, 640px);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.bubble-panel[data-mode="screen"] .bubble-cloud { flex: none; }
+.bubble-panel[data-mode="radar"] .bubble-stage { flex: 1; }
+.bubble-bones {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(100%, 420px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.bubble-bones span {
+  position: absolute;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #292b2d;
+  transform: translate(-50%, -50%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bubble-bones span { animation: bubble-bone-pulse 1.8s ease-in-out var(--bone-delay, 0s) infinite; }
+}
+@keyframes bubble-bone-pulse { 50% { opacity: .45; } }
+
+.bubble-panel[data-mode="screen"] .bubble-cloud { max-width: 560px; }
+.bubble-panel[data-mode="screen"] .pool-bubble[data-verdict] {
+  border: 1px solid #303234;
+  background: #232527;
+  box-shadow: none;
+}
+.bubble-panel[data-mode="screen"] .pool-bubble[data-featured="true"] { border: 2px solid #e8e8e8; }
+.bubble-panel[data-mode="screen"] .pool-bubble:is(:hover, :focus-visible, [aria-current="true"]) { border: 2px solid #fff; z-index: 2; }
+.bubble-panel[data-mode="screen"] .pool-bubble[data-label="icon"] .bubble-art { opacity: .55; }
+.bubble-panel[data-mode="screen"] .pool-bubble[data-label="icon"] :is(.bubble-text, .bubble-verdict) { display: none; }
+.bubble-panel[data-mode="screen"] .pool-bubble[data-label="short"] :is(.bubble-text small, .bubble-verdict) { display: none; }
+.bubble-panel[data-mode="screen"] .pool-bubble[data-label="short"] .bubble-text { transform: none; }
+.bubble-panel[data-mode="screen"] .pool-bubble[data-label="short"] .bubble-text :is(strong, b) { font-size: 11px; }
 @media (max-width: 560px) {
   .controls:has(.view-switch) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; }
   .view-switch { grid-column: 1 / -1; justify-self: start; }
