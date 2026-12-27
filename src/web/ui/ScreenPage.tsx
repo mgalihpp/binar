@@ -13,6 +13,7 @@ import { say, tell } from "../../report/language.ts"
 import { useLanguage } from "./language.tsx"
 import { ListControls, VERDICT_TABS, type VerdictTab } from "./ListControls.tsx"
 import { SORT_KEYS, SORTS, sortPools } from "./poolSort.ts"
+import { BubbleMap, screenCriteria, usePoolView, ViewControl } from "./BubbleMap.tsx"
 
 const PAGE_SIZE = 40
 
@@ -40,6 +41,7 @@ interface ScreenPageProps {
 
 export const ScreenPage = memo(({ onSelect, remote, selected }: ScreenPageProps) => {
   const language = useLanguage()
+  const [view, setView] = usePoolView("screen")
   const [verdict, setVerdict] = useSavedChoice("verdict", VERDICT_TABS, "semua")
   const { cycle, flip, reset, sorting, toggle } = useSavedSorting("sorting", SORTS)
   const [filters, setFilters] = useState(() => loadFilters("binar.filters"))
@@ -80,6 +82,7 @@ export const ScreenPage = memo(({ onSelect, remote, selected }: ScreenPageProps)
       </PageHead>
 
       <ListControls
+        viewControl={<ViewControl view={view} onChange={setView} />}
         verdict={verdict}
         countOf={countOf}
         onVerdict={chooseVerdict}
@@ -103,7 +106,12 @@ export const ScreenPage = memo(({ onSelect, remote, selected }: ScreenPageProps)
           </Notice>
         )
         : null}
-      {visible.length === 0 && !isFirstLoad ? null : (
+      {view === "bubbles" && !isFirstLoad && visible.length > 0 ? (
+        <>
+          <BubbleMap items={shown.map((assessment) => ({ assessment, volume: assessment.pool.day.volume }))} criteria={screenCriteria(sorting)} filters={filters} now={data?.generatedAt ?? 0} onSelect={onSelect} selected={selected} />
+          {more}
+        </>
+      ) : visible.length === 0 && !isFirstLoad ? null : (
         <PoolTable pools={shown} now={data?.generatedAt ?? 0} skeletons={isFirstLoad ? 12 : 0} selected={selected} sorting={sorting} onSort={cycle} onSelect={onSelect}>
           {more}
         </PoolTable>

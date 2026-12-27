@@ -25,6 +25,7 @@ export const walletLinks = (address: string) => [
 ]
 
 export const tokenLinks = (mint: string) => [
+  { label: "Bubblemaps", href: `https://app.bubblemaps.io/sol/token/${mint}`, icon: favicon("bubblemaps.io") },
   { label: "Solscan", href: `https://solscan.io/token/${mint}`, icon: favicon("solscan.io") },
   { label: "Jupiter", href: `https://jup.ag/tokens/${mint}`, icon: "https://jup.ag/favicon.svg" },
   { label: "DexScreener", href: `https://dexscreener.com/solana/${mint}`, icon: "https://dexscreener.com/favicon.ico" },

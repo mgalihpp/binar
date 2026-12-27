@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useMemo, useRef, useState } from "react"
+import { type ComponentProps, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { memoLocalized as memo } from "./language.tsx"
 import { groupHits, type RadarHit, type RadarResult, type SignalKind, type TokenGroup } from "../../domain/Radar.ts"
 import { compact, percent, usd } from "../../report/format.ts"
@@ -17,6 +17,7 @@ import { AgeBadge, Bone, FeeBadge, Icon, Notice, PoolIcons, PoolName, StepBadge,
 import { type Words, words } from "../../domain/Words.ts"
 import { PageHead } from "./PageHead.tsx"
 import { say, tell } from "../../report/language.ts"
+import { BubbleMap, radarCriteria, usePoolView, ViewControl } from "./BubbleMap.tsx"
 
 const SIGNALS: Record<SignalKind, { readonly short: Words; readonly full: Words }> = {
   "volume-spike": { short: words("Volume", "Volume"), full: words("Volume melonjak", "Volume spike") },
@@ -84,8 +85,24 @@ const HitSkeleton = () => (
   </li>
 )
 
+const FittedBubbles = (props: Omit<ComponentProps<typeof BubbleMap>, "maxHeight">) => {
+  const frame = useRef<HTMLDivElement>(null)
+  const [height, setHeight] = useState(160)
+  useLayoutEffect(() => {
+    const element = frame.current
+    if (element === null) return
+    const resize = () => setHeight(Math.max(1, Math.floor(element.clientHeight)))
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  return <div className="radar-bubble-fit" ref={frame}><BubbleMap {...props} maxHeight={Math.max(52, height - 16)} /></div>
+}
+
 export const RadarPage = memo(({ onSelect, remote }: { remote: Remote<RadarResult>; onSelect: SelectPool }) => {
   useLanguage()
+  const [view, setView] = usePoolView("radar")
   const { data, error, isLoading, reload } = remote
   const [verdict, setVerdict] = useSavedChoice("radarVerdict", VERDICT_TABS, "semua")
   const { flip, reset, sorting, toggle } = useSavedSorting("radarSorting", RADAR_SORTS)
@@ -111,11 +128,27 @@ export const RadarPage = memo(({ onSelect, remote }: { remote: Remote<RadarResul
   const countOf = useCallback((tab: VerdictTab) => (data === null ? <Bone>00</Bone> : matching.filter(isShown(tab)).length), [data, matching])
   // Pengelompokan tidak dihitung ulang saat kolom digeser; yang berubah hanya transformasinya.
   const columns = useMemo(() => (data === null ? [] : groupHits({ generatedAt: data.generatedAt, hits: matching.filter(isShown(verdict)) }).toSorted((a, b) => order.indexOf(a.group) - order.indexOf(b.group))), [data, matching, verdict, order])
+  const heading = (group: TokenGroup, count: ReactNode) => (
+    <h2 id={`group-${group}`} title={say("Geser untuk mengubah urutan", "Drag to reorder")} onPointerDown={(event) => start(group, event)}>
+      <button type="button" className="grip"
+        aria-label={say(`Pindahkan kolom ${tell(GROUPS[group])} dengan panah kiri atau kanan`, `Move the ${tell(GROUPS[group])} column with the left or right arrow`)}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+          event.preventDefault()
+          const grip = event.currentTarget
+          nudge(group, event.key === "ArrowLeft" ? -1 : 1)
+          requestAnimationFrame(() => { grip.focus(); grip.scrollIntoView({ inline: "nearest", block: "nearest" }) })
+        }}
+      ><Icon name="grip" /></button>
+      <span className="column-name">{tell(GROUPS[group])}</span><span className="count">{count}</span>
+    </h2>
+  )
   return (
     <>
       <PullToRefresh isLoading={isLoading} onRefresh={reload} />
       <PageHead title="Radar" />
       <ListControls
+        viewControl={<ViewControl view={view} onChange={setView} />}
         verdict={verdict}
         countOf={countOf}
         onVerdict={setVerdict}
@@ -130,7 +163,22 @@ export const RadarPage = memo(({ onSelect, remote }: { remote: Remote<RadarResul
         onFilter={() => setIsFilterOpen(true)}
       />
       {error === null ? null : <Notice isFloating={data !== null} onRetry={reload}>{tell(error)}{data === null ? null : ` ${say("Yang tampil masih data terakhir.", "You're seeing the last loaded data.")}`}</Notice>}
-      <div className="board" ref={board} data-dragging={dragged === null ? undefined : ""}>
+      {view === "bubbles" && !isFirstLoad && data !== null ? (
+        <>
+        <div className="board radar-bubble-board" ref={board} data-dragging={dragged === null ? undefined : ""}>
+          {columns.map(({ group, hits }) => (
+            <section key={group} className="column radar-bubble-column" aria-labelledby={`group-${group}`} data-dragged={dragged === group ? "" : undefined} style={{ transform: shiftOf(group) }}>
+              {heading(group, hits.length)}
+              <div className="radar-bubble-scroll">
+              {hits.length === 0
+                ? <p className="empty">{isNarrowed ? say("Tidak ada yang cocok", "No matches") : say("Belum ada lonjakan", "No spikes right now")}</p>
+                : <FittedBubbles items={hits.map((hit) => ({ assessment: hit.assessment, pulse: hit.pulse, volume: hit.pulse.volume, hit }))} criteria={radarCriteria(sorting)} filters={filters} now={data.generatedAt} hasPulse onSelect={onSelect} />}
+              </div>
+            </section>
+          ))}
+        </div>
+        </>
+      ) : <div className="board" ref={board} data-dragging={dragged === null ? undefined : ""}>
         {isFirstLoad
           ? order.map((group) => (
             <section key={group} className="column">
@@ -141,22 +189,7 @@ export const RadarPage = memo(({ onSelect, remote }: { remote: Remote<RadarResul
           : null}
         {data === null ? null : columns.map(({ group, hits }) => (
           <section key={group} className="column" aria-labelledby={`group-${group}`} data-dragged={dragged === group ? "" : undefined} style={{ transform: shiftOf(group) }}>
-            <h2 id={`group-${group}`} title={say("Geser untuk mengubah urutan", "Drag to reorder")} onPointerDown={(event) => start(group, event)}>
-              <button
-                type="button"
-                className="grip"
-                aria-label={say(`Pindahkan kolom ${tell(GROUPS[group])} dengan panah kiri atau kanan`, `Move the ${tell(GROUPS[group])} column with the left or right arrow`)}
-                onKeyDown={(event) => {
-                  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
-                  event.preventDefault()
-                  const grip = event.currentTarget
-                  nudge(group, event.key === "ArrowLeft" ? -1 : 1)
-                  // Fokus hilang saat elemen kolomnya dipindahkan.
-                  requestAnimationFrame(() => { grip.focus(); grip.scrollIntoView({ inline: "nearest", block: "nearest" }) })
-                }}
-              ><Icon name="grip" /></button>
-              <span className="column-name">{tell(GROUPS[group])}</span><span className="count">{hits.length}</span>
-            </h2>
+            {heading(group, hits.length)}
             {hits.length === 0 ? <p className="empty">{isNarrowed ? say("Tidak ada yang cocok", "No matches") : say("Belum ada lonjakan", "No spikes right now")}</p> : null}
             <ul aria-busy="false">
               {hits.map((hit) => (
@@ -165,7 +198,7 @@ export const RadarPage = memo(({ onSelect, remote }: { remote: Remote<RadarResul
             </ul>
           </section>
         ))}
-      </div>
+      </div>}
       {menu}
       {isFilterOpen
         ? <FilterSheet hasPulse filters={filters} matchCount={matching.length} onChange={change} onClose={() => setIsFilterOpen(false)} />
