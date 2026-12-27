@@ -32,6 +32,7 @@ Binar runs on the web, in the terminal, and as a Telegram bot, in Indonesian or 
 - **Token report.** Paste a token or pool address to see KOLs, smart LPs, whales, contract security, and liquidity per bin.
 - **Pool chart.** Shows market cap or price with volume, on 5-minute to 24-hour candles. Bollinger Bands and a stochastic are on by default.
 - **Trades.** Shows new swaps from all DEXs within a few seconds, with the price and market cap at that moment. Binar reads each transaction on Solana to find the real trader, because Jupiter often lists the app that paid the fee. A second table ranks the token's most profitable wallets.
+- **Who has entered.** Lists the KOLs, smart money, and whales that have traded a token since its first trade, with when they entered, what they bought and sold, and what they still hold. On busy tokens it reads the oldest and newest trades first, then fills in the middle. Trades under $100 aren't counted.
 - **Wallet details.** Click a wallet to see its total assets, how much of the token it still holds, its profit, and its latest trades.
 - **Trade alerts.** Follow up to 20 tokens. For each one, choose buys or sells, a minimum value, and which wallets to watch: KOLs, smart money, whales, or everyone else. You can use your own alert sounds.
 - **Radar.** Lists pools with a volume spike, pools where many people are opening LP positions, and new pools that are already busy.
@@ -81,7 +82,7 @@ bun start
 Vercel runs only the web app. The Telegram bot and alerts need an always-on process, so run them on your own computer or server. On Vercel, trade alerts are saved in your browser and appear only while the web app is open. To get them on Telegram, connect your own bot from the alert menu.
 
 1. Import this repo in Vercel. The build settings are already in `vercel.json`.
-2. In Environment Variables, set `SOLANA_RPC_URL` to an RPC URL that includes an API key.
+2. In Environment Variables, set `SOLANA_RPC_URL` to an RPC URL that includes an API key. To split the load, set `SOLANA_TRANSACTION_RPC_URL` to a second one. It reads transactions and holder lists, and each covers for the other when it fails.
 3. Deploy.
 
 The web app has no login. Turn on Deployment Protection or limit requests with Vercel Firewall so that other people can't use up your RPC quota.

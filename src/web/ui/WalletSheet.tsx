@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react"
 import { positionFromTrades, sumBySide, type Trade, type Trader, type WalletPosition } from "../../domain/Trade.ts"
 import { DOLPHIN_USD, FISH_USD, type WalletBalance, WHALE_USD, type WalletSize, walletSize, withWhale } from "../../domain/WalletSize.ts"
 import { compact, price, signed, signedPercent, usd } from "../../report/format.ts"
@@ -6,7 +7,7 @@ import { transactionUrl, walletLinks, xLink } from "../../report/links.ts"
 import { sideLabel, traderName } from "../../report/trades.ts"
 import { readWalletSummary, readWalletTrades } from "../../wallets/jupiterTrades.ts"
 import { LIVE_MS, usePoll } from "./data.ts"
-import { findRelays, findTraders } from "./findTraders.ts"
+import { findRelays, findTraders, NO_RELAYS } from "./findTraders.ts"
 import { Bone, CopyAddress, Elapsed, Facts, Icon, SiteIcon, toneOf } from "./parts.tsx"
 import { Sheet } from "./Sheet.tsx"
 import { KindBadges, sideTone, type TradedToken, tradeMarketCapText, tradePriceText } from "./trader.tsx"
@@ -14,6 +15,12 @@ import { useWalletBalances } from "./walletBalances.ts"
 
 const SUMMARY_MS = 30_000
 const SHOWN_TRADES = 30
+/** Selama riwayatnya belum selesai dibaca. */
+const READING_MS = 200
+/** Setelah ini hasil seadanya yang ditampilkan, dan sisanya tetap dicoba di pembaruan biasa. */
+const MAX_READING_MS = 15_000
+/** Mencari trade lewat perantara bisa lama, jadi setelah ini keterangannya tampil dulu. */
+const MAX_WAITING_MS = 3_000
 
 const SIZES: Record<WalletSize, { readonly emoji: string; readonly name: () => string; readonly range: () => string }> = {
   shell: { emoji: "🐚", name: () => say("Kerang", "Shell"), range: () => say(`aset di bawah ${usd(FISH_USD)}`, `under ${usd(FISH_USD)} in assets`) },
@@ -59,15 +66,31 @@ export const WalletSheet = ({ onClose, token: { mint, priceUsd, supply, symbol }
   const balance = balanceOf(address)
   const total = totalOf(address)
   const { data: summary, hasFailed: hasNoSummary } = usePoll(`${mint}:${address}`, SUMMARY_MS, (signal) => readWalletSummary(mint, address, signal))
-  const { data: history, hasFailed: hasNoTrades } = usePoll(`${mint}:${address}`, LIVE_MS, async (signal) =>
-    readWalletTrades(mint, address, await findRelays(mint, address, signal), findTraders, signal))
+  const [openedAt] = useState(Date.now)
+  const [isSettled, setIsSettled] = useState(false)
+  const [isLate, setIsLate] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setIsLate(true), MAX_WAITING_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  const { data: history, hasFailed: hasNoTrades } = usePoll(`${mint}:${address}`, isSettled ? LIVE_MS : READING_MS, async (signal) => {
+    const relays = await findRelays(mint, address)
+    const read = await readWalletTrades(mint, address, relays ?? NO_RELAYS, findTraders, signal)
+    const isReading = (relays === null || read.isReading) && Date.now() - openedAt < MAX_READING_MS
+    if (!isReading) setIsSettled(true)
+    return { ...read, isReading }
+  })
   const trades = history?.trades ?? null
+  const isReading = history !== null && history.isReading && !history.isTooLong
   const pending = (text: string) => <Bone>{text}</Bone>
   const isWaiting = (trades === null && !hasNoTrades) || (balance === null && !hasFailed) || (summary === null && !hasNoSummary)
-    || (trades?.some(({ ownership }) => ownership === "unread") ?? false)
+    || (isReading && !isLate)
   // Catatan Jupiter melewatkan trade lewat perantara dan sering kosong untuk token yang sudah habis, jadi hitungan sendiri didahulukan.
+  // Hasilnya hanya ada bila cocok dengan sisa tokennya, jadi tidak perlu menunggu pemeriksaan pemilik selesai.
   const calculated = history === null || trades === null || !history.isComplete || balance === null ? null : positionFromTrades(trades, balance.tokenAmount, priceUsd)
-  const position = isWaiting ? undefined : calculated ?? (isMissingTrades(summary?.position, trades ?? []) ? undefined : summary?.position)
+  const recorded = isMissingTrades(summary?.position, trades ?? []) ? undefined : summary?.position
+  // Catatan Jupiter tampil dulu, lalu diganti begitu hitungan sendiri selesai.
+  const position = calculated ?? recorded
   const size = total === undefined || total === null ? null : SIZES[walletSize(total)]
   const money = (value: number | undefined) => position === undefined ? pending("$1.24K") : value === undefined ? "-" : usd(value)
   const profit = (value: number | undefined, pct?: number) =>
@@ -103,7 +126,8 @@ export const WalletSheet = ({ onClose, token: { mint, priceUsd, supply, symbol }
               ] satisfies Parameters<typeof Facts>[0]["items"])
             ]}
           />
-          {isWaiting || position !== undefined ? null : <p className="muted">{say("Untung ruginya tidak bisa dihitung karena riwayat trade wallet ini tidak lengkap.", "Profit can't be calculated because this wallet's trade history is incomplete.")}</p>}
+          {isWaiting || position !== undefined ? null : isReading ? <p className="muted">{say("Sebagian trade wallet ini lewat perantara dan masih dicari. Untung ruginya muncul bila sudah cocok.", "Some of this wallet's trades went through other wallets and are still being looked up. Profit appears once they match.")}</p> : <p className="muted">{say("Untung ruginya tidak bisa dihitung karena riwayat trade wallet ini tidak lengkap.", "Profit can't be calculated because this wallet's trade history is incomplete.")}</p>}
+          {isReading && calculated === null && position !== undefined ? <p className="muted">{say("Angka sementara dari Jupiter, masih dicocokkan dengan trade-nya.", "Early numbers from Jupiter, still being checked against the trades.")}</p> : null}
           {position?.isEstimate ? <p className="muted">{say("Untung ruginya perkiraan karena ada sedikit token yang bukan dari trade.", "Profit is an estimate because a few tokens didn't come from trades.")}</p> : null}
           <h3>{say("Trade terakhirnya", "Latest trades")}</h3>
           {trades === null

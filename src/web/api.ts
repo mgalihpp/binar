@@ -14,9 +14,9 @@ const amount = (raw: string | null, fallback: number): number => {
 const MAX_ADDRESSES = 60
 
 /** Jawaban yang belum lengkap tidak boleh disimpan CDN, supaya pertanyaan yang sama berikutnya dibaca ulang. */
-export const toResponse = <A>(effect: Effect.Effect<A, SourceError | UserInputError>, isComplete: (body: A) => boolean = () => true): Effect.Effect<Response> =>
+export const toResponse = <A>(effect: Effect.Effect<A, SourceError | UserInputError>, isComplete: (body: A) => boolean = () => true, cdnSeconds?: number): Effect.Effect<Response> =>
   effect.pipe(Effect.match({
-    onSuccess: (body) => Response.json(body, { headers: { "cache-control": "no-store", ...(isComplete(body) ? {} : { "vercel-cdn-cache-control": "no-store" }) } }),
+    onSuccess: (body) => Response.json(body, { headers: { "cache-control": "no-store", ...(!isComplete(body) ? { "vercel-cdn-cache-control": "no-store" } : cdnSeconds === undefined ? {} : { "vercel-cdn-cache-control": `max-age=${cdnSeconds}` }) } }),
     onFailure: ({ _tag, words }) =>
       Response.json({ words }, { status: _tag === "UserInputError" ? 400 : 502, headers: { "cache-control": "no-store" } })
   }))
@@ -31,6 +31,8 @@ const parseAddresses = (raw: string | null) => {
 }
 
 const MAX_SIGNATURES = 30
+/** Pemilik sebuah transaksi tidak pernah berubah. */
+const OWNERS_CDN_SECONDS = 86_400
 const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/
 
 const parseSignatures = (raw: string | null) => {
@@ -65,7 +67,7 @@ export const makeApi = Effect.map(Binar, (binar) => ({
     return toResponse(Effect.gen(function*() {
       const mint = yield* parseAddress(params.get("mint") ?? "")
       return yield* binar.traders(mint, yield* parseSignatures(signatures))
-    }), (owners) => owners.length === listOf(signatures).length)
+    }), (owners) => owners.length === listOf(signatures).length, OWNERS_CDN_SECONDS)
   },
   relays: (url: string) => {
     const params = new URL(url).searchParams

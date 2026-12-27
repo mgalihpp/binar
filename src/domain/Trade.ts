@@ -44,6 +44,13 @@ export interface SignedOwners extends TradeOwners {
 /** Transaksi yang gagal dibaca tidak ada di hasilnya, jadi bisa dicoba lagi. */
 export type FindTraders = (mint: string, signatures: ReadonlyArray<string>, signal: AbortSignal) => Promise<ReadonlyArray<SignedOwners>>
 
+/** Perantara yang pernah membeli atau menjual token ini untuk satu wallet. */
+export interface WalletRelays {
+  readonly relays: ReadonlyArray<string>
+  /** Semua transaksi token ini di wallet itu, supaya trade perantara untuk orang lain tidak ikut diperiksa. Null bila terlalu banyak. */
+  readonly signatures: ReadonlyArray<string> | null
+}
+
 /** Harga satu token saat trade itu terjadi. Null bila jumlah tokennya nol. */
 export const tradePrice = ({ amount, valueUsd }: Pick<Trade, "amount" | "valueUsd">): number | null => (amount > 0 ? valueUsd / amount : null)
 

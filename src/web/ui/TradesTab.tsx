@@ -6,9 +6,11 @@ import { say } from "../../report/language.ts"
 import { transactionUrl } from "../../report/links.ts"
 import { tradeStream } from "../../wallets/jupiterStream.ts"
 import { GROUP_DEPTH, type GroupScan, isSearchDone, readTopTraders, readTrades, scanGroup } from "../../wallets/jupiterTrades.ts"
+import { readTotals } from "../../wallets/walletTotals.ts"
 import { LIVE_MS, usePoll } from "./data.ts"
 import { findTraders } from "./findTraders.ts"
 import { Choice, Menu } from "./Menu.tsx"
+import { Entrants } from "./Entrants.tsx"
 import { Bone, Elapsed, Icon } from "./parts.tsx"
 import { TokenAlertButton } from "./AlertsSheet.tsx"
 import { groupLabel, sideLabel } from "../../report/trades.ts"
@@ -137,7 +139,7 @@ const RecentTrades = ({ onOpen, token }: TokenProps) => {
   const [{ group, startedAt }, setSearch] = useState<{ readonly group: Group; readonly startedAt: number }>({ group: "all", startedAt: 0 })
   const setGroup = (next: Group) => setSearch({ group: next, startedAt: Date.now() })
   const { data, hasFailed, isLive } = usePoll(`${mint}:${group}`, LIVE_MS, async (signal): Promise<{ readonly trades: ReadonlyArray<Trade>; readonly scan: GroupScan | null }> => {
-    if (group === "all") return { trades: await readTrades(mint, findTraders, signal), scan: null }
+    if (group === "all") return { trades: await readTrades(mint, findTraders, signal, (addresses) => void readTotals(addresses)), scan: null }
     const scan = await scanGroup(mint, { groups: [group], minUsd: 0, depth: GROUP_DEPTH }, findTraders, signal)
     return { trades: scan.checked.filter(isInGroup([group])), scan }
   }, (wake) => tradeStream.watch(mint, wake))
@@ -224,7 +226,7 @@ const TopTraderRow = ({ rank, row: { boughtUsd, pnlPct, pnlUsd, soldPct, soldUsd
 
 const TopTraders = ({ onOpen, token: { mint, priceUsd } }: TokenProps) => {
   const { data, hasFailed } = usePoll(mint, TOP_TRADERS_MS, (signal) => readTopTraders(mint, signal))
-  const wallets = useWalletBalances(mint, data?.map(({ trader }) => trader.address) ?? [])
+  const wallets = useWalletBalances(mint, data?.map(({ trader }) => trader.address) ?? [], "later")
   return (
     <section className="card trade-card">
       <header><h2>{say("Top trader", "Top traders")}</h2></header>
@@ -246,6 +248,7 @@ const TopTraders = ({ onOpen, token: { mint, priceUsd } }: TokenProps) => {
 
 export const TradesTab = ({ onOpen, token }: TokenProps) => (
   <>
+    <Entrants token={token} onOpen={onOpen} />
     <RecentTrades token={token} onOpen={onOpen} />
     <TopTraders token={token} onOpen={onOpen} />
   </>
