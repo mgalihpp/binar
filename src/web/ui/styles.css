@@ -184,6 +184,25 @@ div.hit, li.pool-row { pointer-events: none; }
 .watch-button { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); }
 .watch-button[aria-pressed="true"] { color: var(--gold); } .watch-button[aria-pressed="true"] .icon { fill: currentColor; animation: pop 320ms var(--ease); }
 .watch-button:disabled { opacity: .4; cursor: default; }
+.header-actions { display: flex; flex: none; align-items: center; gap: 6px; }
+.header-action, .header-placeholder { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); }
+.header-action[data-active] { color: var(--gold); }
+.header-action[data-active] .icon { fill: currentColor; }
+.header-placeholder { opacity: .4; }
+@media (max-width: 479.98px) {
+  .token-head { gap: 4px; padding-inline: 8px; }
+  .header-actions { gap: 2px; }
+  .header-actions :is(.header-action, .header-placeholder, .watch-button) { width: 36px; height: 36px; }
+  .token-head > .token-icon { width: 28px; height: 28px; }
+}
+.minimum-options { display: flex; align-items: center; flex: 0 1 180px; min-width: 0; gap: 4px; }
+.minimum-menu { flex: 1; }
+.minimum-menu .menu-trigger { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 10px; }
+.minimum-menu .menu-list { inset: auto 0 calc(100% + 8px) auto; width: 180px; }
+.minimum-menu .menu-list button { display: flex; justify-content: space-between; align-items: center; min-height: 42px; padding: 0 10px; }
+.minimum-options.is-custom .minimum-menu { flex: none; width: 44px; }
+.minimum-options.is-custom .minimum-menu .menu-trigger { justify-content: center; padding: 0; }
+.minimum-options.is-custom input[type="number"] { flex: 1; min-width: 0; width: 0; }
 .missing { display: flex; align-items: center; gap: 8px; padding-right: 16px; } .missing .result { flex: 1; min-width: 0; }
 .price-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; min-height: 86px; padding: 4px 16px 12px; }
 .price-line .sub { grid-column: 1 / -1; grid-row: 2; }
@@ -264,6 +283,14 @@ div.hit, li.pool-row { pointer-events: none; }
 .pool-picker :is(.menu-trigger, .menu-list button) { display: grid; align-items: center; gap: 12px; font-size: 15px; }
 .pool-picker .menu-trigger { grid-template-columns: minmax(0, 1fr) auto 24px 20px; min-height: 60px; padding: 10px 16px; border-radius: 16px; }
 .pool-picker .menu-list button { grid-template-columns: minmax(0, 1fr) auto 24px; min-height: 56px; padding: 8px 10px; }
+.pool-picker .menu-row { align-items: center; gap: 4px; border-radius: 10px; }
+.pool-picker .menu-list .watch-button { display: grid; grid-template-columns: 1fr; place-items: center; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
+.pool-picker .menu-list .menu-row:has(> button:first-child[aria-pressed="true"]) { background: var(--surface-3); }
+.pool-picker .menu-list .menu-row > button { background: transparent; }
+@media (hover: hover) {
+  .pool-picker .menu-list .menu-row:hover { background: var(--surface-3); }
+  .pool-picker .menu-list .menu-row > button:hover { background: transparent; }
+}
 .pool-picker .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pool-picker b { font-weight: 600; }
 .pool-picker .token-icon + .token-icon { box-shadow: 0 0 0 2px var(--surface-1); } .menu-list .token-icon + .token-icon { box-shadow: 0 0 0 2px var(--surface-2); }
 .controls { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) 44px; gap: 8px; padding: 4px 16px; }

@@ -32,7 +32,8 @@ import { say, tell } from "../../report/language.ts"
 import { PoolPicker } from "./PoolPicker.tsx"
 import { TradesTab } from "./TradesTab.tsx"
 import { WalletSheet } from "./WalletSheet.tsx"
-import { useWatchToggle } from "./watchlist.ts"
+import { WatchButton } from "./WatchButton.tsx"
+import { TokenAlertButton } from "./AlertsSheet.tsx"
 import { type Trader, tradePrice } from "../../domain/Trade.ts"
 import { WHALE_USD } from "../../domain/WalletSize.ts"
 import type { TradedToken } from "./trader.tsx"
@@ -53,13 +54,6 @@ const Links = ({ mint, pool }: { mint: string; pool: Pool | null }) => {
         ))}
       </nav>
     </>
-  )
-}
-
-const WatchButton = ({ pool }: { pool: Pool }) => {
-  const { isFull, isWatched, label, toggle } = useWatchToggle(pool)
-  return (
-    <button type="button" className="watch-button" aria-pressed={isWatched} aria-label={`${label}: ${pool.name}`} title={label} disabled={isFull} onClick={toggle}><Icon name="star" /></button>
   )
 }
 
@@ -356,7 +350,10 @@ const TokenHead = ({ isLoading, mint, onBack, pool, token }: TokenHeadProps) => 
       <h1>{token?.symbol ?? (isLoading ? <Bone>TOKEN</Bone> : "Token")}</h1>
       <span className="sub">{token?.name ?? (isLoading ? <Bone>{say("Nama token", "Token name")}</Bone> : say("Tidak ada di Meteora", "Not on Meteora"))}</span>
     </span>
-    {pool === null ? null : <WatchButton pool={pool} />}
+    <div className="header-actions">
+      {pool === null ? <span className="header-placeholder" /> : <WatchButton pool={pool} />}
+      {mint === null ? <span className="header-placeholder" /> : <TokenAlertButton compact token={{ mint, symbol: token?.symbol ?? "Token", icon: token?.icon ?? "" }} />}
+    </div>
     {mint !== null ? <Links mint={mint} pool={pool} /> : isLoading ? <LinksSkeleton /> : null}
     {mint !== null ? <CopyAddress address={mint} label={say("alamat token", "token address")} /> : isLoading ? <span className="copy bone">AoGe...cMFe 00</span> : null}
   </div>

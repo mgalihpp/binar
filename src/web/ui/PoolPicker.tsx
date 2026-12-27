@@ -2,6 +2,7 @@ import type { PoolAssessment } from "../../domain/Assessment.ts"
 import { say } from "../../report/language.ts"
 import { Menu } from "./Menu.tsx"
 import { Bone, FeeBadge, PoolIcons, PoolName, StepBadge, TvlBadge, VerdictBadge } from "./parts.tsx"
+import { WatchButton } from "./WatchButton.tsx"
 
 const PoolLine = ({ assessment: { pool, score, verdict } }: { assessment: PoolAssessment }) => (
   <>
@@ -37,7 +38,11 @@ export const PoolPicker = ({ onChoose, pools, selected }: PoolPickerProps) =>
       <Menu
         className="pool-picker"
         label={say("Pilih pool", "Choose pool")}
-        options={pools.map((assessment) => ({ key: assessment.pool.address, content: <PoolLine assessment={assessment} /> }))}
+        options={pools.map((assessment) => ({
+          key: assessment.pool.address,
+          content: <PoolLine assessment={assessment} />,
+          aside: <WatchButton pool={assessment.pool} />
+        }))}
         selected={selected.pool.address}
         onChoose={onChoose}
       >
