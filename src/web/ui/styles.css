@@ -325,6 +325,10 @@ th, td { padding: 8px 0 8px 10px; } th:first-child, td:first-child { padding-lef
 .trade-scroll :is(th, td) { overflow: hidden; text-overflow: ellipsis; } .trade-scroll :is(th, td):is(:last-child, .unproven) { overflow: visible; }
 .recent-table th:nth-child(1) { width: 8%; } .recent-table th:nth-child(2) { width: 6%; } .recent-table th:nth-child(3) { width: 8%; } .recent-table th:nth-child(4) { width: 8%; } .recent-table th:nth-child(5) { width: 11%; } .recent-table th:nth-child(6) { width: 11%; } .recent-table th:nth-child(7) { width: 21%; } .recent-table th:nth-child(8) { width: 10.5%; } .recent-table th:nth-child(9) { width: 9.5%; } .recent-table th:nth-child(10) { width: 7%; }
 .top-table th:nth-child(1) { width: 5%; } .top-table th:nth-child(2) { width: 24%; } .top-table th:nth-child(3) { width: 12%; } .top-table th:nth-child(4) { width: 11%; } .top-table th:nth-child(5) { width: 11%; } .top-table th:nth-child(6) { width: 11%; } .top-table th:nth-child(7) { width: 9%; } .top-table th:nth-child(8) { width: 17%; }
+.entrant-table th:nth-child(1) { width: 36%; } .entrant-table th:nth-child(n + 2) { width: 16%; }
+.entrants .trade-scroll { max-height: 340px; } .entrants .trade-scroll.loading { height: 340px; }
+.sort-entry { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; } .sort-entry .icon { width: 14px; height: 14px; }
+.more-entrants { display: block; margin: 12px auto; }
 .trade-scroll th { position: sticky; top: 0; z-index: 1; height: 34px; background: var(--surface-1); }
 .trade-scroll td { height: 40px; }
 .trade-scroll :is(th, td) { padding: 0 6px; } .trade-scroll :is(th, td):first-child { padding-left: 16px; } .trade-scroll :is(th, td):last-child { padding-right: 16px; }
@@ -341,6 +345,8 @@ th, td { padding: 8px 0 8px 10px; } th:first-child, td:first-child { padding-lef
   .trade-scroll td { height: 85px; } .trade-scroll .unproven small { white-space: normal; line-height: 16px; } .trade-scroll .top-table td { height: 64px; }
   .recent-table th:nth-child(1) { width: 18%; } .recent-table th:nth-child(2) { width: 14%; } .recent-table th:nth-child(3) { width: 25%; } .recent-table th:nth-child(7) { width: 32%; } .recent-table th:nth-child(10) { width: 11%; }
   .top-table th:nth-child(1) { width: 10%; } .top-table th:nth-child(2) { width: 45%; } .top-table th:nth-child(7) { width: 20%; } .top-table th:nth-child(8) { width: 25%; }
+  .trade-scroll .entrant-table td { height: 64px; } .entrant-table th:nth-child(1) { width: 40%; } .entrant-table th:nth-child(2) { width: 31%; } .entrant-table th:nth-child(3) { width: 29%; }
+  .trade-scroll .entrant-table :is(th, td):nth-child(3) { padding-right: 16px; } .trade-scroll .entrant-table small.bad { color: var(--bad); }
   .trade-scroll td small { display: block; margin: 0; } .trade-scroll td.num { padding-block: 6px; } .trade-scroll .wallet-cell small { margin-bottom: 6px; } .trade-menus .chip-button { flex: 1; justify-content: center; }
   .trade-menus { width: 100%; } .trade-menus .menu { flex: 1; } .trade-menu:first-child .menu-list { inset-inline: 0 auto; }
   .trade-scroll .trader { display: flex; flex-wrap: wrap; gap: 2px 4px; padding-top: 6px; }

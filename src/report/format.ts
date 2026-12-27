@@ -65,6 +65,10 @@ export const elapsed = (timestamp: number, now: number): string => {
   return say(`${count} ${id}`, `${count}${en}`)
 }
 
+/** "26 Jun 2024", untuk waktu yang terlalu lama bila dihitung dalam hari. */
+export const day = (timestamp: number): string =>
+  new Date(timestamp).toLocaleDateString(say("id-ID", "en-GB"), { day: "numeric", month: "short", year: "numeric" })
+
 export const shortAddress = (address: string): string => `${address.slice(0, 4)}…${address.slice(-4)}`
 
 const UNIT_FORMAT: Record<Unit, (value: number) => string> = {

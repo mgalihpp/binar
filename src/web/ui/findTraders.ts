@@ -1,4 +1,4 @@
-import type { FindTraders } from "../../domain/Trade.ts"
+import type { FindTraders, WalletRelays } from "../../domain/Trade.ts"
 
 export const findTraders: FindTraders = async (mint, signatures, signal) => {
   const response = await fetch(`/api/traders?${new URLSearchParams({ mint, signatures: signatures.join(",") })}`, { signal })
@@ -8,21 +8,30 @@ export const findTraders: FindTraders = async (mint, signatures, signal) => {
 
 const RELAYS_FRESH_MS = 20_000
 const RELAYS_TIMEOUT_MS = 10_000
-let latest: { readonly key: string; readonly dueAt: number; readonly relays: ReadonlyArray<string> } | null = null
+/** Pencarian perantara membaca Solana dan bisa lama, jadi daftar trade hanya menunggunya sebentar. */
+const RELAYS_WAIT_MS = 200
 
-/** Hanya satu wallet yang dibuka sekaligus. Kegagalannya tidak boleh menahan daftar trade. */
-export const findRelays = async (mint: string, wallet: string, signal: AbortSignal): Promise<ReadonlyArray<string>> => {
+export const NO_RELAYS: WalletRelays = { relays: [], signatures: [] }
+
+let latest: { readonly key: string; readonly dueAt: number; readonly found: WalletRelays } | null = null
+let pending: { readonly key: string; readonly read: Promise<void> } | null = null
+
+const readRelays = async (key: string, mint: string, wallet: string): Promise<void> => {
+  const known = latest?.key === key ? latest.found : NO_RELAYS
+  const found = await fetch(`/api/relays?${new URLSearchParams({ mint, wallet })}`, { signal: AbortSignal.timeout(RELAYS_TIMEOUT_MS) })
+    .then(async (response): Promise<WalletRelays> => (response.ok ? await response.json() : known))
+    .catch(() => known)
+  if (pending?.key !== key) return
+  latest = { key, dueAt: Date.now() + RELAYS_FRESH_MS, found }
+  pending = null
+}
+
+/** Null selama masih dicari. Hanya satu wallet yang dibuka sekaligus, dan kegagalannya tidak boleh menahan daftar trade. */
+export const findRelays = async (mint: string, wallet: string): Promise<WalletRelays | null> => {
   const key = `${mint}:${wallet}`
-  const known = latest?.key === key ? latest : null
-  if (known !== null && Date.now() < known.dueAt) return known.relays
-  try {
-    const response = await fetch(`/api/relays?${new URLSearchParams({ mint, wallet })}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(RELAYS_TIMEOUT_MS)]) })
-    if (!response.ok) throw new Error(String(response.status))
-    const relays: ReadonlyArray<string> = await response.json()
-    latest = { key, dueAt: Date.now() + RELAYS_FRESH_MS, relays }
-    return relays
-  } catch {
-    signal.throwIfAborted()
-    return known?.relays ?? []
+  if (latest?.key !== key || Date.now() >= latest.dueAt) {
+    if (pending?.key !== key) pending = { key, read: readRelays(key, mint, wallet) }
+    if (latest?.key !== key) await Promise.race([pending.read, new Promise((resolve) => setTimeout(resolve, RELAYS_WAIT_MS))])
   }
+  return latest?.key === key ? latest.found : null
 }

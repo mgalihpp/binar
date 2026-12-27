@@ -1,12 +1,13 @@
-import { feePayerApp, type FindTraders, isInGroup, type Ownership, type TopTrader, type Trade, type TradeOwners, type Trader, type TraderKind, type WalletPosition, WATCHED_KINDS, type WatchedGroup, type WatchedKind } from "../domain/Trade.ts"
+import { feePayerApp, type FindTraders, isInGroup, type Ownership, type TopTrader, type Trade, type TradeOwners, type Trader, type TraderKind, type WalletPosition, WATCHED_KINDS, type WatchedGroup, type WatchedKind, type WalletRelays } from "../domain/Trade.ts"
 import { withWhale } from "../domain/WalletSize.ts"
 import { getJson } from "./jupiterApi.ts"
+import type { Priority } from "./jupiterPace.ts"
 import { tradeStream, type WireTrade } from "./jupiterStream.ts"
 import { readTotals, totalOf } from "./walletTotals.ts"
 
 const SHOWN_TOP_TRADERS = 20
 
-interface WireIdentity {
+export interface WireIdentity {
   readonly label: string | null
   readonly categoryId: string | null
   readonly usernames: Readonly<Record<string, { readonly username: string } | null>>
@@ -22,7 +23,7 @@ interface WirePnl {
   readonly soldAmount: number
 }
 
-const CATEGORIES: Record<WatchedKind, string> = { kol: "influencer", "smart-money": "smartMoney", whale: "whale" }
+export const CATEGORIES: Record<WatchedKind, string> = { kol: "influencer", "smart-money": "smartMoney", whale: "whale" }
 
 /**
  * Jupiter pernah melabeli wallet bursa sebagai "influencer", jadi bursa selalu
@@ -90,7 +91,7 @@ const MAX_IDENTITIES = 5_000
 const IDENTITIES_PER_READ = 50
 
 /** Identitas jarang berubah, jadi tiap wallet cukup ditanyakan sekali. Kegagalannya tidak boleh menahan daftar trade. */
-const readIdentities = async (addresses: ReadonlyArray<string>, signal: AbortSignal) => {
+export const readIdentities = async (addresses: ReadonlyArray<string>, signal: AbortSignal) => {
   if (identities.size > MAX_IDENTITIES) identities.clear()
   const unknown = [...new Set(addresses)].filter((address) => !identities.has(address))
   const batches = Array.from({ length: Math.ceil(unknown.length / IDENTITIES_PER_READ) }, (_, i) => unknown.slice(i * IDENTITIES_PER_READ, (i + 1) * IDENTITIES_PER_READ))
@@ -112,18 +113,40 @@ const OWNERS_PER_READ = 5
 /** Selebihnya menunggu pembacaan berikutnya, supaya antreannya tidak habis waktu semua. */
 const MAX_OWNER_READS = 90
 
-const readOwners = async (mint: string, txs: ReadonlyArray<WireTrade>, findTraders: FindTraders, signal: AbortSignal): Promise<void> => {
+/** RPC gratis hanya menyimpan transaksi beberapa hari terakhir. Yang lebih lama tidak akan pernah terbaca, sesering apa pun dicoba. */
+const OLD_MS = 2 * 86_400_000
+/** Bisa juga RPC-nya sedang gangguan, jadi sesekali dicoba lagi. */
+const UNREADABLE_MS = 10 * 60_000
+let unreadable = { before: 0, until: 0 }
+const isUnreadable = ({ timestamp }: WireTrade): boolean => Date.now() < unreadable.until && Date.parse(timestamp) <= unreadable.before
+
+/** Yang sedang dibaca tidak diminta dua kali. */
+const asking = new Set<string>()
+
+export const readOwners = async (mint: string, txs: ReadonlyArray<WireTrade>, findTraders: FindTraders, signal: AbortSignal, limit = MAX_OWNER_READS): Promise<void> => {
   if (owners.size > MAX_OWNERS) owners.clear()
-  const unknown = [...new Set(txs.map(({ txHash }) => txHash))].filter((signature) => !owners.has(`${mint}:${signature}`)).slice(0, MAX_OWNER_READS)
+  const keyOf = (signature: string) => `${mint}:${signature}`
+  const times = new Map(txs.filter((tx) => !isUnreadable(tx)).map(({ timestamp, txHash }) => [txHash, Date.parse(timestamp)]))
+  const unknown = [...times.keys()].filter((signature) => !owners.has(keyOf(signature)) && !asking.has(keyOf(signature))).slice(0, limit)
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(OWNERS_TIMEOUT_MS)])
   const batches = Array.from({ length: Math.ceil(unknown.length / OWNERS_PER_READ) }, (_, i) => unknown.slice(i * OWNERS_PER_READ, (i + 1) * OWNERS_PER_READ))
+  for (const signature of unknown) asking.add(keyOf(signature))
   const reads = await Promise.allSettled(batches.map((batch) => findTraders(mint, batch, deadline)))
+  for (const signature of unknown) asking.delete(keyOf(signature))
   signal.throwIfAborted()
-  for (const read of reads) {
-    if (read.status === "rejected") continue
-    for (const { buyer, seller, signature } of read.value) owners.set(`${mint}:${signature}`, { buyer, seller })
-  }
+  reads.forEach((read, i) => {
+    const found = read.status === "fulfilled" ? read.value : []
+    for (const { buyer, seller, signature } of found) owners.set(keyOf(signature), { buyer, seller })
+    const old = (batches[i] ?? []).filter((signature) => Date.now() - (times.get(signature) ?? Infinity) > OLD_MS)
+    if (old.length === 0 || found.some(({ signature }) => old.includes(signature))) return
+    const newest = Math.max(...old.map((signature) => times.get(signature) ?? 0))
+    unreadable = { before: Math.max(newest, Date.now() < unreadable.until ? unreadable.before : 0), until: Date.now() + UNREADABLE_MS }
+  })
 }
+
+/** Null bila belum dibaca atau tidak bisa dipastikan. */
+export const ownerOf = (mint: string, { txHash, type }: WireTrade): string | null =>
+  owners.get(`${mint}:${txHash}`)?.[type === "buy" ? "buyer" : "seller"] ?? null
 
 /**
  * Jupiter mencatat pembayar gas sebagai trader, padahal bisa jadi itu aplikasi atau
@@ -131,7 +154,7 @@ const readOwners = async (mint: string, txs: ReadonlyArray<WireTrade>, findTrade
  */
 const withRealTrader = (mint: string, tx: WireTrade): { readonly tx: WireTrade; readonly ownership: Ownership } => {
   const found = owners.get(`${mint}:${tx.txHash}`)
-  if (found === undefined) return { tx, ownership: "unread" }
+  if (found === undefined) return { tx, ownership: isUnreadable(tx) ? "unknown" : "unread" }
   const owner = tx.type === "buy" ? found.buyer : found.seller
   if (owner === null) return { tx, ownership: "unknown" }
   return { tx: owner === tx.traderAddress ? tx : { ...tx, traderAddress: owner, walletCategories: [] }, ownership: "confirmed" }
@@ -141,7 +164,7 @@ const withRealTrader = (mint: string, tx: WireTrade): { readonly tx: WireTrade; 
 const PAGE = 30
 const MAX_PAGES_PER_READ = 5
 
-interface TradePage {
+export interface TradePage {
   readonly txs: ReadonlyArray<WireTrade>
   readonly nextCursor?: string
 }
@@ -150,25 +173,27 @@ interface TradeQuery {
   readonly minUsd?: number
   readonly traderAddress?: string
   readonly kinds?: ReadonlyArray<WatchedKind>
+  readonly isOldestFirst?: boolean
 }
 
 /** `validPosition` membuang bot arbitrase dan sandwich. */
-const readPage = (mint: string, { kinds = [], minUsd = 0, traderAddress }: TradeQuery, signal: AbortSignal, cursor?: string): Promise<TradePage> =>
+export const readPage = (mint: string, { isOldestFirst = false, kinds = [], minUsd = 0, traderAddress }: TradeQuery, signal: AbortSignal, cursor?: string, priority?: Priority): Promise<TradePage> =>
   getJson<TradePage>(`/v2/txs/${mint}`, {
     limit: String(PAGE),
     validPosition: "true",
+    ...(isOldestFirst ? { dir: "asc" } : {}),
     ...(kinds.length === 0 ? {} : { categories: kinds.map((kind) => CATEGORIES[kind]).join(",") }),
     ...(traderAddress === undefined ? {} : { traderAddress }),
     ...(minUsd === 0 ? {} : { minUsdVolume: String(minUsd) }),
     ...(cursor === undefined ? {} : { cursor })
-  }, signal)
+  }, signal, priority)
 
 const matches = ({ kinds = [], minUsd = 0, traderAddress }: TradeQuery) => (tx: WireTrade): boolean =>
   tx.usdVolume >= minUsd
   && (traderAddress === undefined || tx.traderAddress === traderAddress)
   && (kinds.length === 0 || kinds.some((kind) => tx.walletCategories?.includes(CATEGORIES[kind])))
 
-const mergeTrades = (...pages: ReadonlyArray<ReadonlyArray<WireTrade>>): ReadonlyArray<WireTrade> =>
+export const mergeTrades = (...pages: ReadonlyArray<ReadonlyArray<WireTrade>>): ReadonlyArray<WireTrade> =>
   [...new Map(pages.flat().map((tx) => [tx.actionId, tx])).values()].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
 
 /** Trade berurutan tanpa celah, dari yang terbaru. */
@@ -197,9 +222,10 @@ const RECHECK_MS = 30_000
 const UNVERIFIED_RECHECK_MS = 5_000
 
 /** Setiap pembacaan mengambil yang baru, lalu menambah yang lebih tua sampai `depth`. */
-const readFeed = async (mint: string, query: TradeQuery, depth: number, signal: AbortSignal): Promise<Feed> => {
+const readFeed = async (mint: string, query: TradeQuery, depth: number, signal: AbortSignal, firstPages = MAX_PAGES_PER_READ): Promise<Feed> => {
   const key = JSON.stringify([mint, query, depth])
   let known = feeds.get(key)
+  const maxPages = known === undefined ? firstPages : MAX_PAGES_PER_READ
   let live = known === undefined ? null : tradeStream.since(mint, known.restAt)
   let { restAt, restNewestAt } = known ?? { restAt: 0, restNewestAt: 0 }
   let txs: ReadonlyArray<WireTrade> = []
@@ -212,7 +238,7 @@ const readFeed = async (mint: string, query: TradeQuery, depth: number, signal: 
     nextCursor = feed.nextCursor
   }
   if (known !== undefined && live !== null && Date.now() - restAt < (live.isVerified ? RECHECK_MS : UNVERIFIED_RECHECK_MS)) join(known)
-  while ((pages === 0 && !isJoined) || (nextCursor !== undefined && txs.length < depth && pages < MAX_PAGES_PER_READ)) {
+  while ((pages === 0 && !isJoined) || (nextCursor !== undefined && txs.length < depth && pages < maxPages)) {
     const askedAt = Date.now()
     const page = await readPage(mint, query, signal, nextCursor)
     pages += 1
@@ -245,31 +271,55 @@ const readFeed = async (mint: string, query: TradeQuery, depth: number, signal: 
   return feed
 }
 
-const ownedTrades = async (mint: string, recorded: ReadonlyArray<WireTrade>, findTraders: FindTraders, signal: AbortSignal) => {
-  await readOwners(mint, recorded, findTraders, signal)
+const ownedTrades = async (mint: string, recorded: ReadonlyArray<WireTrade>, findTraders: FindTraders, signal: AbortSignal, maxWaitMs?: number) => {
+  const reading = readOwners(mint, recorded, findTraders, signal)
+  await (maxWaitMs === undefined ? reading : Promise.race([reading.catch(() => {}), new Promise((resolve) => setTimeout(resolve, maxWaitMs))]))
   const owned = recorded.map((tx) => withRealTrader(mint, tx))
   return { owned, identityOf: await readIdentities(owned.map(({ tx }) => tx.traderAddress), signal) }
 }
 
-/** 30 trade terbaru dari semua DEX. */
-export const readTrades = async (mint: string, findTraders: FindTraders, signal: AbortSignal): Promise<ReadonlyArray<Trade>> => {
-  const { identityOf, owned } = await ownedTrades(mint, (await readFeed(mint, {}, PAGE, signal)).txs, findTraders, signal)
+/**
+ * 30 trade terbaru dari semua DEX. `onWallets` memberi tahu wallet yang tercatat sebelum pemiliknya
+ * diperiksa, supaya datanya bisa mulai dibaca. Hampir semuanya memang pemilik aslinya.
+ */
+export const readTrades = async (mint: string, findTraders: FindTraders, signal: AbortSignal, onWallets: (addresses: ReadonlyArray<string>) => void = () => {}): Promise<ReadonlyArray<Trade>> => {
+  const { txs } = await readFeed(mint, {}, PAGE, signal)
+  onWallets(txs.map(({ traderAddress }) => traderAddress).filter((address) => feePayerApp(address) === null))
+  const { identityOf, owned } = await ownedTrades(mint, txs, findTraders, signal)
   return toTrades(owned, identityOf)
 }
 
 const WALLET_DEPTH = 150
+/** Sisanya dilanjutkan di pembacaan berikutnya, supaya trade terbarunya cepat tampil. */
+const WALLET_FIRST_PAGES = 2
+/** Setelah ini trade-nya tampil dulu, dan hasil pemeriksaan pemiliknya menyusul. */
+const WALLET_OWNERS_WAIT_MS = 200
 
 export interface WalletTrades {
   readonly trades: ReadonlyArray<Trade>
   /** False bila masih ada trade yang lebih tua. */
   readonly isComplete: boolean
+  /** Trade-nya melebihi batas baca, jadi riwayatnya tidak akan pernah lengkap. */
+  readonly isTooLong: boolean
+  /** Masih ada halaman yang akan dibaca, atau pemilik trade yang belum diperiksa. */
+  readonly isReading: boolean
 }
 
 /** Trade satu wallet, termasuk yang lewat perantaranya. */
-export const readWalletTrades = async (mint: string, wallet: string, relays: ReadonlyArray<string>, findTraders: FindTraders, signal: AbortSignal): Promise<WalletTrades> => {
-  const [own, ...relayed] = await Promise.all([wallet, ...relays].map((traderAddress) => readFeed(mint, { traderAddress }, WALLET_DEPTH, signal)))
-  const { identityOf, owned } = await ownedTrades(mint, mergeTrades(own?.txs ?? [], ...relayed.map(({ txs }) => txs)), findTraders, signal)
-  return { trades: toTrades(owned.filter(({ tx }) => tx.traderAddress === wallet), identityOf), isComplete: own?.isComplete ?? false }
+export const readWalletTrades = async (mint: string, wallet: string, { relays, signatures }: WalletRelays, findTraders: FindTraders, signal: AbortSignal): Promise<WalletTrades> => {
+  const readOf = (traderAddress: string) => readFeed(mint, { traderAddress }, WALLET_DEPTH, signal, WALLET_FIRST_PAGES)
+  // Perantara yang gagal dibaca dicoba lagi berikutnya, tanpa menahan trade milik wallet ini sendiri.
+  const [own, ...relayed] = await Promise.all([readOf(wallet), ...relays.map((relay) => readOf(relay).catch(() => null))])
+  const mine = signatures === null ? null : new Set(signatures)
+  const viaRelays = relayed.flatMap((feed) => feed?.txs ?? []).filter(({ txHash }) => mine === null || mine.has(txHash))
+  const { identityOf, owned } = await ownedTrades(mint, mergeTrades(own.txs, viaRelays), findTraders, signal, WALLET_OWNERS_WAIT_MS)
+  return {
+    trades: toTrades(owned.filter(({ tx }) => tx.traderAddress === wallet), identityOf),
+    isComplete: own.isComplete,
+    isTooLong: !own.isComplete && own.txs.length >= WALLET_DEPTH,
+    isReading: owned.some(({ ownership }) => ownership === "unread")
+      || [own, ...relayed].some((feed) => feed === null || (feed.nextCursor !== undefined && feed.txs.length < WALLET_DEPTH))
+  }
 }
 
 /** Sebanyak ini trade terakhir yang diperiksa untuk mencari satu golongan. */

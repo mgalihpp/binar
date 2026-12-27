@@ -11,11 +11,12 @@ interface JsonRequest<S extends Schema.ConstraintDecoder<unknown>> {
   readonly timeoutMs: number
   /** Matikan untuk permintaan yang tidak boleh terkirim dua kali, misalnya mengirim pesan. */
   readonly isRepeatable?: boolean
+  readonly retries?: number
 }
 
-const retryPolicy = (isRepeatable: boolean) => Schedule.exponential("600 millis").pipe(
+export const retryPolicy = (isRepeatable = true, times = 3) => Schedule.exponential("600 millis").pipe(
   Schedule.jittered,
-  Schedule.upTo({ times: 3 }),
+  Schedule.upTo({ times }),
   Schedule.setInputType<SourceError>(),
   Schedule.while(({ input }) => 
     input.reason === "rate-limited" || (isRepeatable && input.reason === "unavailable")
@@ -27,7 +28,7 @@ const retryPolicy = (isRepeatable: boolean) => Schedule.exponential("600 millis"
  * error HttpClient memuat URL lengkap.
  */
 export const requestJson = Effect.fnUntraced(function*<S extends Schema.ConstraintDecoder<unknown>>(
-  { isRepeatable = true, label, request, schema, source, timeoutMs }: JsonRequest<S>
+  { isRepeatable = true, label, request, retries, schema, source, timeoutMs }: JsonRequest<S>
 ) {
   const client = yield* HttpClient.HttpClient
   const fail = (reason: SourceError["reason"], id: string, en: string) =>
@@ -46,7 +47,7 @@ export const requestJson = Effect.fnUntraced(function*<S extends Schema.Constrai
       duration: timeoutMs,
       orElse: () => Effect.fail(fail("unavailable", "terlalu lama tidak menjawab", "took too long to respond"))
     }),
-    Effect.retry(retryPolicy(isRepeatable))
+    Effect.retry(retryPolicy(isRepeatable, retries))
   )
 
   const body = yield* attempt

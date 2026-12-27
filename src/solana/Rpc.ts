@@ -1,9 +1,9 @@
 import type { Address } from "@solana/addresses"
-import { Config, Context, Effect, Layer, Redacted, Schema, Semaphore } from "effect"
+import { Config, Context, Effect, Layer, Option, Redacted, Schema, Semaphore } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { SolanaAddress } from "../domain/Address.ts"
 import { SourceError } from "../domain/Errors.ts"
-import { requestJson } from "../http.ts"
+import { requestJson, retryPolicy } from "../http.ts"
 import { words } from "../domain/Words.ts"
 import { tradeOwners, type TransactionOwners, TransactionWire } from "./Transactions.ts"
 
@@ -13,6 +13,8 @@ const PUBLIC_TRANSACTION_RPC = "https://solana-rpc.publicnode.com"
 const LAMPORTS_PER_SOL = 1_000_000_000
 const MAX_ACCOUNTS_PER_CALL = 100
 const READ_TIMEOUT_MS = 15_000
+/** Terukur: Helius gratis 10 per detik, dan Alchemy gratis mulai menolak di 12 sekaligus. */
+const MAX_CONCURRENT = 8
 const SCAN_TIMEOUT_MS = 45_000
 
 export interface DataSlice {
@@ -39,6 +41,12 @@ interface ScanRequest {
   readonly program: Address
   readonly slice: DataSlice
   readonly filters: ReadonlyArray<AccountFilter>
+}
+
+/** Cadangan dipakai bila yang pertama menolak, bermasalah, atau kehabisan jatah. */
+interface Urls {
+  readonly first: Redacted.Redacted
+  readonly spare: Redacted.Redacted | undefined
 }
 
 const Base64Data = Schema.Tuple([Schema.String, Schema.Literals(["base64"])])
@@ -92,8 +100,8 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
   readonly solBalances: (addresses: ReadonlyArray<Address>) => Effect.Effect<ReadonlyArray<number>, SourceError>
   /** Trader di transaksi yang gasnya dibayar wallet lain. */
   readonly tradeOwners: (mint: Address, signature: string) => Effect.Effect<TransactionOwners, SourceError>
-  /** Transaksi berhasil terbaru yang menyentuh satu akun. */
-  readonly signatures: (address: Address, limit: number) => Effect.Effect<ReadonlyArray<string>, SourceError>
+  /** Transaksi berhasil terbaru yang menyentuh satu akun. `isComplete` false bila masih ada yang lebih lama. */
+  readonly signatures: (address: Address, limit: number) => Effect.Effect<{ readonly found: ReadonlyArray<string>; readonly isComplete: boolean }, SourceError>
   readonly scan: (
     request: ScanRequest
   ) => Effect.Effect<AtSlot<ReadonlyArray<RawAccount & { readonly address: Address }>>, SourceError>
@@ -101,14 +109,20 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
     mint: Address
   ) => Effect.Effect<AtSlot<ReadonlyArray<{ readonly address: Address; readonly amount: number }>>, SourceError>
 }>()("binar/solana/SolanaRpc") {
-  static readonly layer = Layer.effect(
+  static readonly layerWithoutHttp = Layer.effect(
     SolanaRpc,
     Effect.gen(function*() {
       const http = yield* HttpClient.HttpClient
-      const rpcUrl = (fallback: string) => Config.Redacted("SOLANA_RPC_URL").pipe(Config.withDefault(Redacted.make(fallback)))
-      const mainUrl = yield* rpcUrl(PUBLIC_RPC)
-      const transactionUrl = yield* rpcUrl(PUBLIC_TRANSACTION_RPC)
-      const slots = yield* Semaphore.make(6)
+      const main = Option.getOrNull(yield* Config.option(Config.Redacted("SOLANA_RPC_URL")))
+      const heavy = Option.getOrNull(yield* Config.option(Config.Redacted("SOLANA_TRANSACTION_RPC_URL")))
+      const urlsOf = (fallback: string, ...urls: ReadonlyArray<Redacted.Redacted | null>): Urls => {
+        const [first = Redacted.make(fallback), spare] = urls.filter((url) => url !== null)
+        return { first, spare }
+      }
+      const accountUrls = urlsOf(PUBLIC_RPC, main, heavy)
+      const scanUrls = urlsOf(PUBLIC_RPC, heavy, main)
+      const transactionUrls = urlsOf(PUBLIC_TRANSACTION_RPC, heavy, main)
+      const slots = yield* Semaphore.make(MAX_CONCURRENT)
 
       const call = Effect.fnUntraced(function*<A>(
         method: string,
@@ -118,17 +132,24 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
           readonly error?: { readonly code: number; readonly message: string } | undefined
         }>,
         timeoutMs: number,
-        url = mainUrl
+        { first, spare }: Urls = accountUrls
       ) {
-        const { error, result } = yield* requestJson({
+        const ask = (url: Redacted.Redacted) => requestJson({
           source: "solana",
           label: `Solana ${method}`,
           request: HttpClientRequest.post(Redacted.value(url)).pipe(
             HttpClientRequest.bodyJsonUnsafe({ jsonrpc: "2.0", id: 1, method, params })
           ),
           schema,
-          timeoutMs
-        }).pipe(slots.withPermits(1), Effect.provideService(HttpClient.HttpClient, http))
+          timeoutMs,
+          retries: 0
+        })
+        // Jeda sebelum mencoba lagi berada di luar antrean, supaya permintaan lain tidak ikut menunggu.
+        const { error, result } = yield* (spare === undefined ? ask(first) : ask(first).pipe(Effect.catch(() => ask(spare)))).pipe(
+          slots.withPermits(1),
+          Effect.retry(retryPolicy()),
+          Effect.provideService(HttpClient.HttpClient, http)
+        )
         if (result === undefined) {
           return yield* new SourceError({
             source: "solana",
@@ -182,7 +203,7 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
           [signature, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 1 }],
           Transaction,
           READ_TIMEOUT_MS,
-          transactionUrl
+          transactionUrls
         )
         if (transaction === null) {
           return yield* new SourceError({
@@ -195,8 +216,8 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
       })
 
       const signatures = Effect.fn("SolanaRpc.signatures")((address: Address, limit: number) =>
-        call("getSignaturesForAddress", [address, { limit, commitment: "confirmed" }], Signatures, READ_TIMEOUT_MS, transactionUrl).pipe(
-          Effect.map((found) => found.flatMap(({ err, signature }) => (err === null ? [signature] : [])))
+        call("getSignaturesForAddress", [address, { limit, commitment: "confirmed" }], Signatures, READ_TIMEOUT_MS, transactionUrls).pipe(
+          Effect.map((all) => ({ found: all.flatMap(({ err, signature }) => (err === null ? [signature] : [])), isComplete: all.length < limit }))
         ))
 
       const scan = Effect.fn("SolanaRpc.scan")(({ filters, program, slice }: ScanRequest) =>
@@ -204,7 +225,8 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
           "getProgramAccounts",
           [program, { encoding: "base64", withContext: true, dataSlice: slice, filters }],
           ScannedAccounts,
-          SCAN_TIMEOUT_MS
+          SCAN_TIMEOUT_MS,
+          scanUrls
         ).pipe(
           Effect.map(({ context, value }) => ({
             slot: context.slot,
@@ -224,5 +246,7 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
 
       return SolanaRpc.of({ accounts, parsedAccounts, solBalances, tradeOwners: readTradeOwners, signatures, scan, largestTokenAccounts })
     })
-  ).pipe(Layer.provide(FetchHttpClient.layer))
+  )
+
+  static readonly layer = SolanaRpc.layerWithoutHttp.pipe(Layer.provide(FetchHttpClient.layer))
 }
