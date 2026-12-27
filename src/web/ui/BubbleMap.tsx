@@ -166,8 +166,8 @@ const pack = (items: ReadonlyArray<BubbleItem>, weights: ReadonlyArray<number>, 
   }).toSorted((a, b) => b.r - a.r)
   const circles: Array<Circle> = []
   const gap = Math.max(2, 3 * scale)
-  // Kolom Radar dibatasi tingginya. Susun per baris agar pencarian ukuran tetap ringan.
-  if (fitted) {
+  // Susun per baris untuk daftar besar agar Screening dan Radar tetap ringan.
+  if (fitted || items.length > 12) {
     let row: Array<{ item: BubbleItem; r: number }> = []
     let rowWidth = 0
     let y = 6
