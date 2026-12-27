@@ -733,9 +733,7 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 
 .bubble-stage { position: relative; display: flex; flex-direction: column; min-height: 0; }
 .bubble-panel[data-mode="screen"] .bubble-stage {
-  height: clamp(360px, 65vh, 640px);
-  overflow: auto;
-  scrollbar-gutter: stable;
+  min-height: max(320px, calc(100dvh - 280px));
 }
 .bubble-panel[data-mode="screen"] .bubble-cloud { flex: none; }
 .bubble-panel[data-mode="radar"] .bubble-stage { flex: 1; }

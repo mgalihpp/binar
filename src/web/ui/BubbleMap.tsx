@@ -222,8 +222,6 @@ export const BubbleMap = ({ items, filters, now, criteria, hasPulse = false, max
   selected?: string | null
 }) => {
   const container = useRef<HTMLDivElement>(null)
-  const stage = useRef<HTMLDivElement>(null)
-  const centeredLayout = useRef("")
   const [width, setWidth] = useState(360)
   useLayoutEffect(() => {
     const element = container.current
@@ -242,20 +240,12 @@ export const BubbleMap = ({ items, filters, now, criteria, hasPulse = false, max
     ...(maxHeight === undefined ? {} : { maxHeight })
   }), [weightKey, width, maxHeight, hasPulse])
   const layout = useBubbleLayout(layoutInput)
-  useLayoutEffect(() => {
-    const hero = layout.circles[0]
-    const element = stage.current
-    const key = `${width}:${items.length}`
-    if (hasPulse || hero === undefined || element === null || centeredLayout.current === key) return
-    element.scrollTop = Math.max(0, hero.y - element.clientHeight / 2)
-    centeredLayout.current = key
-  }, [layout, width, items.length, hasPulse])
   const details = useMemo(() => new Map(items.map(({ assessment }, i) => [assessment.pool.address, measured.values[i]!])), [items, measured])
   const motion = useBubbleMotion(layout, width, container)
   const waiting = items.length > 0 && layout.circles.length === 0
   return (
     <section className="bubble-panel" data-mode={hasPulse ? "radar" : "screen"} aria-busy={waiting} aria-label={say("Peta bubble pool", "Pool bubble map")}>
-      <div className="bubble-stage" ref={stage}>
+      <div className="bubble-stage">
       {waiting ? <BubbleBones /> : null}
       <div className="bubble-cloud" ref={container} style={{ height: waiting ? 0 : layout.height }}
         onPointerDown={motion.down} onPointerMove={motion.move} onPointerUp={motion.up} onPointerCancel={motion.up}
