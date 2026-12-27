@@ -704,7 +704,7 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 .list-sort-entry { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 12px; border-radius: 12px; background: var(--surface-2); font-size: 16px; }
 .list-sort-entry > span:last-child { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
 .list-options-sheet .sheet-body { align-content: start; }
-.drawer-sort-menu .menu-trigger { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px 0 14px; border-radius: 14px; font-size: 15px; font-weight: 600; }
+.drawer-sort-menu .menu-trigger { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px 0 14px; border-radius: 12px; background: var(--surface-2); font-size: 15px; font-weight: 600; }
 .drawer-sort-menu .menu-trigger .name { flex: 1; text-align: left; }
 .drawer-sort-menu .menu-trigger .icon { width: 18px; height: 18px; flex: none; }
 .drawer-sort-menu .menu-list { width: 100%; max-height: min(420px, 60dvh, var(--menu-space, 50dvh)); }
