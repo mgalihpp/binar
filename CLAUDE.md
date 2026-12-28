@@ -38,7 +38,7 @@ bun run telegram:check                     # sends real sample messages to the c
 - A new endpoint needs the handler in `api.ts`, a route in `server.ts`, and a file in `api/`.
 - A new page URL needs a route in `server.ts`, a rewrite in `vercel.json`, and handling in `useRoute` (`src/web/ui/data.ts`).
 - On Vercel, successful responses are cached by the CDN for 45 seconds unless `toResponse` says otherwise. Mark incomplete answers with `isComplete` so they aren't cached.
-- `/api/alerts` exists only on the local server, because Vercel has no persistent files. There, alert rules stay in the browser. Locally they are in `.data/trade-alerts.json`, which is also how the web and bot processes share them.
+- `/api/alerts` always returns `204` (both on the Bun server and Vercel), so each browser keeps its own alert rules in `localStorage`. `.data/trade-alerts.json` is only read directly by the standalone Telegram bot.
 
 ### Trades and wallets come from Jupiter, without Effect
 

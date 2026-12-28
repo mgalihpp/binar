@@ -1,12 +1,9 @@
 import { Config, Duration, Effect, Option } from "effect"
 import { fileURLToPath } from "node:url"
-import { makeApi, toResponse } from "./api.ts"
+import { makeApi } from "./api.ts"
 import { Tideonix, DEFAULT_FILTER } from "../app/Tideonix.ts"
-import { ruleFile } from "../alerts/ruleFile.ts"
 import { parseAddress } from "../domain/Address.ts"
-import { UserInputError } from "../domain/Errors.ts"
-import { parseRule } from "../domain/TradeAlert.ts"
-import { words, type Language } from "../domain/Words.ts"
+import type { Language } from "../domain/Words.ts"
 import page from "./ui/index.html"
 import { buildClient, renderHtml, type BuiltClient } from "./page.ts"
 import {
@@ -32,15 +29,6 @@ const compress = async (request: Request, response: Response): Promise<Response>
   headers.set("content-encoding", "gzip")
   return new Response(Bun.gzipSync(bytes), { status: response.status, headers })
 }
-
-/** Hanya ada di server sendiri: di Vercel tidak ada file yang bertahan, jadi aturannya cukup di browser. */
-const saveRule = (request: Request) =>
-  Effect.promise(() => request.json().catch(() => null)).pipe(Effect.flatMap((body) => {
-    const rule = parseRule(body)
-    return rule === null
-      ? Effect.fail(new UserInputError({ words: words("Isi alert tidak sah.", "That alert isn't valid.") }))
-      : ruleFile.save(rule)
-  }))
 
 const PUBLIC_URL = process.env["PUBLIC_URL"]?.replace(/\/+$/, "") ?? ""
 
@@ -239,11 +227,8 @@ export const runWeb = Effect.gen(function*() {
           "/api/wallets": { GET: (request) => respond(request, api.wallets(request.url)) },
           "/api/traders": { GET: (request) => respond(request, api.traders(request.url)) },
           "/api/relays": { GET: (request) => respond(request, api.relays(request.url)) },
-          "/api/alerts": {
-            GET: (request) => respond(request, toResponse(ruleFile.read)),
-            PUT: (request) => respond(request, toResponse(saveRule(request)))
-          },
-          "/api/alerts/:mint": { DELETE: (request) => respond(request, toResponse(ruleFile.remove(request.params.mint))) },
+          // Aturan alert disimpan per browser (localStorage), sama seperti di Vercel.
+          "/api/alerts": { GET: () => new Response(null, { status: 204 }) },
           "/api/chart/:address": { GET: (request) => respond(request, api.chart(request.params.address, request.url)) }
         },
         fetch: (request) => handleAsset(request) ?? new Response("Tidak ditemukan", { status: 404 })
