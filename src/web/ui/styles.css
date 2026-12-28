@@ -883,16 +883,19 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 .heatmap-menu .menu-list button { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 10px; }
 .heatmap-legend { display: flex; align-items: center; gap: 8px; color: #c3c8ce; font-size: 12px; }
 .heatmap-legend i { width: 88px; height: 8px; border-radius: 8px; background: linear-gradient(90deg, #963d4b, #303943, #167b67); }
-.heatmap-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr)); gap: 6px; }
-.heatmap-tile { min-height: 100px; min-width: 0; border: 1px solid #ffffff25; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; background: var(--heat, #292b2d); color: #fff; text-align: left; }
+.heatmap-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 6px; }
+.heatmap-tile { min-height: 90px; min-width: 0; border: 1px solid #ffffff25; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; background: var(--heat, #292b2d); color: #fff; text-align: left; }
 button.heatmap-tile:is(:hover, :focus-visible) { border-color: #fff; }
-.heatmap-icon, .heatmap-icon .token-icon { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
-.heatmap-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.heatmap-tile strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.heatmap-title { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; font-size: 12px; }
+.heatmap-title .pool-name { flex: 1; }
+.heatmap-icon, .heatmap-icon .token-icon { width: 22px; height: 22px; flex: none; border-radius: 50%; object-fit: cover; }
+.heatmap-tile strong { font-size: 17px; line-height: 22px; font-variant-numeric: tabular-nums; }
+.heatmap-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.heatmap-badges .stat-badge + .stat-badge { margin-left: 0; }
 .heatmap-placeholder { visibility: hidden; }
 .heatmap-bone { background: #292b2d; }
 .heatmap-bone i { display: block; height: 10px; width: 65%; border-radius: 6px; background: #3a3d40; }
-.heatmap-bone i:first-child { width: 24px; height: 24px; border-radius: 50%; }
+.heatmap-bone i:first-child { width: 22px; height: 22px; border-radius: 50%; }
 .heatmap-bone i:last-child { width: 45%; height: 16px; }
 .heatmap-more { display: grid; place-items: center; min-height: 48px; margin-top: 8px; }
 .heatmap-more-bone { width: 110px; height: 36px; border-radius: 10px; }

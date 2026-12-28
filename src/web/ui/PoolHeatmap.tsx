@@ -1,7 +1,9 @@
 import type { PoolAssessment } from "../../domain/Assessment.ts"
+import { percent } from "../../report/format.ts"
 import { say, tell } from "../../report/language.ts"
+import { kindLabel, stepName } from "../../report/summary.ts"
 import type { SelectPool } from "./data.ts"
-import { TokenIcon } from "./parts.tsx"
+import { FeeBadge, PoolName, StepBadge, TokenIcon } from "./parts.tsx"
 import { type CSSProperties, useState } from "react"
 import { HEAT_KEYS, HEAT_METRICS, heatColor, type HeatMetric, rankHeatmap } from "./heatmap.ts"
 import { Choice, Menu } from "./Menu.tsx"
@@ -24,15 +26,21 @@ export const PoolHeatmap = ({ pools, loading, onSelect }: { pools: ReadonlyArray
         </div>
       </header>
       <div className="heatmap-grid">
-        {loading ? Array.from({ length: 12 }, (_, i) => <span key={i} className="heatmap-tile heatmap-bone" aria-hidden="true"><i /><i /><i /></span>) : entries.slice(0, limit).map(({ assessment, value, strength }) => (
-          <button key={assessment.pool.address} type="button" className="heatmap-tile"
-            style={{ "--heat": heatColor(strength) } as CSSProperties}
-            onClick={() => onSelect(assessment)} aria-label={`${assessment.pool.name}, ${tell(selected.label)} ${value === null ? "n/a" : selected.format(value)}`}>
-            <span className="heatmap-icon"><TokenIcon token={assessment.pool.base} /></span>
-            <span className="heatmap-name">{assessment.pool.name}</span>
-            <strong>{value === null ? "n/a" : selected.format(value)}</strong>
-          </button>
-        ))}
+        {loading ? Array.from({ length: 12 }, (_, i) => <span key={i} className="heatmap-tile heatmap-bone" aria-hidden="true"><i /><i /><i /></span>) : entries.slice(0, limit).map(({ assessment, value, strength }) => {
+          const { pool } = assessment
+          return (
+            <button key={pool.address} type="button" className="heatmap-tile"
+              style={{ "--heat": heatColor(strength) } as CSSProperties}
+              onClick={() => onSelect(assessment)} aria-label={`${pool.name}, ${kindLabel(pool)}, ${stepName(pool)} ${pool.step}, ${say("Fee", "Fee")} ${percent(pool.baseFeePct)}, ${tell(selected.label)} ${value === null ? "n/a" : selected.format(value)}`}>
+              <span className="heatmap-title">
+                <span className="heatmap-icon"><TokenIcon token={pool.base} /></span>
+                <PoolName pool={pool} />
+              </span>
+              <strong>{value === null ? "n/a" : selected.format(value)}</strong>
+              <span className="heatmap-badges"><StepBadge pool={pool} /><FeeBadge pool={pool} /></span>
+            </button>
+          )
+        })}
         {!loading ? Array.from({ length: Math.max(0, 12 - entries.length) }, (_, i) => <span key={`empty-${i}`} className="heatmap-tile heatmap-placeholder" aria-hidden="true" />) : null}
       </div>
       <div className="heatmap-more">
