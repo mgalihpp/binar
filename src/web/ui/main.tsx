@@ -9,6 +9,7 @@ import { DetailDialog } from "./DetailDialog.tsx"
 import icon from "./icon.svg"
 import { WIDE } from "./motion.ts"
 import { Icon, ProgressLine } from "./parts.tsx"
+import { NotFoundPage } from "./NotFoundPage.tsx"
 import { RadarPage } from "./RadarPage.tsx"
 import { AlertsButton } from "./AlertsSheet.tsx"
 import { SearchSheet } from "./SearchSheet.tsx"
@@ -21,7 +22,7 @@ import { WatchlistPage } from "./WatchlistPage.tsx"
 import { say } from "../../report/language.ts"
 import { LanguageSwitch, useLanguage } from "./language.tsx"
 import { useDocumentMeta } from "./documentMeta.ts"
-import { homeCopy, radarCopy, tokenCopy, watchlistCopy } from "../seo.ts"
+import { homeCopy, notFoundCopy, radarCopy, tokenCopy, watchlistCopy } from "../seo.ts"
 
 const EMPTY_POOLS: ReadonlyArray<PoolAssessment> = []
 
@@ -49,7 +50,7 @@ const TokenRoute = memo(({ address, onBack, ...props }: { address: string } & Om
 })
 
 /** Cuma jumlah hit radar yang berubah-ubah di sini; sisanya dari alamat halaman aktif. */
-const Tabs = memo(({ active, hits, onSwitch }: { active: ListPage; hits: number; onSwitch: (page: ListPage) => void }) => (
+const Tabs = memo(({ active, hits, onSwitch }: { active: ListPage | null; hits: number; onSwitch: (page: ListPage) => void }) => (
   <>
     <button type="button" aria-current={active === "screen" ? "page" : undefined} onClick={() => onSwitch("screen")}><Icon name="screen" />Screening</button>
     <button type="button" aria-current={active === "radar" ? "page" : undefined} onClick={() => onSwitch("radar")}>
@@ -63,16 +64,18 @@ const App = () => {
   const language = useLanguage()
   const { go, route, showTab } = useRoute()
   const listHold = useHold()
-  const [listPage, setListPage] = useState<ListPage>(route.page === "token" ? "screen" : route.page)
+  const [listPage, setListPage] = useState<ListPage>(route.page === "token" || route.page === "not_found" ? "screen" : route.page)
   const [isSearching, setIsSearching] = useState(false)
   const screen = useRemote<ScreenResult>("/api/screen", listHold)
   const radar = useRemote<RadarResult>("/api/radar", listHold)
-  const list = route.page === "token" ? listPage : route.page
+  const list: ListPage | null = route.page === "token" ? listPage : route.page === "not_found" ? null : route.page
   useDocumentMeta(route.page === "token"
     ? null
-    : list === "watchlist"
-      ? { ...watchlistCopy(language), robots: "noindex,follow" }
-      : list === "radar" ? radarCopy(language) : homeCopy(language))
+    : route.page === "not_found"
+      ? { ...notFoundCopy(language), robots: "noindex,follow" }
+      : list === "watchlist"
+        ? { ...watchlistCopy(language), robots: "noindex,follow" }
+        : list === "radar" ? radarCopy(language) : homeCopy(language))
   const watchlist = useWatchlist()
   const watched = useRemote<PoolsResult>(
     list === "watchlist" && watchlist.length > 0 ? `/api/pools?addresses=${watchlist.map(({ address }) => address).join()}` : null,
@@ -99,8 +102,8 @@ const App = () => {
   }, [])
 
   const listScroll = useRef(0)
-  const navigation = useRef({ list, isReport: route.page === "token" })
-  navigation.current = { list, isReport: route.page === "token" }
+  const navigation = useRef({ list: list ?? listPage, isReport: route.page === "token" })
+  navigation.current = { list: list ?? listPage, isReport: route.page === "token" }
   const shownRoute = useRef(route)
 
   // Di layar sempit daftar dan laporan bergantian memakai scroll halaman yang sama.
@@ -155,12 +158,14 @@ const App = () => {
         <LanguageSwitch />
       </header>
       <main className="list-pane" {...listHold.handlers}>
-        <ProgressLine isActive={remotes[list].isRefreshing} />
-        {list === "radar"
-          ? <RadarPage remote={radar} onSelect={select} />
-          : list === "watchlist"
-            ? <WatchlistPage remote={watched} watchlist={watchlist} selected={selected} onSelect={select} onInspect={inspect} />
-            : <ScreenPage remote={screen} selected={selected} onSelect={select} />}
+        <ProgressLine isActive={list === null ? false : remotes[list].isRefreshing} />
+        {route.page === "not_found"
+          ? <NotFoundPage onNavigate={switchTo} onSearch={openSearch} />
+          : list === "radar"
+            ? <RadarPage remote={radar} onSelect={select} />
+            : list === "watchlist"
+              ? <WatchlistPage remote={watched} watchlist={watchlist} selected={selected} onSelect={select} onInspect={inspect} />
+              : <ScreenPage remote={screen} selected={selected} onSelect={select} />}
       </main>
       {route.page === "token"
         ? <TokenRoute key={route.address} address={route.address} tab={route.tab} onTab={showTab} alert={route.alert} known={known} onBack={backToList} />

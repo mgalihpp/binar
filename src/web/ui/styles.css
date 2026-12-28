@@ -930,3 +930,43 @@ button.heatmap-tile:is(:hover, :focus-visible) { border-color: #fff; }
 .seo-facts > div { padding: 10px 12px; border-radius: 12px; background: var(--surface-1); }
 .seo-facts dt { color: var(--text-2); font-size: 12px; }
 .seo-facts dd { margin-top: 2px; font-weight: 600; }
+.seo-404 { min-height: 70dvh; align-content: center; justify-items: center; text-align: center; }
+
+/* Halaman 404 — tenang, fokus, mengikuti ritme permukaan dan aksen Tideonix. */
+.not-found { display: flex; flex-direction: column; min-height: calc(100dvh - 100px - env(safe-area-inset-bottom)); }
+.not-found-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px 0; }
+.not-found-bar .brand { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 20px; font-weight: 700; color: var(--text); text-decoration: none; }
+.not-found-bar .brand img { width: 32px; height: 32px; }
+.not-found-bar-actions { display: flex; align-items: center; gap: 8px; }
+.not-found-card { width: min(100%, 480px); margin: auto; padding: 32px 16px 24px; display: flex; flex-direction: column; align-items: center; text-align: center; animation: enter 300ms var(--ease); }
+.not-found-visual { position: relative; display: grid; place-items: center; margin-bottom: 12px; }
+.not-found-glow { position: absolute; width: 220px; height: 120px; border-radius: 50%; background: radial-gradient(circle, rgba(35, 168, 255, .24) 0%, rgba(120, 245, 239, .08) 45%, transparent 72%); filter: blur(18px); pointer-events: none; }
+.not-found-code { position: relative; font-size: clamp(76px, 22vw, 116px); line-height: .95; font-weight: 800; letter-spacing: -.04em; background: linear-gradient(180deg, #fff 15%, rgba(161, 161, 166, .42) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; user-select: none; }
+.not-found-card h1 { margin-top: 4px; font-size: clamp(24px, 6vw, 30px); line-height: 1.18; font-weight: 700; letter-spacing: -.015em; }
+.not-found-copy { max-width: 38ch; margin-top: 8px; font-size: 15px; line-height: 1.45; }
+.not-found-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 340px; margin-top: 24px; }
+.not-found-actions .button { width: 100%; text-decoration: none; color: var(--text); }
+.not-found-actions .button.primary { color: #fff; }
+.not-found-actions .button .icon { width: 18px; height: 18px; }
+.not-found-links { width: 100%; margin-top: 28px; border-radius: 16px; background: var(--surface-1); box-shadow: inset 0 0 0 .5px var(--separator); overflow: hidden; text-align: left; }
+.not-found-link { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; color: var(--text); text-decoration: none; transition: background-color 150ms; }
+.not-found-link + .not-found-link { border-top: .5px solid var(--separator); }
+.not-found-link .stack { flex: 1; gap: 1px; }
+.not-found-link b { font-size: 15px; line-height: 20px; font-weight: 600; }
+.not-found-link .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.not-found-link > .icon:last-child { width: 16px; height: 16px; rotate: -90deg; color: var(--text-2); transition: translate 150ms var(--ease); }
+.not-found-link-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; background: var(--surface-2); color: var(--primary); }
+.not-found-link-icon .icon { width: 18px; height: 18px; }
+.not-found-link:active { background: var(--surface-2); }
+@media (hover: hover) {
+  .not-found-actions .button:hover { text-decoration: none; }
+  .not-found-actions .button.primary:hover { background: color-mix(in srgb, var(--primary-fill) 86%, #fff); }
+  .not-found-link:hover { background: var(--surface-2); text-decoration: none; }
+  .not-found-link:hover > .icon:last-child { translate: 2px 0; }
+}
+@media (min-width: 700px) {
+  .not-found { min-height: calc(100dvh - 85px); }
+  .not-found-card { width: min(100%, 520px); padding: 48px 24px 32px; }
+  .not-found-actions { flex-direction: row; justify-content: center; max-width: none; }
+  .not-found-actions .button { width: auto; padding-inline: 22px; }
+}

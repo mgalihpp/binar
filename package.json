@@ -11,7 +11,7 @@
     "dev": "TIDEONIX_DEV=1 bun src/main.ts web",
     "telegram": "bun src/main.ts telegram",
     "start": "bun src/main.ts serve",
-    "build": "bun build src/web/ui/index.html --outdir dist --production --public-path=/",
+    "build": "bun build src/web/ui/index.html --outdir dist --production --public-path=/ && bun src/web/build404.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test test/unit",
     "telegram:check": "bun test/live/telegram-check.ts",

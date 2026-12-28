@@ -3,13 +3,14 @@ import { fileURLToPath } from "node:url"
 import { makeApi } from "./api.ts"
 import { Tideonix, DEFAULT_FILTER } from "../app/Tideonix.ts"
 import { parseAddress } from "../domain/Address.ts"
-import type { Language } from "../domain/Words.ts"
+import { type Language, words } from "../domain/Words.ts"
 import page from "./ui/index.html"
 import { buildClient, renderHtml, type BuiltClient } from "./page.ts"
 import {
   headHtml,
   homePage,
   invalidTokenPage,
+  notFoundPage,
   ogImageSvg,
   radarPage,
   robotsTxt,
@@ -204,6 +205,23 @@ export const runWeb = Effect.gen(function*() {
     })
   }
 
+  const ASSET_EXT = /\.(?:js|mjs|css|svg|png|webp|ico|woff2|json|map|txt|xml)$/i
+
+  const apiNotFound = (): Response =>
+    Response.json(
+      { words: words("Endpoint tidak ditemukan.", "Endpoint not found.") },
+      { status: 404, headers: { "cache-control": "no-store" } }
+    )
+
+  const handleNotFound = (request: Request): Promise<Response> => {
+    const url = new URL(request.url)
+    if (url.pathname.startsWith("/api/")) return Promise.resolve(apiNotFound())
+    if (client === null || ASSET_EXT.test(url.pathname)) {
+      return Promise.resolve(new Response("Tidak ditemukan", { status: 404, headers: { "cache-control": "no-store" } }))
+    }
+    return sendPage(request, notFoundPage({ path: url.pathname, lang: languageOf(url), origin: publicOrigin(request) }))
+  }
+
   const server = yield* Effect.acquireRelease(
     Effect.sync(() =>
       Bun.serve({
@@ -229,9 +247,11 @@ export const runWeb = Effect.gen(function*() {
           "/api/relays": { GET: (request) => respond(request, api.relays(request.url)) },
           // Aturan alert disimpan per browser (localStorage), sama seperti di Vercel.
           "/api/alerts": { GET: () => new Response(null, { status: 204 }) },
-          "/api/chart/:address": { GET: (request) => respond(request, api.chart(request.params.address, request.url)) }
+          "/api/chart/:address": { GET: (request) => respond(request, api.chart(request.params.address, request.url)) },
+          "/api/*": apiNotFound,
+          "/*": client === null ? page : (request) => handleAsset(request) ?? handleNotFound(request)
         },
-        fetch: (request) => handleAsset(request) ?? new Response("Tidak ditemukan", { status: 404 })
+        fetch: (request) => handleAsset(request) ?? handleNotFound(request)
       })
     ),
     (running) => Effect.promise(() => running.stop(true))

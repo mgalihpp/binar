@@ -8,6 +8,8 @@ import {
   headHtml,
   homePage,
   invalidTokenPage,
+  notFoundCopy,
+  notFoundPage,
   radarPage,
   robotsTxt,
   sitemapXml,
@@ -140,6 +142,24 @@ test("daftar dan watchlist: meta, fallback, dan noindex", () => {
   const watch = watchlistPage({ lang: "id", origin: ORIGIN })
   expect(watch.meta.robots).toBe("noindex,follow")
   expect(watch.meta.canonical).toBe(`${ORIGIN}/watchlist`)
+})
+
+test("halaman 404 punya status 404, noindex, tautan balik, dan meng-escape canonical", () => {
+  const idPage = notFoundPage({ path: `/tidak-ada/<script>alert(1)</script>`, lang: "id", origin: ORIGIN })
+  expect(idPage.status).toBe(404)
+  expect(idPage.meta.robots).toBe("noindex,follow")
+  expect(idPage.meta.title).toBe(notFoundCopy("id").title)
+  expect(headHtml(idPage.meta)).toContain('name="robots" content="noindex,follow"')
+  expect(headHtml(idPage.meta)).not.toContain("<script>alert(1)</script>")
+  expect(idPage.fallback).not.toContain("seo-path")
+  expect(idPage.fallback).toContain(`${ORIGIN}/`)
+  expect(idPage.fallback).toContain(`${ORIGIN}/radar`)
+
+  const enPage = notFoundPage({ path: "/missing", lang: "en", origin: ORIGIN })
+  expect(enPage.status).toBe(404)
+  expect(enPage.meta.title).toContain("Page not found")
+  expect(enPage.fallback).toContain("Back to Screening")
+  expect(enPage.fallback).not.toContain("/missing")
 })
 
 test("robots.txt dan sitemap.xml memakai origin serta alamat yang di-escape", () => {

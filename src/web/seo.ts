@@ -511,6 +511,40 @@ export const invalidTokenPage = ({ address, lang, origin }: { readonly address: 
   }
 }
 
+export const notFoundCopy = (lang: Language): { readonly title: string; readonly description: string } => ({
+  title: pick(lang, "404 — Halaman tidak ditemukan | Tideonix", "404 — Page not found | Tideonix"),
+  description: pick(
+    lang,
+    "Halaman yang kamu cari tidak tersedia atau alamatnya sudah berubah. Kembali ke Screening, Radar, atau cari token Solana.",
+    "The page you're looking for isn't available or the address has changed. Go back to Screening, Radar, or search for a Solana token."
+  )
+})
+
+export const notFoundPage = ({ path, lang, origin }: { readonly path: string; readonly lang: Language; readonly origin: string }): RouteContent => {
+  const { description, title } = notFoundCopy(lang)
+  const safePath = clip(path, 80)
+  const target = safePath.startsWith("/") ? safePath : "/"
+  return {
+    status: 404,
+    meta: {
+      title,
+      description,
+      canonical: absolute(origin, localizedPath(target, lang)),
+      lang,
+      robots: "noindex,follow",
+      jsonLd: [siteJsonLd(origin, lang)]
+    },
+    fallback: [
+      `<article class="seo-fallback seo-404">`,
+      `<p class="seo-kicker">Tideonix · Error 404</p>`,
+      `<h1>${escapeHtml(pick(lang, "Halaman tidak ditemukan", "Page not found"))}</h1>`,
+      `<p>${escapeHtml(description)}</p>`,
+      `<nav><a href="${escapeHtml(absolute(origin, "/"))}">${escapeHtml(pick(lang, "Kembali ke Screening", "Back to Screening"))}</a> · <a href="${escapeHtml(absolute(origin, RADAR_PATH))}">${escapeHtml(pick(lang, "Buka Radar", "Open Radar"))}</a></nav>`,
+      `</article>`
+    ].join("")
+  }
+}
+
 export const robotsTxt = (origin: string): string =>
   [
     "User-agent: *",

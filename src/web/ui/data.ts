@@ -259,6 +259,7 @@ export type ListPage = typeof LIST_PAGES[number]
 
 export type Route =
   | { readonly page: ListPage }
+  | { readonly page: "not_found"; readonly path: string }
   /** `alert` hanya ada bila laporannya dibuka dari alert. Tidak ikut di URL, jadi hilang saat halaman dimuat ulang. */
   | { readonly page: "token"; readonly address: string; readonly tab: TokenTab; readonly alert?: TradeAlert }
 
@@ -272,16 +273,32 @@ export const visitToken = (address: string): void => visit({ page: "token", addr
 /** Membuka laporan token di tab Trade beserta wallet yang memicu alert. */
 export const visitAlert = (alert: TradeAlert): void => visit({ page: "token", address: alert.mint, tab: "trades", alert })
 
-const readRoute = (): Route => {
-  const [, first, second] = location.pathname.split("/")
-  if (first === "token" && second !== undefined && second !== "") {
-    return { page: "token", address: decodeURIComponent(second), tab: TOKEN_TABS.find((tab) => `#${tab}` === location.hash) ?? "overview" }
+const decodeSegment = (value: string): string => {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
   }
-  return { page: LIST_PAGES.find((page) => page === first) ?? "screen" }
+}
+
+const readRoute = (): Route => {
+  const segments = location.pathname.split("/").filter(Boolean)
+  if (segments.length === 0) return { page: "screen" }
+  const [first, second] = segments
+  if (first === "token" && segments.length === 2 && second !== undefined) {
+    return { page: "token", address: decodeSegment(second), tab: TOKEN_TABS.find((tab) => `#${tab}` === location.hash) ?? "overview" }
+  }
+  const page = segments.length === 1 ? LIST_PAGES.find((item) => item === first) : undefined
+  if (page !== undefined) return { page }
+  return { page: "not_found", path: location.pathname }
 }
 
 export const pathOf = (route: Route): string =>
-  route.page === "token" ? `/token/${encodeURIComponent(route.address)}${route.tab === "overview" ? "" : `#${route.tab}`}` : route.page === "screen" ? "/" : `/${route.page}`
+  route.page === "token"
+    ? `/token/${encodeURIComponent(route.address)}${route.tab === "overview" ? "" : `#${route.tab}`}`
+    : route.page === "not_found"
+      ? route.path
+      : route.page === "screen" ? "/" : `/${route.page}`
 
 interface Navigation {
   readonly route: Route
