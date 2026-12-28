@@ -95,8 +95,8 @@ const poolLine = (assessment: PoolAssessment, lang: Language, origin: string): s
   const name = pool.kind === "dlmm" ? pool.name : `${pool.name} (Pro)`
   const summary = pick(
     lang,
-    `${verdictText(verdict, lang)} · skor ${score.toFixed(0)} · TVL ${usd(pool.tvl)} · volume 24j ${usd(pool.day.volume)}`,
-    `${verdictText(verdict, lang)} · score ${score.toFixed(0)} · TVL ${usd(pool.tvl)} · 24h volume ${usd(pool.day.volume)}`
+    `${verdictText(verdict, lang)} · skor ${score.toFixed(0)} · TVL ${usd(pool.tvl)} · vol 24j ${usd(pool.day.volume)}`,
+    `${verdictText(verdict, lang)} · score ${score.toFixed(0)} · TVL ${usd(pool.tvl)} · 24h vol ${usd(pool.day.volume)}`
   )
   return `<li><a href="${escapeHtml(href)}">${escapeHtml(name)}</a> <span class="muted">${escapeHtml(summary)}</span></li>`
 }
@@ -108,8 +108,8 @@ const siteJsonLd = (origin: string, lang: Language): Record<string, unknown> => 
   url: `${origin}/`,
   description: pick(
     lang,
-    "Screener pool Meteora DLMM di Solana dengan verifikasi akun on-chain.",
-    "Meteora DLMM pool screener on Solana with on-chain account verification."
+    "Alat buat cari dan cek pool Meteora DLMM di Solana langsung dari data on-chain.",
+    "Find and check Meteora DLMM pools on Solana straight from on-chain data."
   ),
   inLanguage: ["id", "en"]
 })
@@ -127,28 +127,32 @@ const WATCHLIST_PATH = "/watchlist"
 export const homeCopy = (lang: Language): { readonly title: string; readonly description: string } => ({
   title: pick(
     lang,
-    "Tideonix — Screener Pool Meteora DLMM & Radar Token Solana",
-    "Tideonix — Meteora DLMM Pool Screener & Solana Token Radar"
+    "Tideonix — Screener Pool Meteora DLMM & Radar LP Solana",
+    "Tideonix — Meteora DLMM Screener & Solana LP Radar"
   ),
   description: pick(
     lang,
-    "Screening pool Meteora DLMM di Solana: verdict, skor, TVL, volume, risiko, dan verifikasi akun on-chain. Pantau radar token baru dan lonjakan LP secara real time.",
-    "Screen Meteora DLMM pools on Solana: verdicts, scores, TVL, volume, risks, and on-chain account verification. Track new tokens and LP surges in real time."
+    "Cari pool Meteora DLMM yang layak buat LP di Solana. Cek Fee/TVL, skor, risiko, TVL, dan volume langsung dari data on-chain, plus radar pool ramai.",
+    "Find Meteora DLMM pools worth your liquidity on Solana. Compare Fee/TVL, TVL, volume, scores, and risks checked on-chain—plus a live LP radar."
   )
 })
 
 export const radarCopy = (lang: Language): { readonly title: string; readonly description: string } => ({
-  title: pick(lang, "Radar Pool Meteora — Lonjakan Volume & LP | Tideonix", "Meteora Pool Radar — Volume & LP Spikes | Tideonix"),
+  title: pick(lang, "Radar Pool Meteora DLMM — Lonjakan LP & Volume | Tideonix", "Meteora DLMM Pool Radar — LP & Volume Spikes | Tideonix"),
   description: pick(
     lang,
-    "Pool Meteora DLMM yang volume atau jumlah LP-nya sedang melonjak. Lihat sinyal volume, LP rush, dan pool baru beserta skor dan risikonya.",
-    "Meteora DLMM pools with a spike in volume or liquidity providers. See volume spikes, LP rushes, and new pools with their scores and risks."
+    "Pantau pool Meteora DLMM yang volumenya tiba-tiba naik atau lagi diserbu LP. Cek Fee/TVL, pool baru yang mulai ramai, berikut skor dan risikonya.",
+    "Spot Meteora DLMM pools suddenly pulling in volume or new LPs. Catch early launches, Fee/TVL spikes, and clear risk checks."
   )
 })
 
 export const watchlistCopy = (lang: Language): { readonly title: string; readonly description: string } => ({
   title: pick(lang, "Watchlist — Tideonix", "Watchlist — Tideonix"),
-  description: pick(lang, "Daftar token dan pool Meteora yang kamu pantau di Tideonix.", "Meteora tokens and pools you follow in Tideonix.")
+  description: pick(
+    lang,
+    "Kumpulan token dan pool Meteora yang kamu simpan buat dipantau lagi di Tideonix.",
+    "Tokens and Meteora pools you saved to keep an eye on in Tideonix."
+  )
 })
 
 export const homePage = ({ lang, origin, screen }: { readonly lang: Language; readonly origin: string; readonly screen: ScreenResult | null }): RouteContent => {
@@ -162,7 +166,7 @@ export const homePage = ({ lang, origin, screen }: { readonly lang: Language; re
       : [{
         "@context": "https://schema.org",
         "@type": "ItemList",
-        name: pick(lang, "Pool Meteora DLMM teratas", "Top Meteora DLMM pools"),
+        name: pick(lang, "Pool Meteora DLMM paling menonjol", "Standout Meteora DLMM pools"),
         numberOfItems: shown.length,
         itemListElement: shown.map((assessment, index) => ({
           "@type": "ListItem",
@@ -176,11 +180,11 @@ export const homePage = ({ lang, origin, screen }: { readonly lang: Language; re
     `<article class="seo-fallback">`,
     `<p class="seo-kicker">Tideonix · Solana · Meteora DLMM</p>`,
     `<h1>${escapeHtml(pick(lang, "Screener Pool Meteora DLMM", "Meteora DLMM Pool Screener"))}</h1>`,
-    `<p>${escapeHtml(pick(lang, "Pool DLMM terbaik saat ini, dicek ke akun aslinya di Solana. Skor, verdict, risiko, dan hasil LP dalam satu layar.", "The best DLMM pools right now, checked against their real Solana accounts. Scores, verdicts, risks, and LP returns in one screen."))}</p>`,
+    `<p>${escapeHtml(pick(lang, "Lihat pool DLMM yang lagi aktif dan layak dilirik di Solana. Datanya dicek langsung ke akun on-chain, lengkap dengan skor, risiko, dan estimasi hasil LP.", "See which DLMM pools are worth watching on Solana right now. Every pool is checked against its real on-chain account, with scores, risks, and LP return estimates."))}</p>`,
     ...(shown.length === 0
       ? []
       : [
-        `<h2>${escapeHtml(pick(lang, "Pool teratas saat ini", "Top pools right now"))}</h2>`,
+        `<h2>${escapeHtml(pick(lang, "Pool paling menonjol saat ini", "Standout pools right now"))}</h2>`,
         `<ul>${shown.map((assessment) => poolLine(assessment, lang, origin)).join("")}</ul>`
       ]),
     `<nav><a href="${escapeHtml(absolute(origin, RADAR_PATH))}">${escapeHtml(pick(lang, "Radar pool", "Pool radar"))}</a> · <a href="${escapeHtml(absolute(origin, "/token/So11111111111111111111111111111111111111112"))}">SOL</a></nav>`,
@@ -194,7 +198,7 @@ export const homePage = ({ lang, origin, screen }: { readonly lang: Language; re
       lang,
       alternates: { id: absolute(origin, HOME_PATH), en: absolute(origin, localizedPath(HOME_PATH, "en")) },
       image: `${origin}/og.webp`,
-      imageAlt: "Tideonix — Meteora DLMM pool screener",
+      imageAlt: pick(lang, "Tideonix — Screener pool Meteora DLMM di Solana", "Tideonix — Meteora DLMM pool screener on Solana"),
       jsonLd
     },
     fallback
@@ -213,7 +217,7 @@ export const radarPage = ({ lang, origin, radar }: { readonly lang: Language; re
     ...(hits.length === 0
       ? []
       : [
-        `<h2>${escapeHtml(pick(lang, "Sinyal aktif", "Active signals"))}</h2>`,
+        `<h2>${escapeHtml(pick(lang, "Yang lagi ramai sekarang", "Heating up right now"))}</h2>`,
         `<ul>${hits.map(({ assessment }) => poolLine(assessment, lang, origin)).join("")}</ul>`
       ]),
     `<nav><a href="${escapeHtml(absolute(origin, "/"))}">${escapeHtml(pick(lang, "Screening", "Screening"))}</a></nav>`,
@@ -227,7 +231,7 @@ export const radarPage = ({ lang, origin, radar }: { readonly lang: Language; re
       lang,
       alternates: { id: absolute(origin, RADAR_PATH), en: absolute(origin, localizedPath(RADAR_PATH, "en")) },
       image: `${origin}/og.webp`,
-      imageAlt: "Tideonix — Meteora pool radar",
+      imageAlt: pick(lang, "Tideonix — Radar pool Meteora DLMM", "Tideonix — Meteora DLMM pool radar"),
       jsonLd: [siteJsonLd(origin, lang)]
     },
     fallback
@@ -245,7 +249,7 @@ export const watchlistPage = ({ lang, origin }: { readonly lang: Language; reado
       robots: "noindex,follow",
       jsonLd: [siteJsonLd(origin, lang)]
     },
-    fallback: `<article class="seo-fallback"><p class="seo-kicker">Tideonix</p><h1>Watchlist</h1><p>${escapeHtml(pick(lang, "Watchlist tersimpan di browser ini dan hanya terlihat olehmu.", "Your watchlist is stored in this browser and visible only to you."))}</p></article>`
+    fallback: `<article class="seo-fallback"><p class="seo-kicker">Tideonix</p><h1>Watchlist</h1><p>${escapeHtml(pick(lang, "Daftar pantauanmu tersimpan langsung di browser ini, jadi cuma kamu yang bisa melihatnya.", "Your watchlist lives right in this browser, so only you can see it."))}</p></article>`
   }
 }
 
@@ -285,15 +289,10 @@ export const tokenPage = ({
   const short = `${address.slice(0, 4)}…${address.slice(-4)}`
 
   if (report === null || report.token === null && report.focus === null) {
-    const title = pick(lang, `${short} — Laporan Token Solana | Tideonix`, `${short} — Solana Token Report | Tideonix`)
-    const description = pick(
-      lang,
-      `Laporan token ${address} di Solana: cek harga, pool Meteora DLMM, risiko mint, holder, dan likuiditas on-chain.`,
-      `Token report for ${address} on Solana: check price, Meteora DLMM pools, mint risks, holders, and on-chain liquidity.`
-    )
+    const { title, description } = tokenCopy({ address, lang, report })
     const fallback = [
       `<article class="seo-fallback">`,
-      `<p class="seo-kicker">Tideonix · Laporan Token</p>`,
+      `<p class="seo-kicker">${escapeHtml(pick(lang, "Tideonix · Laporan Token Solana", "Tideonix · Solana Token Report"))}</p>`,
       `<h1>${escapeHtml(short)}</h1>`,
       `<p>${escapeHtml(description)}</p>`,
       `<p><a href="${escapeHtml(absolute(origin, "/"))}">${escapeHtml(pick(lang, "Kembali ke screening", "Back to screening"))}</a></p>`,
@@ -319,39 +318,10 @@ export const tokenPage = ({
   const focus = report.focus
   const pool = focus?.pool ?? null
   const verdict = tokenVerdict(report)
-  const verdictLabel = verdict === null ? pick(lang, "Belum ada verdict", "No verdict yet") : verdictText(verdict, lang)
+  const verdictLabel = verdict === null ? pick(lang, "belum dinilai", "not rated yet") : verdictText(verdict, lang)
   const score = focus === null ? null : Math.round(focus.score)
-  const priceText = token !== null && token.priceUsd > 0 ? `$${price(token.priceUsd)}` : pick(lang, "tidak tersedia", "unavailable")
-
-  const title = clip(
-    pick(
-      lang,
-      `${display} — Harga, Pool Meteora & Analisis | Tideonix`,
-      `${display} — Price, Meteora Pools & Analysis | Tideonix`
-    ),
-    70
-  )
-
-  const facts = [
-    pick(lang, `verdict ${verdictLabel}`, `${verdictLabel} verdict`),
-    ...(score === null ? [] : [pick(lang, `skor ${score}/100`, `score ${score}/100`)]),
-    pick(lang, `harga ${priceText}`, `price ${priceText}`),
-    ...(pool === null
-      ? [pick(lang, "belum ada pool Meteora DLMM aktif", "no active Meteora DLMM pool yet")]
-      : [
-        pick(lang, `TVL ${usd(pool.tvl)}`, `TVL ${usd(pool.tvl)}`),
-        pick(lang, `volume 24 jam ${usd(pool.day.volume)}`, `24h volume ${usd(pool.day.volume)}`),
-        pick(lang, `fee/TVL ${percent(pool.day.feeTvlPct)}`, `fee/TVL ${percent(pool.day.feeTvlPct)}`)
-      ])
-  ]
-  const description = clip(
-    pick(
-      lang,
-      `Analisis token ${display} di Meteora DLMM: ${facts.join(", ")}. Cek risiko, holder, dan likuiditas on-chain Solana.`,
-      `Report for ${display} on Meteora DLMM: ${facts.join(", ")}. Check Solana on-chain risks, holders, and liquidity.`
-    ),
-    160
-  )
+  const priceText = token !== null && token.priceUsd > 0 ? `$${price(token.priceUsd)}` : pick(lang, "belum tersedia", "not available")
+  const { title, description } = tokenCopy({ address, lang, report })
 
   const risks = riskMessages(report, lang)
   const shownPools = report.pools.slice(0, 5)
@@ -449,11 +419,11 @@ export const tokenCopy = ({
   const short = `${address.slice(0, 4)}…${address.slice(-4)}`
   if (report === null || report.token === null && report.focus === null) {
     return {
-      title: pick(lang, `${short} — Laporan Token Solana | Tideonix`, `${short} — Solana Token Report | Tideonix`),
+      title: pick(lang, `${short} — Cek Token Solana | Tideonix`, `${short} — Solana Token Check | Tideonix`),
       description: pick(
         lang,
-        `Laporan token ${address} di Solana: cek harga, pool Meteora DLMM, risiko mint, holder, dan likuiditas on-chain.`,
-        `Token report for ${address} on Solana: check price, Meteora DLMM pools, mint risks, holders, and on-chain liquidity.`
+        `Lihat kondisi token ${address} di Solana—mulai dari harga, pool Meteora DLMM, risiko mint, holder, sampai likuiditas on-chain-nya.`,
+        `Take a closer look at ${address} on Solana—price, Meteora DLMM pools, mint risks, holders, and on-chain liquidity.`
       )
     }
   }
@@ -462,41 +432,38 @@ export const tokenCopy = ({
   const focus = report.focus
   const pool = focus?.pool ?? null
   const verdict = tokenVerdict(report)
-  const verdictLabel = verdict === null ? pick(lang, "Belum ada verdict", "No verdict yet") : verdictText(verdict, lang)
+  const verdictLabel = verdict === null ? pick(lang, "belum dinilai", "not rated yet") : verdictText(verdict, lang)
   const score = focus === null ? null : Math.round(focus.score)
-  const priceText = token !== null && token.priceUsd > 0 ? `$${price(token.priceUsd)}` : pick(lang, "tidak tersedia", "unavailable")
-  const facts = [
-    pick(lang, `verdict ${verdictLabel}`, `${verdictLabel} verdict`),
-    ...(score === null ? [] : [pick(lang, `skor ${score}/100`, `score ${score}/100`)]),
-    pick(lang, `harga ${priceText}`, `price ${priceText}`),
-    ...(pool === null
-      ? [pick(lang, "belum ada pool Meteora DLMM aktif", "no active Meteora DLMM pool yet")]
-      : [
-        pick(lang, `TVL ${usd(pool.tvl)}`, `TVL ${usd(pool.tvl)}`),
-        pick(lang, `volume 24 jam ${usd(pool.day.volume)}`, `24h volume ${usd(pool.day.volume)}`),
-        pick(lang, `fee/TVL ${percent(pool.day.feeTvlPct)}`, `fee/TVL ${percent(pool.day.feeTvlPct)}`)
-      ])
-  ]
+  const priceText = token !== null && token.priceUsd > 0 ? `$${price(token.priceUsd)}` : pick(lang, "belum tersedia", "not available")
+  const scorePart = score === null ? "" : ` (${score}/100)`
+  const description = pool === null
+    ? pick(
+      lang,
+      `Cek ${display} di Solana (harga ${priceText}). Belum ada pool Meteora DLMM aktif, verdict ${verdictLabel}. Lihat risiko dan data holdernya.`,
+      `${display} on Solana (price ${priceText}). No active Meteora DLMM pool yet, verdict: ${verdictLabel}. Check its risks and holders.`
+    )
+    : pick(
+      lang,
+      `Cek ${display} di Meteora DLMM. Harga ${priceText}, TVL ${usd(pool.tvl)}, vol 24j ${usd(pool.day.volume)}, fee/TVL ${percent(pool.day.feeTvlPct)} — verdict ${verdictLabel}${scorePart}. Intip risiko dan holdernya.`,
+      `${display} on Meteora DLMM: price ${priceText}, TVL ${usd(pool.tvl)}, 24h vol ${usd(pool.day.volume)}, fee/TVL ${percent(pool.day.feeTvlPct)}. Verdict: ${verdictLabel}${scorePart}. See risks and holders.`
+    )
   return {
     title: clip(
-      pick(lang, `${display} — Harga, Pool Meteora & Analisis | Tideonix`, `${display} — Price, Meteora Pools & Analysis | Tideonix`),
+      pick(lang, `${display} — Harga & Pool Meteora | Tideonix`, `${display} — Price & Meteora Pools | Tideonix`),
       70
     ),
-    description: clip(
-      pick(
-        lang,
-        `Analisis token ${display} di Meteora DLMM: ${facts.join(", ")}. Cek risiko, holder, dan likuiditas on-chain Solana.`,
-        `Report for ${display} on Meteora DLMM: ${facts.join(", ")}. Check Solana on-chain risks, holders, and liquidity.`
-      ),
-      160
-    )
+    description: clip(description, 160)
   }
 }
 
 export const invalidTokenPage = ({ address, lang, origin }: { readonly address: string; readonly lang: Language; readonly origin: string }): RouteContent => {
   const short = address.slice(0, 24)
   const title = pick(lang, "Token tidak ditemukan | Tideonix", "Token not found | Tideonix")
-  const description = pick(lang, `Alamat token "${short}" tidak valid. Tempel alamat token atau pool Solana yang lengkap.`, `The token address "${short}" is invalid. Paste a complete Solana token or pool address.`)
+  const description = pick(
+    lang,
+    `Alamat "${short}" sepertinya kurang lengkap atau salah ketik. Coba tempel alamat token atau pool Solana yang utuh.`,
+    `"${short}" doesn't look like a valid address. Try pasting the full Solana token or pool address.`
+  )
   return {
     status: 404,
     meta: {
@@ -515,8 +482,8 @@ export const notFoundCopy = (lang: Language): { readonly title: string; readonly
   title: pick(lang, "404 — Halaman tidak ditemukan | Tideonix", "404 — Page not found | Tideonix"),
   description: pick(
     lang,
-    "Halaman yang kamu cari tidak tersedia atau alamatnya sudah berubah. Kembali ke Screening, Radar, atau cari token Solana.",
-    "The page you're looking for isn't available or the address has changed. Go back to Screening, Radar, or search for a Solana token."
+    "Halaman yang kamu cari tidak ada atau alamatnya mungkin sudah berubah. Balik ke Screening, buka Radar, atau cari token Solana lainnya.",
+    "We couldn't find the page you're looking for—it may have moved or the link is wrong. Head back to Screening, check Radar, or search for a token."
   )
 })
 
@@ -599,5 +566,5 @@ export const ogImageSvg = (): string => `<svg xmlns="http://www.w3.org/2000/svg"
   </g>
   <text x="80" y="330" fill="#e8f5ff" font-family="Segoe UI, Arial, sans-serif" font-size="82" font-weight="700">Tideonix</text>
   <text x="80" y="405" fill="#a1a1a6" font-family="Segoe UI, Arial, sans-serif" font-size="36">Meteora DLMM Pool Screener · Solana</text>
-  <text x="80" y="490" fill="#78f5ef" font-family="Segoe UI, Arial, sans-serif" font-size="28">Verdict, risiko, TVL, volume, dan verifikasi akun on-chain</text>
+  <text x="80" y="490" fill="#78f5ef" font-family="Segoe UI, Arial, sans-serif" font-size="28">Cek skor, risiko, TVL, dan volume pool langsung on-chain</text>
 </svg>`

@@ -98,8 +98,8 @@ test("halaman token punya judul, canonical, hreflang, Open Graph, dan JSON-LD", 
 test("versi Inggris memakai teks Inggris dan query lang di canonical", () => {
   const report = makeReport()
   const page = tokenPage({ address: pool.base.address, lang: "en", origin: ORIGIN, report })
-  expect(page.meta.title).toContain("Price, Meteora Pools")
-  expect(page.meta.description).toContain("Report for")
+  expect(page.meta.title).toContain("Price & Meteora Pools")
+  expect(page.meta.description).toContain("on Meteora DLMM")
   expect(page.meta.canonical).toBe(`${ORIGIN}/token/${pool.base.address}?lang=en`)
   expect(page.meta.alternates?.id).toBe(`${ORIGIN}/token/${pool.base.address}`)
   expect(tokenCopy({ address: pool.base.address, lang: "en", report }).title).toBe(page.meta.title)
@@ -107,7 +107,7 @@ test("versi Inggris memakai teks Inggris dan query lang di canonical", () => {
 
 test("halaman token tanpa laporan tetap punya meta, alamat tidak valid 404 noindex", () => {
   const empty = tokenPage({ address: pool.base.address, lang: "id", origin: ORIGIN, report: null })
-  expect(empty.meta.title).toContain("Laporan Token")
+  expect(empty.meta.title).toContain("Cek Token Solana")
   expect(empty.status).toBeUndefined()
   const invalid = invalidTokenPage({ address: "bukan-alamat", lang: "id", origin: ORIGIN })
   expect(invalid.status).toBe(404)
@@ -135,7 +135,7 @@ test("daftar dan watchlist: meta, fallback, dan noindex", () => {
     origin: ORIGIN,
     radar: { generatedAt: capturedAt, scanned: 1, hits: [{ assessment, pulse: pool.day, signals: [] }] }
   })
-  expect(radar.meta.title).toContain("Meteora Pool Radar")
+  expect(radar.meta.title).toContain("Meteora DLMM Pool Radar")
   expect(radar.meta.canonical).toBe(`${ORIGIN}/radar?lang=en`)
   expect(radar.fallback).toContain(assessment.pool.name)
 
