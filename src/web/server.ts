@@ -197,10 +197,13 @@ export const runWeb = Effect.gen(function*() {
     const pathname = new URL(request.url).pathname
     const asset = client.assets.get(pathname)
     if (asset === undefined) return null
-    return new Response(asset.body, {
+    const useGzip = asset.gzip !== null && request.headers.get("accept-encoding")?.includes("gzip") === true
+    return new Response(useGzip ? asset.gzip : asset.body, {
       headers: {
         "content-type": asset.contentType,
-        "cache-control": "public, max-age=31536000, immutable"
+        "cache-control": "public, max-age=31536000, immutable",
+        "vary": "accept-encoding",
+        ...(useGzip ? { "content-encoding": "gzip" } : {})
       }
     })
   }

@@ -6,6 +6,7 @@ import type { Language } from "../domain/Words.ts"
 
 export interface StaticAsset {
   readonly body: ArrayBuffer
+  readonly gzip: Uint8Array<ArrayBuffer> | null
   readonly contentType: string
 }
 
@@ -27,9 +28,16 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".map": "application/json;charset=utf-8"
 }
 
+const COMPRESSIBLE_EXT = new Set([".js", ".mjs", ".css", ".svg", ".json", ".map"])
+
 const contentTypeOf = (name: string): string => {
   const dot = name.lastIndexOf(".")
   return (dot === -1 ? undefined : CONTENT_TYPES[name.slice(dot).toLowerCase()]) ?? "application/octet-stream"
+}
+
+const isCompressible = (name: string): boolean => {
+  const dot = name.lastIndexOf(".")
+  return dot !== -1 && COMPRESSIBLE_EXT.has(name.slice(dot).toLowerCase())
 }
 
 /**
@@ -57,8 +65,10 @@ export const buildClient = async (): Promise<BuiltClient> => {
         template = await output.text()
         continue
       }
+      const body = await output.arrayBuffer()
       assets.set(`/${name}`, {
-        body: await output.arrayBuffer(),
+        body,
+        gzip: isCompressible(name) ? Bun.gzipSync(new Uint8Array(body)) : null,
         contentType: contentTypeOf(name)
       })
     }
