@@ -3,7 +3,7 @@ import type { Pool } from "../../domain/Pool.ts"
 import { say } from "../../report/language.ts"
 import { isRecent, recentPool, type RecentSearch } from "./recent.ts"
 
-const STORAGE_KEY = "binar.watchlist"
+const STORAGE_KEY = "tideonix.watchlist"
 /** Di bawah batas alamat per permintaan di server. */
 export const MAX_WATCHED = 50
 

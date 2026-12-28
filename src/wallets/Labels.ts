@@ -68,7 +68,7 @@ const readLabelFile = Effect.gen(function*() {
 export class Labels extends Context.Service<Labels, {
   /** Label untuk wallet yang mungkin memegang `mint`. Kepemilikannya belum diperiksa. */
   readonly forToken: (mint: Address) => Effect.Effect<ReadonlyMap<Address, WalletLabel>, SourceError>
-}>()("binar/wallets/Labels") {
+}>()("tideonix/wallets/Labels") {
   static readonly layer = Layer.effect(
     Labels,
     Effect.gen(function*() {

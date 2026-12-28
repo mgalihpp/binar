@@ -13,7 +13,7 @@ interface Total {
   readonly usd: number | null
 }
 
-const SAVED_KEY = "binar.walletTotals"
+const SAVED_KEY = "tideonix.walletTotals"
 const MAX_SAVED = 500
 const SAVE_DELAY_MS = 1_000
 /** Kosong di bot dan server. */

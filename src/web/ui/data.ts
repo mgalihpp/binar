@@ -316,7 +316,7 @@ export const useRoute = (): Navigation => {
 
 /** Pilihan yang tetap sama setelah halaman dimuat ulang. Nilai tersimpan yang sudah tidak dikenal diabaikan. */
 export const useSavedChoice = <K extends string>(name: string, options: ReadonlyArray<K>, initial: K): readonly [K, (choice: K) => void] => {
-  const key = `binar.${name}`
+  const key = `tideonix.${name}`
   const [choice, setChoice] = useState(() => options.find((option) => option === localStorage.getItem(key)) ?? initial)
   const choose = useCallback((next: K) => {
     setChoice(next)
@@ -334,7 +334,7 @@ interface SavedSorting<K extends string> {
 }
 
 export const useSavedSorting = <K extends string>(name: string, sorts: Readonly<Record<K, { readonly first: Direction }>>): SavedSorting<K> => {
-  const key = `binar.${name}`
+  const key = `tideonix.${name}`
   const [sorting, setSorting] = useState(() => parseSorting(localStorage.getItem(key), Object.keys(sorts) as Array<K>))
   const save = useCallback((next: Sorting<K>) => {
     setSorting(next)

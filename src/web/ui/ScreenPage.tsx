@@ -45,7 +45,7 @@ export const ScreenPage = memo(({ onSelect, remote, selected }: ScreenPageProps)
   const [view, setView] = usePoolView("screen")
   const [verdict, setVerdict] = useSavedChoice("verdict", VERDICT_TABS, "semua")
   const { cycle, flip, reset, sorting, toggle } = useSavedSorting("sorting", SORTS)
-  const [filters, setFilters] = useState(() => loadFilters("binar.filters"))
+  const [filters, setFilters] = useState(() => loadFilters("tideonix.filters"))
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [limit, setLimit] = useState(PAGE_SIZE)
   const { data, error, isLoading, reload } = remote
@@ -68,7 +68,7 @@ export const ScreenPage = memo(({ onSelect, remote, selected }: ScreenPageProps)
   }, [setVerdict])
   const change = useCallback((next: typeof filters) => {
     setFilters(next)
-    saveFilters("binar.filters", next)
+    saveFilters("tideonix.filters", next)
   }, [])
   const more = useMemo(() => (visible.length <= limit
     ? null

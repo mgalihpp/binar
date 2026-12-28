@@ -1,7 +1,7 @@
 /** Mengirim contoh tiap jenis pesan ke chat di .env dan mencetak alasan bila Telegram menolak. */
 import { address } from "@solana/addresses"
 import { Effect } from "effect"
-import { Binar, DEFAULT_FILTER } from "../../src/app/Binar.ts"
+import { Tideonix, DEFAULT_FILTER } from "../../src/app/Tideonix.ts"
 import { alertMessage, radarMessage, screenMessage, tokenMessage } from "../../src/telegram/messages.ts"
 import type { RichMessage } from "../../src/telegram/TelegramApi.ts"
 
@@ -23,14 +23,14 @@ const send = async (name: string, { html, keyboard }: RichMessage) => {
 }
 
 const { alert, radar, screen, token } = await Effect.runPromise(Effect.gen(function*() {
-  const binar = yield* Binar
-  const screen = yield* binar.screen(DEFAULT_FILTER)
-  const radar = yield* binar.radar
-  const token = yield* binar.inspect(address(process.argv[2] ?? "GFDABgMvJvuaMujpUbegrWRwU9uu3iy8wXAStCgLpump"))
+  const tideonix = yield* Tideonix
+  const screen = yield* tideonix.screen(DEFAULT_FILTER)
+  const radar = yield* tideonix.radar
+  const token = yield* tideonix.inspect(address(process.argv[2] ?? "GFDABgMvJvuaMujpUbegrWRwU9uu3iy8wXAStCgLpump"))
   const hit = radar.hits[0]
-  const report = hit === undefined ? null : yield* binar.inspect(hit.assessment.pool.base.address)
+  const report = hit === undefined ? null : yield* tideonix.inspect(hit.assessment.pool.base.address)
   return { screen, radar, token, alert: hit === undefined ? null : alertMessage(hit, report, radar.generatedAt) }
-}).pipe(Effect.provide(Binar.layer)))
+}).pipe(Effect.provide(Tideonix.layer)))
 
 await send("screen", screenMessage(screen))
 if (process.argv[3] !== "screen") {

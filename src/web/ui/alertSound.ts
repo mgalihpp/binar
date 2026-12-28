@@ -25,7 +25,7 @@ export const SOUND_KEYS: ReadonlyArray<SoundKey> = ["none", ...TONE_KEYS, "custo
 export const toneName = (key: ToneKey): Words => TONES[key].name
 
 type Side = Trade["side"]
-const storageKey = (side: Side): string => `binar.alertSound.${side}`
+const storageKey = (side: Side): string => `tideonix.alertSound.${side}`
 /** Penyimpanan browser hanya sekitar 5 MB dan dipakai bersama pengaturan lain. */
 export const MAX_SOUND_BYTES = 1_000_000
 

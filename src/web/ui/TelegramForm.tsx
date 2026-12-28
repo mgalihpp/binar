@@ -70,7 +70,7 @@ const ChatStep = ({ bot }: { bot: TelegramBot }) => {
 
   return (
     <>
-      <p>{say("Buka bot-mu lewat tombol ini, lalu tekan Start di Telegram. Binar mengenali chat-mu otomatis.", "Open your bot with this button, then press Start in Telegram. Binar finds your chat automatically.")}</p>
+      <p>{say("Buka bot-mu lewat tombol ini, lalu tekan Start di Telegram. Tideonix mengenali chat-mu otomatis.", "Open your bot with this button, then press Start in Telegram. Tideonix finds your chat automatically.")}</p>
       <a className="button primary" href={`https://t.me/${bot.username}?start=${code}`} target="_blank" rel="noreferrer"><Icon name="send" />{say("Buka", "Open")} @{bot.username}</a>
       {failure === null
         ? <p className="telegram-wait" role="status"><Icon name="refresh" />{say("Menunggu kamu menekan Start…", "Waiting for you to press Start…")}</p>
@@ -134,10 +134,10 @@ const Setup = () => {
             : <p>@{bot.username} <button type="button" className="text-link" onClick={() => { setBot(null); setText("") }}>{say("Ganti", "Change")}</button></p>}
         </Step>
         <Step number={3} state={bot === null ? "waiting" : "current"} title={say("Sambungkan chat", "Connect your chat")}>
-          {bot === null ? <p>{say("Tekan Start di bot-mu, dan Binar langsung mengirim pesan tes.", "Press Start in your bot, and Binar sends a test message right away.")}</p> : <ChatStep bot={bot} />}
+          {bot === null ? <p>{say("Tekan Start di bot-mu, dan Tideonix langsung mengirim pesan tes.", "Press Start in your bot, and Tideonix sends a test message right away.")}</p> : <ChatStep bot={bot} />}
         </Step>
       </ol>
-      <p className="muted">{say("Token hanya disimpan di browser ini dan dikirim langsung ke Telegram, tidak lewat server Binar.", "The token is stored only in this browser and sent straight to Telegram, never through Binar's server.")}</p>
+      <p className="muted">{say("Token hanya disimpan di browser ini dan dikirim langsung ke Telegram, tidak lewat server Tideonix.", "The token is stored only in this browser and sent straight to Telegram, never through Tideonix's server.")}</p>
     </div>
   )
 }
@@ -175,10 +175,10 @@ const Connected = ({ link }: { link: TelegramLink }) => {
         <Preview />
         <h3>{say("Yang perlu diketahui", "Good to know")}</h3>
         <ul className="telegram-notes">
-          <li>{say("Binar harus tetap terbuka di satu tab. Kalau semua tab ditutup atau komputer tidur, alert berhenti.", "Keep Binar open in a tab. Alerts stop if you close every tab or your computer sleeps.")}</li>
-          <li>{say("Browser HP biasanya menghentikan tab di latar belakang, jadi buka Binar di komputer dan terima alert-nya di HP.", "Phone browsers usually pause background tabs, so open Binar on a computer and get the alerts on your phone.")}</li>
+          <li>{say("Tideonix harus tetap terbuka di satu tab. Kalau semua tab ditutup atau komputer tidur, alert berhenti.", "Keep Tideonix open in a tab. Alerts stop if you close every tab or your computer sleeps.")}</li>
+          <li>{say("Browser HP biasanya menghentikan tab di latar belakang, jadi buka Tideonix di komputer dan terima alert-nya di HP.", "Phone browsers usually pause background tabs, so open Tideonix on a computer and get the alerts on your phone.")}</li>
           <li>{say("Token bot hanya disimpan di browser ini. Memutus sambungan akan menghapusnya.", "The bot token is stored only in this browser. Disconnecting deletes it.")}</li>
-          {isShared ? <li>{say("Bot di server Binar ini juga bisa mengirim alert yang sama. Pakai salah satu supaya pesannya tidak ganda.", "The bot on this Binar server can send the same alerts. Use only one of them to avoid duplicates.")}</li> : null}
+          {isShared ? <li>{say("Bot di server Tideonix ini juga bisa mengirim alert yang sama. Pakai salah satu supaya pesannya tidak ganda.", "The bot on this Tideonix server can send the same alerts. Use only one of them to avoid duplicates.")}</li> : null}
         </ul>
       </div>
       <footer>

@@ -43,7 +43,7 @@ export class Meteora extends Context.Service<Meteora, {
   readonly poolsAt: (addresses: ReadonlyArray<Address>) => Effect.Effect<ReadonlyArray<Pool>, SourceError>
   readonly candles: (pool: Pick<Pool, "address" | "kind">, timeframe: Timeframe) => Effect.Effect<ReadonlyArray<Candle>, SourceError>
   readonly lpRecord: (wallet: Address) => Effect.Effect<LpRecord, SourceError>
-}>()("binar/meteora/Meteora") {
+}>()("tideonix/meteora/Meteora") {
   static readonly layer = Layer.effect(
     Meteora,
     Effect.gen(function*() {

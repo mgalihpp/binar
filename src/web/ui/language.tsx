@@ -2,7 +2,7 @@ import { createElement, memo, type FunctionComponent, useSyncExternalStore } fro
 import type { Language } from "../../domain/Words.ts"
 import { currentLanguage, say, setLanguage } from "../../report/language.ts"
 
-const STORAGE_KEY = "binar.language"
+const STORAGE_KEY = "tideonix.language"
 const listeners = new Set<() => void>()
 
 const apply = (language: Language): void => {

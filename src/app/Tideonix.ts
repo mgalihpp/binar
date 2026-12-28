@@ -359,7 +359,7 @@ const runRadar = Effect.fn("runRadar")(function*(screen: Effect.Effect<ScreenRes
   return { generatedAt: now, scanned: pools.length, hits: hits.toSorted(compareHits) } satisfies RadarResult
 })
 
-export class Binar extends Context.Service<Binar, {
+export class Tideonix extends Context.Service<Tideonix, {
   readonly screen: (filter: ScreenFilter) => Effect.Effect<ScreenResult, SourceError>
   /** Pool yang volume atau jumlah LP-nya mendadak jauh di atas biasanya. */
   readonly radar: Effect.Effect<RadarResult, SourceError>
@@ -374,9 +374,9 @@ export class Binar extends Context.Service<Binar, {
   readonly relays: (mint: Address, wallet: Address) => Effect.Effect<WalletRelays, SourceError | UserInputError>
   /** Harga dan volume satu pool. */
   readonly chart: (pool: Pick<Pool, "address" | "kind">, timeframe: Timeframe) => Effect.Effect<PoolCandles, SourceError>
-}>()("binar/app/Binar") {
+}>()("tideonix/app/Tideonix") {
   static readonly layerWithoutSources = Layer.effect(
-    Binar,
+    Tideonix,
     Effect.gen(function*() {
       const sources = yield* Effect.context<Reads>()
       // Kegagalan tidak disimpan, supaya percobaan berikutnya langsung mengambil data baru.
@@ -452,7 +452,7 @@ export class Binar extends Context.Service<Binar, {
         { capacity: 1_000, timeToLive: onlySuccess(RELAYS_TTL) }
       )
       const screen = ({ minTvl, minVolume }: ScreenFilter) => Cache.get(screens, `${minTvl}:${minVolume}`)
-      return Binar.of({
+      return Tideonix.of({
         screen,
         radar: runRadar(screen(RADAR_FILTER)).pipe(Effect.provideContext(sources)),
         pools: (addresses) => Cache.get(poolSets, addresses.toSorted().join()),
@@ -477,7 +477,7 @@ export class Binar extends Context.Service<Binar, {
     })
   )
 
-  static readonly layer = Binar.layerWithoutSources.pipe(
+  static readonly layer = Tideonix.layerWithoutSources.pipe(
     Layer.provide([Meteora.layer, SolanaRpc.layer, Labels.layer])
   )
 }

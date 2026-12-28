@@ -5,12 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#000000" />
     <meta name="referrer" content="no-referrer" />
-    <title>Binar | Meteora Pool Screener</title>
+    <title>Tideonix | Meteora Pool Screener</title>
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Preserve preferences saved under the previous brand.
+      try {
+        for (const key of Object.keys(localStorage)) {
+          if (!key.startsWith("binar.")) continue;
+          const next = "tideonix." + key.slice(6);
+          if (localStorage.getItem(next) === null) localStorage.setItem(next, localStorage.getItem(key));
+        }
+      } catch {}
+    </script>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

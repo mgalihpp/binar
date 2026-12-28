@@ -40,7 +40,7 @@ export class TelegramApi extends Context.Service<TelegramApi, {
   readonly setCommands: (
     commands: ReadonlyArray<{ readonly command: string; readonly description: string }>
   ) => Effect.Effect<void, SourceError>
-}>()("binar/telegram/TelegramApi") {
+}>()("tideonix/telegram/TelegramApi") {
   static readonly layer = Layer.effect(
     TelegramApi,
     Effect.gen(function*() {

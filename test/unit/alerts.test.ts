@@ -16,7 +16,7 @@ const rule = (change: Partial<AlertRule> = {}): AlertRule => ({ ...defaultRule({
 
 const realFetch = globalThis.fetch
 let folder = ""
-beforeEach(() => { folder = mkdtempSync(join(tmpdir(), "binar-")) })
+beforeEach(() => { folder = mkdtempSync(join(tmpdir(), "tideonix-")) })
 afterEach(() => {
   globalThis.fetch = realFetch
   rmSync(folder, { recursive: true, force: true })

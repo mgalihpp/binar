@@ -31,8 +31,8 @@ export interface TelegramLink {
 
 type Answer = { readonly isOk: true; readonly result: any } | { readonly isOk: false; readonly status: number; readonly failure: Words; readonly retrySeconds: number }
 
-const LINK_KEY = "binar.telegram"
-const SENT_KEY = "binar.telegramSent"
+const LINK_KEY = "tideonix.telegram"
+const SENT_KEY = "tideonix.telegramSent"
 const MAX_SENT = 200
 const TIMEOUT_MS = 15_000
 const LONG_POLL_SECONDS = 20
@@ -176,8 +176,8 @@ export const sendTest = async (): Promise<void> => {
   const link = telegramLink()
   if (link === null) return
   await send(link, say(
-    "<p>🔔 <b>Binar tersambung.</b></p><p>Alert beli dan jual akan dikirim ke chat ini selama Binar terbuka di browser.</p>",
-    "<p>🔔 <b>Binar is connected.</b></p><p>Buy and sell alerts will be sent to this chat while Binar is open in your browser.</p>"
+    "<p>🔔 <b>Tideonix tersambung.</b></p><p>Alert beli dan jual akan dikirim ke chat ini selama Tideonix terbuka di browser.</p>",
+    "<p>🔔 <b>Tideonix is connected.</b></p><p>Buy and sell alerts will be sent to this chat while Tideonix is open in your browser.</p>"
   ), [])
 }
 
@@ -206,7 +206,7 @@ export const pushAlerts = async (alerts: ReadonlyArray<TradeAlert>): Promise<voi
     const symbol = trades[0]?.symbol ?? ""
     await send(link, tradeAlertHtml(symbol, trades), [
       // Telegram menolak tombol yang mengarah ke localhost.
-      ...(location.protocol === "https:" ? [{ text: say("Buka di Binar", "Open in Binar"), url: `${location.origin}${pathOf({ page: "token", address: mint, tab: "trades" })}` }] : []),
+      ...(location.protocol === "https:" ? [{ text: say("Buka di Tideonix", "Open in Tideonix"), url: `${location.origin}${pathOf({ page: "token", address: mint, tab: "trades" })}` }] : []),
       ...tokenLinks(mint).filter(({ label }) => label === "DexScreener").map(({ href, label }) => ({ text: label, url: href }))
     ])
   }

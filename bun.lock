@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "binar",
+      "name": "tideonix",
       "dependencies": {
         "@effect/platform-bun": "4.2.2",
         "@solana/addresses": "^8.7.0",

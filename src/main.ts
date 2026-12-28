@@ -1,7 +1,7 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { Console, Effect } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
-import { Binar, DEFAULT_FILTER } from "./app/Binar.ts"
+import { Tideonix, DEFAULT_FILTER } from "./app/Tideonix.ts"
 import { parseAddress } from "./domain/Address.ts"
 import type { Document } from "./report/Document.ts"
 import { radarDocument } from "./report/radarDocument.ts"
@@ -13,7 +13,7 @@ import { runWeb } from "./web/server.ts"
 import { say, setLanguage, tell } from "./report/language.ts"
 
 // Dipasang sebelum perintah dibuat, karena teks bantuannya ikut memakai bahasa ini.
-setLanguage(process.env["BINAR_LANGUAGE"] === "en" ? "en" : "id")
+setLanguage((process.env["TIDEONIX_LANGUAGE"] ?? process.env["BINAR_LANGUAGE"]) === "en" ? "en" : "id")
 
 const WIDTH_WITHOUT_TERMINAL = 160
 
@@ -45,8 +45,8 @@ const screen = Command.make(
     json
   },
   Effect.fn(function*({ detail, json, limit, minTvl, minVolume }) {
-    const binar = yield* Binar
-    const result = yield* binar.screen({ minTvl, minVolume })
+    const tideonix = yield* Tideonix
+    const result = yield* tideonix.screen({ minTvl, minVolume })
     yield* json
       ? Console.log(JSON.stringify({ ...result, pools: result.pools.slice(0, limit) }, null, 2))
       : print(screenDocument(result, { limit, showsDetail: detail }))
@@ -57,8 +57,8 @@ const token = Command.make(
   "token",
   { address: Argument.String(say("alamat", "address")).pipe(Argument.withDescription(say("Alamat token, alamat pool, atau tautannya", "Token address, pool address, or a link"))), json },
   Effect.fn(function*({ address, json }) {
-    const binar = yield* Binar
-    const report = yield* binar.inspect(yield* parseAddress(address))
+    const tideonix = yield* Tideonix
+    const report = yield* tideonix.inspect(yield* parseAddress(address))
     yield* json ? Console.log(JSON.stringify(report, null, 2)) : print(tokenDocument(report))
   })
 ).pipe(Command.withDescription(say("Laporan token: KOL, smart LP, whale, keamanan, dan pool terbaik", "Token report: KOLs, smart LPs, whales, safety, and the best pool")))
@@ -74,8 +74,8 @@ const radar = Command.make(
     json
   },
   Effect.fn(function*({ json, watch }) {
-    const binar = yield* Binar
-    const show = binar.radar.pipe(
+    const tideonix = yield* Tideonix
+    const show = tideonix.radar.pipe(
       Effect.flatMap((result) => (json ? Console.log(JSON.stringify(result, null, 2)) : print(radarDocument(result))))
     )
     yield* watch ? show.pipe(Effect.andThen(Effect.sleep("1 minute")), Effect.forever) : show
@@ -88,7 +88,7 @@ const serve = Command.make("serve", {}, () =>
   Effect.all([runWeb, runTelegramBot], { concurrency: "unbounded", discard: true })
 ).pipe(Command.withDescription(say("Jalankan web dan bot Telegram sekaligus", "Run the web app and the Telegram bot together")))
 
-Command.make("binar").pipe(
+Command.make("tideonix").pipe(
   Command.withDescription(say("Cari dan cek pool Meteora DLMM, dengan data yang dicek ke Solana", "Find and check Meteora DLMM pools, with data checked on Solana")),
   Command.withSubcommands([screen, token, radar, web, telegram, serve]),
   Command.run({ version: "0.1.0" }),
@@ -96,7 +96,7 @@ Command.make("binar").pipe(
     SourceError: ({ words }) => failWith(tell(words)),
     UserInputError: ({ words }) => failWith(tell(words))
   }),
-  Effect.provide(Binar.layer),
+  Effect.provide(Tideonix.layer),
   Effect.provide(BunServices.layer),
   BunRuntime.runMain
 )

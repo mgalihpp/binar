@@ -1,7 +1,7 @@
 import { type Address, address, getAddressEncoder } from "@solana/addresses"
 import { expect, test } from "bun:test"
 import { Effect, Layer } from "effect"
-import { Binar } from "../../src/app/Binar.ts"
+import { Tideonix } from "../../src/app/Tideonix.ts"
 import { SourceError } from "../../src/domain/Errors.ts"
 import type { Pool } from "../../src/domain/Pool.ts"
 import { words } from "../../src/domain/Words.ts"
@@ -57,13 +57,13 @@ const screenDev = async (devBalancePct: number, walletAmount: number | "rpc-gaga
     candles: () => unused,
     lpRecord: () => unused
   })
-  const layer = Binar.layerWithoutSources.pipe(Layer.provide([
+  const layer = Tideonix.layerWithoutSources.pipe(Layer.provide([
     Layer.succeed(Meteora, meteora),
     Layer.succeed(SolanaRpc, rpc),
     Layer.succeed(Labels, Labels.of({ forToken: () => unused }))
   ]))
   const result = await Effect.runPromise(
-    Effect.flatMap(Binar, (binar) => binar.screen({ minTvl: 0, minVolume: 0 })).pipe(Effect.provide(layer))
+    Effect.flatMap(Tideonix, (tideonix) => tideonix.screen({ minTvl: 0, minVolume: 0 })).pipe(Effect.provide(layer))
   )
   const [assessment] = result.pools
   if (assessment === undefined) throw new Error("pool hilang")

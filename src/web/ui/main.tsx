@@ -140,7 +140,7 @@ const App = () => {
   return (
     <div className={`app${route.page === "token" ? " has-token" : hasOpenedReport.current ? " is-back" : ""}`}>
       <header className="topbar">
-        <button type="button" className="brand" onClick={() => switchTo("screen")}><img src={icon} alt="" />Binar</button>
+        <button type="button" className="brand" onClick={() => switchTo("screen")}><img src={icon} alt="" />Tideonix</button>
         <nav aria-label={say("Halaman", "Pages")}><Tabs active={list} hits={hits} onSwitch={switchTo} /></nav>
         <button type="button" className="search-button" aria-label={say("Cari token atau pool", "Search tokens or pools")} onClick={openSearch}><Icon name="search" /><span>{say("Cari token atau pool", "Search tokens or pools")}</span><kbd>/</kbd></button>
         <AlertsButton />

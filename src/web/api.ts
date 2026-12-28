@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { Binar, DEFAULT_FILTER } from "../app/Binar.ts"
+import { Tideonix, DEFAULT_FILTER } from "../app/Tideonix.ts"
 import { parseAddress } from "../domain/Address.ts"
 import { type SourceError, UserInputError } from "../domain/Errors.ts"
 import { words } from "../domain/Words.ts"
@@ -43,22 +43,22 @@ const parseSignatures = (raw: string | null) => {
 }
 
 /** Dipakai bersama oleh server lokal dan function Vercel. */
-export const makeApi = Effect.map(Binar, (binar) => ({
+export const makeApi = Effect.map(Tideonix, (tideonix) => ({
   screen: (url: string) => {
     const params = new URL(url).searchParams
-    return toResponse(binar.screen({
+    return toResponse(tideonix.screen({
       minTvl: amount(params.get("minTvl"), DEFAULT_FILTER.minTvl),
       minVolume: amount(params.get("minVolume"), DEFAULT_FILTER.minVolume)
     }))
   },
-  pools: (url: string) => toResponse(Effect.flatMap(parseAddresses(new URL(url).searchParams.get("addresses")), binar.pools)),
-  radar: toResponse(binar.radar),
-  token: (address: string) => toResponse(Effect.flatMap(parseAddress(address), binar.inspect)),
+  pools: (url: string) => toResponse(Effect.flatMap(parseAddresses(new URL(url).searchParams.get("addresses")), tideonix.pools)),
+  radar: toResponse(tideonix.radar),
+  token: (address: string) => toResponse(Effect.flatMap(parseAddress(address), tideonix.inspect)),
   wallets: (url: string) => {
     const params = new URL(url).searchParams
     return toResponse(Effect.gen(function*() {
       const mint = yield* parseAddress(params.get("mint") ?? "")
-      return yield* binar.wallets(mint, yield* parseAddresses(params.get("addresses")))
+      return yield* tideonix.wallets(mint, yield* parseAddresses(params.get("addresses")))
     }))
   },
   traders: (url: string) => {
@@ -66,20 +66,20 @@ export const makeApi = Effect.map(Binar, (binar) => ({
     const signatures = params.get("signatures")
     return toResponse(Effect.gen(function*() {
       const mint = yield* parseAddress(params.get("mint") ?? "")
-      return yield* binar.traders(mint, yield* parseSignatures(signatures))
+      return yield* tideonix.traders(mint, yield* parseSignatures(signatures))
     }), (owners) => owners.length === listOf(signatures).length, OWNERS_CDN_SECONDS)
   },
   relays: (url: string) => {
     const params = new URL(url).searchParams
     return toResponse(Effect.gen(function*() {
       const mint = yield* parseAddress(params.get("mint") ?? "")
-      return yield* binar.relays(mint, yield* parseAddress(params.get("wallet") ?? ""))
+      return yield* tideonix.relays(mint, yield* parseAddress(params.get("wallet") ?? ""))
     }))
   },
   chart: (address: string, url: string) => {
     const params = new URL(url).searchParams
     const timeframe = TIMEFRAMES.find((key) => key === params.get("timeframe")) ?? "1h"
     const kind = POOL_KINDS.find((key) => key === params.get("kind")) ?? "dlmm"
-    return toResponse(Effect.flatMap(parseAddress(address), (pool) => binar.chart({ address: pool, kind }, timeframe)))
+    return toResponse(Effect.flatMap(parseAddress(address), (pool) => tideonix.chart({ address: pool, kind }, timeframe)))
   }
 }))

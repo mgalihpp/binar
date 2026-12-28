@@ -108,7 +108,7 @@ export const RadarPage = memo(({ onSelect, remote }: { remote: Remote<RadarResul
   const [verdict, setVerdict] = useSavedChoice("radarVerdict", VERDICT_TABS, "semua")
   const { flip, reset, sorting, toggle } = useSavedSorting("radarSorting", RADAR_SORTS)
   const bubbleCriteria = useMemo(() => radarCriteria(sorting), [sorting])
-  const [filters, setFilters] = useState(() => loadFilters("binar.radarFilters"))
+  const [filters, setFilters] = useState(() => loadFilters("tideonix.radarFilters"))
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const board = useRef<HTMLDivElement>(null)
   useSidewaysWheel(board)
@@ -125,7 +125,7 @@ export const RadarPage = memo(({ onSelect, remote }: { remote: Remote<RadarResul
   const isNarrowed = filterCount > 0 || verdict !== "semua"
   const change = useCallback((next: typeof filters) => {
     setFilters(next)
-    saveFilters("binar.radarFilters", next)
+    saveFilters("tideonix.radarFilters", next)
   }, [])
   const countOf = useCallback((tab: VerdictTab) => (data === null ? <Bone>00</Bone> : matching.filter(isShown(tab)).length), [data, matching])
   // Pengelompokan tidak dihitung ulang saat kolom digeser; yang berubah hanya transformasinya.

@@ -69,7 +69,7 @@ export interface Filters {
 export const NO_FILTERS: Filters = { ranges: {}, kind: "all", quote: "all", isBestPerToken: false, isVerifiedOnly: false }
 
 /** Screening dan Radar menyimpan filternya masing-masing. */
-export type FilterStore = "binar.filters" | "binar.radarFilters"
+export type FilterStore = "tideonix.filters" | "tideonix.radarFilters"
 export const loadFilters = (store: FilterStore): Filters => {
   try {
     return { ...NO_FILTERS, ...JSON.parse(localStorage.getItem(store) ?? "{}") }

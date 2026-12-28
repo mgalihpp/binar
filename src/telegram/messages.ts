@@ -131,13 +131,13 @@ export const alertStatusMessage = (isOn: boolean): RichMessage => ({
 
 export const helpMessage = (): RichMessage => ({
   html: say(
-    "<h2>💧 Binar</h2><p>Cari dan cek pool Meteora DLMM sebelum buka LP. Datanya dari API resmi Meteora dan dicek ulang ke Solana.</p>" +
+    "<h2>💧 Tideonix</h2><p>Cari dan cek pool Meteora DLMM sebelum buka LP. Datanya dari API resmi Meteora dan dicek ulang ke Solana.</p>" +
       "<ul><li>🪙 Tempel alamat atau tautan token maupun pool untuk melihat laporan lengkapnya: KOL, smart LP, whale, keamanan, dan pool terbaik.</li>" +
       "<li>🔎 /screen menampilkan pool terbaik saat ini.</li>" +
       "<li>📡 /radar menampilkan pool yang volume atau jumlah LP-nya melonjak.</li>" +
       "<li>🔔 /alert menyalakan atau mematikan alert.</li>" +
       "<li>🌐 /language mengganti bahasa.</li></ul><p>Ketuk alamat yang disingkat untuk menyalin alamat lengkapnya.</p>",
-    "<h2>💧 Binar</h2><p>Find and check Meteora DLMM pools before you open an LP position. Data comes from Meteora's official API and is double-checked on Solana.</p>" +
+    "<h2>💧 Tideonix</h2><p>Find and check Meteora DLMM pools before you open an LP position. Data comes from Meteora's official API and is double-checked on Solana.</p>" +
       "<ul><li>🪙 Paste a token address, pool address, or link for a full report: KOLs, smart LPs, whales, safety, and the best pool.</li>" +
       "<li>🔎 /screen shows the best pools right now.</li>" +
       "<li>📡 /radar shows pools with a spike in volume or LPs.</li>" +

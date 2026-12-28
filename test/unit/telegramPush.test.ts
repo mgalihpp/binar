@@ -10,7 +10,7 @@ Object.assign(globalThis, {
     setItem: (key: string, value: string) => void saved.set(key, value),
     removeItem: (key: string) => void saved.delete(key)
   },
-  location: { protocol: "https:", origin: "https://binar.example", pathname: "/", hash: "" }
+  location: { protocol: "https:", origin: "https://tideonix.example", pathname: "/", hash: "" }
 })
 const { connectTelegram, disconnectTelegram, findToken, pushAlerts, setTelegramOn, telegramLink, waitForChat } = await import("../../src/web/ui/telegramPush.ts")
 
@@ -73,7 +73,7 @@ test("satu pesan per token, tanpa mengulang trade yang sudah dikirim", async () 
   expect(html).toContain("tx-2")
   expect(html).toContain('<tg-time unix="1766800000" format="T">')
   expect(html).toContain("&lt;b&gt;TOK")
-  expect(calls[0]?.params.get("reply_markup")).toContain("https://binar.example/token/MintA#trades")
+  expect(calls[0]?.params.get("reply_markup")).toContain("https://tideonix.example/token/MintA#trades")
   expect(telegramLink()?.last?.failure).toBeNull()
 })
 

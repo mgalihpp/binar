@@ -103,7 +103,7 @@ export const Menu = <K extends string>({ autoPlace = false, children, className,
   )
 }
 
-/** Pengganti `<select>` browser, supaya semua dropdown di Binar terlihat sama. */
+/** Pengganti `<select>` browser, supaya semua dropdown di Tideonix terlihat sama. */
 export const Select = <K extends string>({ label, onChoose, options, selected }: SelectProps<K>) => (
   <Menu
     className="select"

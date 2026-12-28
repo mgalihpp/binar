@@ -1,12 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="15" fill="#0b5fd0"/>
-  <g fill="#fff">
-    <rect x="15" y="11" width="25" height="7.6" rx="2"/>
-    <rect x="15" y="19.6" width="9" height="7.6" rx="2"/>
-    <rect x="39" y="19.6" width="9" height="7.6" rx="2"/>
-    <rect x="15" y="36.8" width="9" height="7.6" rx="2"/>
-    <rect x="41" y="36.8" width="9" height="7.6" rx="2"/>
-    <rect x="15" y="45.4" width="27" height="7.6" rx="2"/>
-  </g>
-  <rect x="15" y="28.2" width="27" height="7.6" rx="2" fill="#5ff0b0"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Tideonix">
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1">
+      <stop stop-color="#102d48"/>
+      <stop offset="1" stop-color="#071426"/>
+    </linearGradient>
+    <linearGradient id="tide" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#78f5ef"/>
+      <stop offset="1" stop-color="#23a8ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <path d="M10 18h44l-6 9H36l-7 23h-9l7-23H15z" fill="url(#tide)"/>
+  <path d="M36 34c5-5 10-5 16-3l-3 6c-6-2-10-1-15 4z" fill="#39b9ff"/>
 </svg>

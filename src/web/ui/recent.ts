@@ -2,7 +2,7 @@ import type { TokenReport } from "../../domain/Report.ts"
 import type { Pool, TokenInfo } from "../../domain/Pool.ts"
 import { shortAddress } from "../../report/format.ts"
 
-const STORAGE_KEY = "binar.recent"
+const STORAGE_KEY = "tideonix.recent"
 const MAX_RECENT = 6
 
 /** Hasil pencarian yang pernah dibuka. Labelnya ikut disimpan karena poolnya bisa sudah keluar dari daftar screening. */

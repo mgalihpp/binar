@@ -27,9 +27,9 @@ interface AlertState {
   readonly isShared: boolean
 }
 
-const RULES_KEY = "binar.alertRules"
-const HISTORY_KEY = "binar.alertHistory"
-const LOOK_KEY = "binar.alertLook"
+const RULES_KEY = "tideonix.alertRules"
+const HISTORY_KEY = "tideonix.alertHistory"
+const LOOK_KEY = "tideonix.alertLook"
 const MAX_HISTORY = 50
 const DEFAULT_LOOK: AlertLook = { position: "bottom-right", seconds: 10, buySound: "up", sellSound: "down", volume: .7, isNotifying: false }
 
@@ -115,7 +115,7 @@ const change = async (rules: ReadonlyArray<AlertRule>, path: string, init: Reque
     update({ rules: parseRules(body) })
     return null
   } catch {
-    return words("Belum tersimpan. Server Binar tidak bisa dihubungi.", "Not saved. Couldn't reach the Binar server.")
+    return words("Belum tersimpan. Server Tideonix tidak bisa dihubungi.", "Not saved. Couldn't reach the Tideonix server.")
   }
 }
 

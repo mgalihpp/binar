@@ -108,7 +108,7 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
   readonly largestTokenAccounts: (
     mint: Address
   ) => Effect.Effect<AtSlot<ReadonlyArray<{ readonly address: Address; readonly amount: number }>>, SourceError>
-}>()("binar/solana/SolanaRpc") {
+}>()("tideonix/solana/SolanaRpc") {
   static readonly layerWithoutHttp = Layer.effect(
     SolanaRpc,
     Effect.gen(function*() {

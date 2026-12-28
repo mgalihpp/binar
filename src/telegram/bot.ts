@@ -1,5 +1,5 @@
 import { Config, Context, Duration, Effect, Layer, Option, Ref, Schedule } from "effect"
-import { Binar, DEFAULT_FILTER } from "../app/Binar.ts"
+import { Tideonix, DEFAULT_FILTER } from "../app/Tideonix.ts"
 import { type RuleFile, ruleFile } from "../alerts/ruleFile.ts"
 import { makeTradeWatcher } from "../alerts/tradeWatcher.ts"
 import type { Address } from "@solana/addresses"
@@ -31,7 +31,7 @@ import { type Language, words } from "../domain/Words.ts"
 import { say, setLanguage, tell } from "../report/language.ts"
 
 /** Menyala saat bot mulai, kecuali TELEGRAM_ALERTS=false. Bisa diubah dari chat. */
-export class AlertSwitch extends Context.Service<AlertSwitch, Ref.Ref<boolean>>()("binar/telegram/AlertSwitch") {
+export class AlertSwitch extends Context.Service<AlertSwitch, Ref.Ref<boolean>>()("tideonix/telegram/AlertSwitch") {
   static readonly layer = Layer.effect(
     AlertSwitch,
     Effect.flatMap(Config.Boolean("TELEGRAM_ALERTS").pipe(Config.withDefault(true)), Ref.make)
@@ -48,13 +48,13 @@ const commands = () => [
 ]
 
 const screen = Effect.fnUntraced(function*(page: number) {
-  const binar = yield* Binar
-  return screenMessage(yield* binar.screen(DEFAULT_FILTER), page)
+  const tideonix = yield* Tideonix
+  return screenMessage(yield* tideonix.screen(DEFAULT_FILTER), page)
 })
 
 const radar = Effect.fnUntraced(function*(page: number) {
-  const binar = yield* Binar
-  return radarMessage(yield* binar.radar, page)
+  const tideonix = yield* Tideonix
+  return radarMessage(yield* tideonix.radar, page)
 })
 
 const switchAlerts = Effect.fnUntraced(function*(next: boolean) {
@@ -79,11 +79,11 @@ const muteRule = Effect.fnUntraced(function*(mint: string) {
 })
 
 const inspect = Effect.fnUntraced(function*(text: string) {
-  const binar = yield* Binar
-  return tokenMessage(yield* binar.inspect(yield* parseAddress(text)))
+  const tideonix = yield* Tideonix
+  return tokenMessage(yield* tideonix.inspect(yield* parseAddress(text)))
 })
 
-const replyTo = (request: string): Effect.Effect<RichMessage, SourceError | UserInputError, Binar | AlertSwitch | TelegramApi> => {
+const replyTo = (request: string): Effect.Effect<RichMessage, SourceError | UserInputError, Tideonix | AlertSwitch | TelegramApi> => {
   // Di grup, Telegram menambahkan nama bot: "/screen@nama_bot".
   const [command = "", ...rest] = request.trim().split(/\s+/)
   switch (command.replace(/@.*$/, "")) {
@@ -156,17 +156,17 @@ const MAX_ALERTS_PER_CHECK = 3
 
 /** Pool yang belum sempat dikirim tidak dicatat, jadi mendapat giliran pada pengecekan berikutnya. */
 const alertForever = Effect.fn("telegram.alerts")(function*(minutes: number) {
-  const binar = yield* Binar
+  const tideonix = yield* Tideonix
   const telegram = yield* TelegramApi
   const isOn = yield* AlertSwitch
   const sent = new Map<string, AlertRecord>()
 
   const check = Effect.gen(function*() {
-    const { generatedAt: now, hits } = yield* binar.radar
+    const { generatedAt: now, hits } = yield* tideonix.radar
     const fresh = hits.filter((hit) => needsAlert(hit, sent.get(hit.assessment.pool.address), now))
     for (const hit of fresh.slice(0, MAX_ALERTS_PER_CHECK)) {
       const { pool } = hit.assessment
-      const report = yield* Effect.option(binar.inspect(pool.address))
+      const report = yield* Effect.option(tideonix.inspect(pool.address))
       // Membaca laporan butuh beberapa detik, dan alert bisa dimatikan selama itu.
       if (!(yield* Ref.get(isOn))) return
       yield* telegram.send(alertMessage(hit, Option.getOrNull(report), now))
@@ -206,9 +206,9 @@ export const makeTradeAlertCheck = (file: Pick<RuleFile, "read">, findTraders: F
 }
 
 const watchTradesForever = Effect.gen(function*() {
-  const binar = yield* Binar
+  const tideonix = yield* Tideonix
   const run = Effect.runPromiseWith(yield* Effect.context<never>())
-  yield* makeTradeAlertCheck(ruleFile, (mint, signatures, signal) => run(binar.traders(mint as Address, signatures), { signal })).pipe(
+  yield* makeTradeAlertCheck(ruleFile, (mint, signatures, signal) => run(tideonix.traders(mint as Address, signatures), { signal })).pipe(
     Effect.catch((error) => Effect.logWarning(tell(error.words))),
     Effect.andThen(Effect.sleep(Duration.seconds(TRADE_CHECK_SECONDS))),
     Effect.forever

@@ -30,7 +30,7 @@ export const runWeb = Effect.gen(function*() {
   const port = yield* Config.Port("PORT").pipe(Config.withDefault(4321))
   // Hanya bisa dibuka dari komputer ini, kecuali HOST sengaja diubah.
   const hostname = yield* Config.String("HOST").pipe(Config.withDefault("127.0.0.1"))
-  const isDev = yield* Config.Boolean("BINAR_DEV").pipe(Config.withDefault(false))
+  const isDev = yield* Config.Boolean("TIDEONIX_DEV").pipe(Config.withDefault(process.env["BINAR_DEV"] === "1"))
 
   const respond = async (request: Request, response: Effect.Effect<Response>): Promise<Response> =>
     compress(request, await run(response))

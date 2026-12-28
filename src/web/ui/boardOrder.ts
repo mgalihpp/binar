@@ -1,7 +1,7 @@
 import { type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useRef, useState } from "react"
 import { TOKEN_GROUPS, type TokenGroup } from "../../domain/Radar.ts"
 
-const STORAGE_KEY = "binar.radarOrder"
+const STORAGE_KEY = "tideonix.radarOrder"
 /** Jarak dari tepi papan yang membuat papan ikut bergulir selama kolom digeser. */
 const EDGE_PX = 56
 const SCROLL_PX = 12
