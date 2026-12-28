@@ -11,9 +11,10 @@ import { tokenDocument } from "./report/tokenDocument.ts"
 import { runTelegramBot } from "./telegram/bot.ts"
 import { runWeb } from "./web/server.ts"
 import { say, setLanguage, tell } from "./report/language.ts"
+import { detectSystemLanguage } from "./systemLanguage.ts"
 
 // Dipasang sebelum perintah dibuat, karena teks bantuannya ikut memakai bahasa ini.
-setLanguage((process.env["TIDEONIX_LANGUAGE"] ?? process.env["BINAR_LANGUAGE"]) === "en" ? "en" : "id")
+setLanguage(detectSystemLanguage())
 
 const WIDTH_WITHOUT_TERMINAL = 160
 

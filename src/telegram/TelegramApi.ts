@@ -7,11 +7,13 @@ const LONG_POLL_SECONDS = 25
 const TIMEOUT_MS = 15_000
 
 const Chat = Schema.Struct({ id: Schema.Number })
+const Sender = Schema.Struct({ language_code: Schema.optional(Schema.String) })
 const Update = Schema.Struct({
   update_id: Schema.Number,
-  message: Schema.optional(Schema.Struct({ chat: Chat, text: Schema.optional(Schema.String) })),
+  message: Schema.optional(Schema.Struct({ chat: Chat, from: Schema.optional(Sender), text: Schema.optional(Schema.String) })),
   callback_query: Schema.optional(Schema.Struct({
     id: Schema.String,
+    from: Schema.optional(Sender),
     data: Schema.optional(Schema.String),
     message: Schema.optional(Schema.Struct({ chat: Chat }))
   }))

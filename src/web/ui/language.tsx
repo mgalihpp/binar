@@ -1,5 +1,6 @@
 import { createElement, memo, type FunctionComponent, useSyncExternalStore } from "react"
 import type { Language } from "../../domain/Words.ts"
+import { detectLanguage } from "../../domain/Language.ts"
 import { currentLanguage, say, setLanguage } from "../../report/language.ts"
 
 const STORAGE_KEY = "tideonix.language"
@@ -9,11 +10,26 @@ const apply = (language: Language): void => {
   setLanguage(language)
   document.documentElement.lang = language
 }
-apply(localStorage.getItem(STORAGE_KEY) === "en" ? "en" : "id")
+const queryLanguage = new URLSearchParams(location.search).get("lang")
+const storedLanguage = localStorage.getItem(STORAGE_KEY)
+const browserLanguage = detectLanguage(
+  navigator.languages.length > 0 ? navigator.languages : [navigator.language]
+)
+apply(
+  queryLanguage === "en" || queryLanguage === "id"
+    ? queryLanguage
+    : storedLanguage === "en" || storedLanguage === "id" ? storedLanguage : browserLanguage
+)
 
 const choose = (language: Language): void => {
   apply(language)
   localStorage.setItem(STORAGE_KEY, language)
+  const url = new URL(location.href)
+  if (url.searchParams.has("lang")) {
+    if (language === "id") url.searchParams.delete("lang")
+    else url.searchParams.set("lang", language)
+    history.replaceState(history.state, "", url)
+  }
   for (const listener of listeners) listener()
 }
 

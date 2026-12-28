@@ -63,8 +63,9 @@ CLI and bot commands also accept `--json`.
 | `SOLANA_TRANSACTION_RPC_URL` | No | Second RPC for transactions and holder scans; each backs up the other. |
 | `TELEGRAM_BOT_TOKEN` | Only for the bot | Your Telegram bot token. |
 | `TELEGRAM_CHAT_ID` | Only for the bot | Chat/group/channel to send alerts to. |
-| `TIDEONIX_LANGUAGE` | No | `id` or `en` for CLI and Telegram. Web language is picked in the UI. |
 | `PORT` / `HOST` | No | Web server address. Defaults to `4321` on `127.0.0.1`. |
+
+CLI, Telegram, and web language are detected automatically: CLI follows the system locale, Telegram follows the user's Telegram language (overridable with `/language`), and web follows the browser language (overridable with the language switch or `?lang=id|en`).
 
 ## Deploy to Vercel
 

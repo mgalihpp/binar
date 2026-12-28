@@ -912,3 +912,18 @@ button.heatmap-tile:is(:hover, :focus-visible) { border-color: #fff; }
   .view-switch button { width: 38px; min-height: 38px; }
 }
 @media (max-width: 380px) { .heatmap-actions { flex-wrap: wrap; } }
+
+/* Ringkasan server-side yang terlihat sebelum React mengambil alih #root dan tetap berguna bila skrip gagal dimuat. */
+.seo-fallback { width: min(100%, 860px); margin: 0 auto; padding: 20px 16px calc(120px + env(safe-area-inset-bottom)); display: grid; gap: 14px; }
+.seo-kicker { color: var(--primary); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.seo-fallback h1 { font-size: clamp(26px, 5vw, 38px); line-height: 1.1; overflow-wrap: anywhere; }
+.seo-fallback h2 { margin-top: 8px; font-size: 18px; }
+.seo-fallback p, .seo-fallback li { color: var(--text-2); overflow-wrap: anywhere; }
+.seo-fallback ul { display: grid; gap: 8px; }
+.seo-fallback li { padding: 12px 14px; border-radius: 14px; background: var(--surface-1); }
+.seo-fallback li a { font-weight: 600; }
+.seo-fallback nav { display: flex; gap: 12px; padding-top: 4px; }
+.seo-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 8px; }
+.seo-facts > div { padding: 10px 12px; border-radius: 12px; background: var(--surface-1); }
+.seo-facts dt { color: var(--text-2); font-size: 12px; }
+.seo-facts dd { margin-top: 2px; font-weight: 600; }

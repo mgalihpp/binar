@@ -27,8 +27,9 @@ import {
   tradeAlertMessage
 } from "./messages.ts"
 import { type RichMessage, TelegramApi, type Update } from "./TelegramApi.ts"
+import { detectLanguage } from "../domain/Language.ts"
 import { type Language, words } from "../domain/Words.ts"
-import { say, setLanguage, tell } from "../report/language.ts"
+import { currentLanguage, say, setLanguage, tell } from "../report/language.ts"
 
 /** Menyala saat bot mulai, kecuali TELEGRAM_ALERTS=false. Bisa diubah dari chat. */
 export class AlertSwitch extends Context.Service<AlertSwitch, Ref.Ref<boolean>>()("tideonix/telegram/AlertSwitch") {
@@ -36,6 +37,11 @@ export class AlertSwitch extends Context.Service<AlertSwitch, Ref.Ref<boolean>>(
     AlertSwitch,
     Effect.flatMap(Config.Boolean("TELEGRAM_ALERTS").pipe(Config.withDefault(true)), Ref.make)
   )
+}
+
+/** Pilihan manual lewat /language; null berarti ikut bahasa akun Telegram. */
+class LanguageChoice extends Context.Service<LanguageChoice, Ref.Ref<Language | null>>()("tideonix/telegram/LanguageChoice") {
+  static readonly layer = Layer.effect(LanguageChoice, Ref.make<Language | null>(null))
 }
 
 const commands = () => [
@@ -64,6 +70,7 @@ const switchAlerts = Effect.fnUntraced(function*(next: boolean) {
 
 const switchLanguage = Effect.fnUntraced(function*(language: Language) {
   setLanguage(language)
+  yield* Ref.set(yield* LanguageChoice, language)
   const telegram = yield* TelegramApi
   yield* telegram.setCommands(commands())
   return languageMessage()
@@ -83,7 +90,7 @@ const inspect = Effect.fnUntraced(function*(text: string) {
   return tokenMessage(yield* tideonix.inspect(yield* parseAddress(text)))
 })
 
-const replyTo = (request: string): Effect.Effect<RichMessage, SourceError | UserInputError, Tideonix | AlertSwitch | TelegramApi> => {
+const replyTo = (request: string): Effect.Effect<RichMessage, SourceError | UserInputError, Tideonix | AlertSwitch | TelegramApi | LanguageChoice> => {
   // Di grup, Telegram menambahkan nama bot: "/screen@nama_bot".
   const [command = "", ...rest] = request.trim().split(/\s+/)
   switch (command.replace(/@.*$/, "")) {
@@ -132,8 +139,15 @@ const requestFrom = ({ callback_query: callback, message }: Update, chatId: numb
   return message?.chat.id === chatId ? message.text ?? null : null
 }
 
+const telegramLanguage = (update: Update): Language | null => {
+  const code = update.callback_query?.from?.language_code ?? update.message?.from?.language_code
+  if (code === undefined || code.trim() === "") return null
+  return detectLanguage([code])
+}
+
 const pollForever = Effect.gen(function*() {
   const telegram = yield* TelegramApi
+  const choice = yield* LanguageChoice
   let offset = 0
   while (true) {
     const updates = yield* telegram.updates(offset).pipe(
@@ -147,7 +161,19 @@ const pollForever = Effect.gen(function*() {
       if (update.callback_query !== undefined) {
         yield* Effect.forkChild(Effect.ignore(telegram.answerCallback(update.callback_query.id)))
       }
-      if (request !== null) yield* Effect.forkChild(respond(request))
+      if (request !== null) {
+        // Pengguna yang belum pernah memilih bahasa lewat /language mengikuti bahasa akun Telegram.
+        if ((yield* Ref.get(choice)) === null) {
+          const detected = telegramLanguage(update)
+          if (detected !== null && detected !== currentLanguage()) {
+            setLanguage(detected)
+            yield* telegram.setCommands(commands()).pipe(
+              Effect.catch((error) => Effect.logWarning(tell(error.words)))
+            )
+          }
+        }
+        yield* Effect.forkChild(respond(request))
+      }
     }
   }
 })
@@ -222,4 +248,4 @@ export const runTelegramBot = Effect.gen(function*() {
   yield* telegram.setCommands(commands())
   yield* Effect.logInfo(`Bot Telegram aktif. Alert ${(yield* Ref.get(isOn)) ? `dicek tiap ${minutes} menit` : "mati"}.`)
   yield* Effect.all([pollForever, alertForever(minutes), watchTradesForever], { concurrency: "unbounded", discard: true })
-}).pipe(Effect.provide([TelegramApi.layer, AlertSwitch.layer]))
+}).pipe(Effect.provide([TelegramApi.layer, AlertSwitch.layer, LanguageChoice.layer]))

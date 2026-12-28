@@ -64,7 +64,15 @@ SOLANA_RPC_URL=...
 SOLANA_TRANSACTION_RPC_URL=...
 ```
 
-`PORT` and `HOST` are optional because they default to `4321` and `127.0.0.1`.
+`PORT` and `HOST` are optional because they default to `4321` and `127.0.0.1`. `PUBLIC_URL` is also optional; set it to `https://tideonix.fun` if the `Host` header forwarded by the tunnel is not the public domain, so canonical URLs, hreflang links, and `sitemap.xml` use the right origin.
+
+SEO endpoints served by the Bun app:
+
+- `/robots.txt` and `/sitemap.xml` (generated from the current screening pools)
+- `/og.webp` (default social preview image)
+- Server-rendered meta and fallback content for `/`, `/radar`, `/watchlist`, and `/token/:address`; English versions use `?lang=en`.
+
+After deploying, check `curl -s https://tideonix.fun/robots.txt` and `curl -s https://tideonix.fun/sitemap.xml`.
 
 Install dependencies:
 

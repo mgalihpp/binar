@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test"
 import { assessPool } from "../../src/domain/Assessment.ts"
+import { detectLanguage, languageFromLocale } from "../../src/domain/Language.ts"
 import { setLanguage } from "../../src/report/language.ts"
 import { alertMessage, helpMessage, languageMessage, radarMessage, screenMessage } from "../../src/telegram/messages.ts"
 import { words } from "../../src/domain/Words.ts"
@@ -30,4 +31,17 @@ test("mode Inggris tidak menyisakan teks Indonesia, dan sebaliknya tetap Indones
   expect(messages().match(INDONESIAN)?.length).toBeGreaterThan(100)
   setLanguage("en")
   expect(messages().match(INDONESIAN)).toBeNull()
+})
+
+test("bahasa dikenali otomatis dari locale yang didukung", () => {
+  expect(languageFromLocale("id-ID")).toBe("id")
+  expect(languageFromLocale("en-US")).toBe("en")
+  expect(languageFromLocale("fr-FR")).toBeNull()
+  expect(languageFromLocale(null)).toBeNull()
+  expect(languageFromLocale("")).toBeNull()
+  expect(detectLanguage(["fr-FR", "id-ID"])).toBe("id")
+  expect(detectLanguage(["fr-FR", "en-GB"])).toBe("en")
+  expect(detectLanguage(["fr-FR"])).toBe("en")
+  expect(detectLanguage([])).toBe("id")
+  expect(detectLanguage([undefined])).toBe("id")
 })

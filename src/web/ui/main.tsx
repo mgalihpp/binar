@@ -20,16 +20,19 @@ import { useWatchlist } from "./watchlist.ts"
 import { WatchlistPage } from "./WatchlistPage.tsx"
 import { say } from "../../report/language.ts"
 import { LanguageSwitch, useLanguage } from "./language.tsx"
+import { useDocumentMeta } from "./documentMeta.ts"
+import { homeCopy, radarCopy, tokenCopy, watchlistCopy } from "../seo.ts"
 
 const EMPTY_POOLS: ReadonlyArray<PoolAssessment> = []
 
 // Di-memo: perubahan data daftar di belakang dialog tidak boleh me-render ulang laporan yang terbuka.
 const TokenRoute = memo(({ address, onBack, ...props }: { address: string } & Omit<ComponentProps<typeof TokenPage>, "remote" | "chosen" | "onChoose">) => {
   // Berlangganan bahasa sendiri: memo tidak boleh menahan teks lama saat bahasa diganti dari App.
-  useLanguage()
+  const language = useLanguage()
   const hold = useHold()
   const [chosen, choose] = useState(address)
   const remote = useRemote<TokenReport>(`/api/token/${encodeURIComponent(chosen)}`, hold)
+  useDocumentMeta(remote.data === null ? null : tokenCopy({ address: chosen, lang: language, report: remote.data }))
   useEffect(() => {
     if (remote.data !== null) saveIdentity(address, remote.data)
   }, [address, remote.data])
@@ -57,7 +60,7 @@ const Tabs = memo(({ active, hits, onSwitch }: { active: ListPage; hits: number;
 ))
 
 const App = () => {
-  useLanguage()
+  const language = useLanguage()
   const { go, route, showTab } = useRoute()
   const listHold = useHold()
   const [listPage, setListPage] = useState<ListPage>(route.page === "token" ? "screen" : route.page)
@@ -65,6 +68,11 @@ const App = () => {
   const screen = useRemote<ScreenResult>("/api/screen", listHold)
   const radar = useRemote<RadarResult>("/api/radar", listHold)
   const list = route.page === "token" ? listPage : route.page
+  useDocumentMeta(route.page === "token"
+    ? null
+    : list === "watchlist"
+      ? { ...watchlistCopy(language), robots: "noindex,follow" }
+      : list === "radar" ? radarCopy(language) : homeCopy(language))
   const watchlist = useWatchlist()
   const watched = useRemote<PoolsResult>(
     list === "watchlist" && watchlist.length > 0 ? `/api/pools?addresses=${watchlist.map(({ address }) => address).join()}` : null,
