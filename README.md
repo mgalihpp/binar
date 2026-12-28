@@ -76,6 +76,83 @@ Vercel runs the web app only; the bot and server-side alerts need an always-on p
 
 > The web app has no login. Enable Deployment Protection or Vercel Firewall so others cannot burn your RPC quota.
 
+## Deploy to a VPS with Cloudflare Tunnel
+
+Use this for a VPS behind NAT (no public IP) that only allows outbound connections. The web app binds to `127.0.0.1:4321`, and `cloudflared` connects out to Cloudflare, so no inbound port needs to be opened. Requires Bun 1.5 or later and a domain on Cloudflare.
+
+1. **Clone and install on the VPS:**
+
+   ```bash
+   git clone https://github.com/mgalihpp/tideonix.git /root/tideonix
+   cd /root/tideonix
+   bun install --frozen-lockfile
+   ```
+
+   Copy your `.env` with `SOLANA_RPC_URL` (and the optional Telegram variables) to `/root/tideonix/.env`.
+
+2. **Run the web app as a systemd service** (`/etc/systemd/system/tideonix.service`):
+
+   ```ini
+   [Unit]
+   Description=Tideonix web (Bun)
+   After=network-online.target
+   Wants=network-online.target
+
+   [Service]
+   Type=simple
+   WorkingDirectory=/root/tideonix
+   ExecStart=/root/.bun/bin/bun run web
+   Restart=always
+   RestartSec=3
+   Environment=NODE_ENV=production
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   ```bash
+   systemctl daemon-reload
+   systemctl enable --now tideonix
+   curl -I http://127.0.0.1:4321
+   ```
+
+3. **Install `cloudflared` and the tunnel.** Create a Cloudflared tunnel in **Cloudflare Zero Trust → Networks → Tunnels**, copy the install command, and run it on the VPS:
+
+   ```bash
+   curl -fsSL -o /usr/local/bin/cloudflared \
+     https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+   chmod +x /usr/local/bin/cloudflared
+   cloudflared service install <TOKEN>
+   ```
+
+   If the VPS fails to reach Cloudflare over IPv6 or the service times out on start, edit `/etc/systemd/system/cloudflared.service` to use `Type=simple` and force IPv4:
+
+   ```ini
+   [Service]
+   Type=simple
+   ExecStart=/usr/local/bin/cloudflared --no-autoupdate tunnel --edge-ip-version 4 run --token-file /etc/cloudflared/token
+   Restart=always
+   RestartSec=5s
+   ```
+
+   ```bash
+   systemctl daemon-reload
+   systemctl restart cloudflared
+   ```
+
+4. **Add public hostnames.** In the tunnel's **Public Hostname** settings, point your domain and `www` to `HTTP` → `localhost:4321`. Cloudflare creates the proxied DNS records automatically.
+
+5. **Verify:**
+
+   ```bash
+   systemctl status tideonix cloudflared --no-pager
+   curl -I https://your-domain.example
+   ```
+
+Full guide, including troubleshooting and updates: [docs/deploy-vps.md](docs/deploy-vps.md).
+
+> The web app has no login. Consider enabling Cloudflare Access in front of the hostnames so others cannot burn your RPC quota.
+
 ## Notes
 
 - LP returns are 24-hour estimates, not forecasts or investment advice.
