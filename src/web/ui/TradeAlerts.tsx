@@ -135,8 +135,14 @@ const NoticeToast = ({ notice, onClose, shownAt }: { notice: ToastNotice; shownA
   )
 }
 
-/** Di balik dialog modal, elemen lain tidak bisa diklik, jadi alert ditaruh di dalam dialog teratas. */
-const topLayer = (): Element => [...document.querySelectorAll("dialog:modal")].at(-1) ?? document.body
+/**
+ * Dialog modal tidak bisa diklik di belakangnya, dan drawer `show()` ada di top layer
+ * sehingga toast di body tertutup. Alert ditaruh di dialog yang sedang terbuka.
+ */
+const topLayer = (): Element =>
+  [...document.querySelectorAll("dialog:modal")].at(-1)
+  ?? document.querySelector("dialog.detail-dialog[open]")
+  ?? document.body
 
 /** Memantau semua aturan selama web terbuka, di halaman mana pun. Di-memo supaya perubahan rute tidak me-render-nya ulang. */
 export const TradeAlerts = memo(() => {
