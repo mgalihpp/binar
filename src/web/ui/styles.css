@@ -676,6 +676,13 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 @media (min-width: 700px) and (max-width: 919.98px) { .search-button { flex: none; } .search-button > :is(span, kbd) { display: none; } }
 @media (min-width: 1100px) {
   .is-back .list-pane { animation: none; }
+  /* Halaman diam supaya scrollbar-nya tidak berdiri di samping scrollbar drawer. Daftar tetap bisa digulir di panelnya. */
+  html:has(.detail-dialog[open]) { overflow: hidden; padding-right: var(--scrollbar, 0px); }
+  html:has(.detail-dialog[open]) .app { height: 100dvh; overflow: hidden; padding-bottom: 0; }
+  html:has(.detail-dialog[open]) .list-pane { height: calc(100dvh - 61px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  html:has(.detail-dialog[open]) .list-pane::-webkit-scrollbar { display: none; }
+  html:has(.detail-dialog[open]) .list-pane:not(:has(.board)) { padding-bottom: 24px; }
+  html:has(.detail-dialog[open]) .list-pane > .progress, html:has(.detail-dialog[open]) .pool-head { top: 0; }
   /* Lebar dan margin samping sama dengan papan Radar. */
   .list-pane { max-width: 1760px; margin: 0 auto; }
   .has-token .list-pane { display: block; } .app.has-token:has(.board) { padding-bottom: 0; } .has-token .list-pane:has(.board) { display: flex; }

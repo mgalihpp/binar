@@ -11,6 +11,65 @@ interface DetailDialogProps {
   readonly children: (close: () => void) => ReactNode
 }
 
+/**
+ * Drawer terbuka: gulir daftar pindah ke panelnya, lalu dikembalikan saat laporan ditutup.
+ * Kalau halaman tetap bergulir, scrollbar-nya menempel di tepi drawer dan roda di situ menggulir daftar.
+ */
+export const useDrawerListScroll = (open: boolean): void => {
+  const listY = useRef(0)
+  // Posisi daftar dicatat selagi halaman masih bergulir. Saat drawer terbuka, overflow halaman dimatikan dan scrollY jatuh ke 0.
+  useEffect(() => {
+    if (open) return
+    const save = () => {
+      // Mengunci gulir halaman menjatuhkan scrollY ke 0; posisi daftar yang tersimpan jangan ikut tertimpa.
+      if (getComputedStyle(document.documentElement).overflowY === "hidden") return
+      listY.current = scrollY
+    }
+    save()
+    addEventListener("scroll", save, { passive: true })
+    return () => removeEventListener("scroll", save)
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    const pane = document.querySelector<HTMLElement>(".list-pane")
+    if (pane === null) return
+    const wide = matchMedia(WIDE)
+    let handed = false
+    const take = () => {
+      if (!wide.matches || handed) return
+      const y = listY.current
+      pane.scrollTop = y
+      listY.current = pane.scrollTop || y
+      // Panel baru bisa digulir setelah drawer terbuka; kalau belum, posisi daftar jangan dibuang.
+      if (y > 0 && pane.scrollTop === 0) requestAnimationFrame(() => { pane.scrollTop = y })
+      scrollTo(0, 0)
+      handed = true
+    }
+    const give = () => {
+      if (!handed) return
+      handed = false
+      scrollTo(0, listY.current)
+    }
+    // Dialog tertutup lebih dulu, panel daftar berhenti bisa digulir, dan scrollTop-nya jatuh ke 0.
+    const remember = () => {
+      if (pane.scrollHeight > pane.clientHeight + 1) listY.current = pane.scrollTop
+    }
+    take()
+    pane.addEventListener("scroll", remember, { passive: true })
+    const onWide = () => {
+      if (wide.matches) take()
+      else give()
+    }
+    wide.addEventListener("change", onWide)
+    return () => {
+      pane.removeEventListener("scroll", remember)
+      wide.removeEventListener("change", onWide)
+      give()
+    }
+  }, [open])
+}
+
 /** Halaman biasa di layar sempit, drawer kanan yang bisa diubah lebarnya di layar lebar. Isinya tidak dimuat ulang saat lebar layar berubah. */
 export const DetailDialog = ({ children, hold, label, onClose }: DetailDialogProps) => {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -26,8 +85,12 @@ export const DetailDialog = ({ children, hold, label, onClose }: DetailDialogPro
     const show = () => {
       if (element.open) element.close()
       // Bukan modal: daftar di belakang tetap di tempatnya dan tetap bisa diklik.
-      if (wide.matches) element.show()
-      else element.open = true
+      if (wide.matches) {
+        const page = document.documentElement
+        // Diukur sebelum scrollbar halaman hilang, supaya daftar tidak melebar saat drawer terbuka.
+        page.style.setProperty("--scrollbar", `${innerWidth - page.clientWidth}px`)
+        element.show()
+      } else element.open = true
     }
     show()
     wide.addEventListener("change", show)

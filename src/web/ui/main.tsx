@@ -6,7 +6,7 @@ import type { RadarResult } from "../../domain/Radar.ts"
 import type { PoolsResult, ScreenResult, TokenBinsPart, TokenHoldersPart, TokenLpsPart, TokenSummary } from "../../domain/Report.ts"
 import { words } from "../../domain/Words.ts"
 import { type ListPage, type SelectPool, type TokenTab, useHold, useRemote, useRoute } from "./data.ts"
-import { DetailDialog } from "./DetailDialog.tsx"
+import { DetailDialog, useDrawerListScroll } from "./DetailDialog.tsx"
 import icon from "./icon.svg"
 import { WIDE } from "./motion.ts"
 import { Icon, ProgressLine } from "./parts.tsx"
@@ -173,6 +173,7 @@ const App = () => {
   // Daftar hanya bergeser masuk saat kembali dari laporan, bukan saat aplikasi pertama dibuka.
   const hasOpenedReport = useRef(false)
   if (route.page === "token") hasOpenedReport.current = true
+  useDrawerListScroll(route.page === "token")
 
   useEffect(() => {
     const openSearch = (event: KeyboardEvent) => {
