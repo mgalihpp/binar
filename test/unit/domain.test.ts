@@ -9,8 +9,8 @@ import type { MintFacts } from "../../src/domain/Mint.ts"
 import type { Pool } from "../../src/domain/Pool.ts"
 import { detectSignals, groupHits, needsAlert, type RadarHit, tokenGroup } from "../../src/domain/Radar.ts"
 import { mintRisks } from "../../src/domain/Risk.ts"
-import { isSmartLp, isWhale } from "../../src/domain/Wallet.ts"
-import { labelFromJupiter } from "../../src/wallets/Labels.ts"
+import { isSmartLp, isWhale, labelledName } from "../../src/domain/Wallet.ts"
+import { cleanAvatar, cleanEmoji, labelFromJupiter } from "../../src/wallets/Labels.ts"
 import { capturedAt as now, pools } from "./fixtures.ts"
 import { words } from "../../src/domain/Words.ts"
 import { explainVerdict } from "../../src/report/summary.ts"
@@ -117,6 +117,25 @@ test("KOL wajib punya akun X, dan bursa atau pool tidak pernah jadi KOL", () => 
   expect(labelFromJupiter(base)).toBeNull()
   expect(labelFromJupiter({ ...base, usernames: twitter, tags: [{ id: "CEX", name: "MEXC" }] })?.kind).toBe("exchange")
   expect(labelFromJupiter({ ...base, usernames: twitter, tags: [{ id: "Pool", name: "Raydium" }] })).toBeNull()
+  expect(labelFromJupiter({ ...base, usernames: twitter })?.emoji).toBeNull()
+  expect(labelFromJupiter({ ...base, usernames: twitter })?.avatar).toBeNull()
+  expect(labelFromJupiter({
+    ...base,
+    usernames: { twitter: { username: "seseorang", avatarUrl: "https://pbs.twimg.com/profile_images/1_normal.jpg" } }
+  })?.avatar).toBe("https://pbs.twimg.com/profile_images/1_normal.jpg")
+})
+
+test("tanpa foto profil, emoji tampil di depan nama", () => {
+  expect(labelledName({ name: "Cupsey", emoji: "🥤", avatar: null })).toBe("🥤 Cupsey")
+  expect(labelledName({ name: "Cupsey", emoji: "🥤", avatar: "https://pbs.twimg.com/profile_images/1_normal.jpg" })).toBe("Cupsey")
+  expect(labelledName({ name: "Cupsey", emoji: null, avatar: null })).toBe("Cupsey")
+  expect(cleanEmoji(" 🐺 ")).toBe("🐺")
+  expect(cleanEmoji("")).toBeNull()
+  expect(cleanEmoji("\u0000")).toBeNull()
+  expect(cleanAvatar("https://pbs.twimg.com/profile_images/1_normal.jpg")).toBe("https://pbs.twimg.com/profile_images/1_normal.jpg")
+  expect(cleanAvatar("https://static.datapi.jup.ag/images/kol-avatars/abc.jpg")).toBe("https://static.datapi.jup.ag/images/kol-avatars/abc.jpg")
+  expect(cleanAvatar("https://evil.example/avatar.jpg")).toBeNull()
+  expect(cleanAvatar("javascript:alert(1)")).toBeNull()
 })
 
 const calm: Pool = { ...pool, createdAt: now - 100 * HOUR, day: { ...pool.day, volume: 48_000, positionsCreated: 48 } }
@@ -131,6 +150,19 @@ test("radar diam saat biasa dan berbunyi saat melonjak", () => {
   expect(signalsOf(calm, { positionsCreated: 6 })).toEqual(["lp-rush"])
   expect(signalsOf(calm, { volume: 6_000, positionsCreated: 6 })).toEqual(["volume-spike", "lp-rush"])
   expect(signalsOf({ ...calm, createdAt: now - HOUR }, { volume: 6_000, positionsCreated: 12 })).toEqual(["new-pool"])
+})
+
+test("koin baru yang ramai masuk radar tanpa harus tiga kali lipat", () => {
+  const fresh: Pool = {
+    ...calm,
+    createdAt: now - 5 * HOUR,
+    base: { ...pool.base, tags: ["meme"], createdAt: now - 5 * HOUR }
+  }
+  expect(signalsOf(fresh, { volume: 3_500, uniqueTraders: 20 })).toEqual(["new-pool"])
+  expect(signalsOf(fresh, { volume: 3_500, uniqueTraders: 3 })).toEqual([])
+  expect(signalsOf(fresh, { volume: 2_000, uniqueTraders: 20 })).toEqual([])
+  expect(signalsOf({ ...fresh, base: { ...fresh.base, createdAt: now - 8 * 24 * HOUR } }, { volume: 3_500, uniqueTraders: 20 })).toEqual([])
+  expect(signalsOf({ ...fresh, base: { ...fresh.base, tags: ["stocks"] } }, { volume: 3_500, uniqueTraders: 20 })).toEqual([])
 })
 
 test("token dikelompokkan menurut jenis dulu, baru umur", () => {

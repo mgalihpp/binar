@@ -4,6 +4,7 @@ import { parseAddress } from "../domain/Address.ts"
 import { type SourceError, UserInputError } from "../domain/Errors.ts"
 import { words } from "../domain/Words.ts"
 import { POOL_KINDS, TIMEFRAMES } from "../domain/Pool.ts"
+import { readOwnLabelFile } from "../wallets/Labels.ts"
 
 const MAX_FILTER = 1e12
 const amount = (raw: string | null, fallback: number): number => {
@@ -88,6 +89,7 @@ export const makeApi = Effect.map(Tideonix, (tideonix) => ({
       return yield* tideonix.relays(mint, yield* parseAddress(params.get("wallet") ?? ""))
     }))
   },
+  labels: () => toResponse(readOwnLabelFile),
   chart: (address: string, url: string) => {
     const params = new URL(url).searchParams
     const timeframe = TIMEFRAMES.find((key) => key === params.get("timeframe")) ?? "1h"

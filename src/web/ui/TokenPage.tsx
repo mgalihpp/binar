@@ -33,6 +33,7 @@ import { words } from "../../domain/Words.ts"
 import { say, tell } from "../../report/language.ts"
 import { PoolPicker } from "./PoolPicker.tsx"
 import { TradesTab } from "./TradesTab.tsx"
+import { WalletFace } from "./trader.tsx"
 import { WalletSheet } from "./WalletSheet.tsx"
 import { WatchButton } from "./WatchButton.tsx"
 import { TokenAlertButton } from "./AlertsSheet.tsx"
@@ -83,11 +84,13 @@ interface WalletOwnerProps {
 /** Pemilik wallet di daftar holder dan LP. Kliknya membuka rincian dan trade wallet itu. */
 const WalletOwner = ({ address, children, identity, isWhale = false, label, onOpen }: WalletOwnerProps) => {
   const twitter = (label === null ? identity?.twitter : label.twitter) ?? null
-  const name = label?.name ?? identity?.domain ?? null
-  const trader: Trader = { address, name, twitter, kinds: [...(label === null ? [] : [label.kind]), ...(isWhale ? ["whale" as const] : [])] }
+  const name = label === null ? identity?.domain ?? null : label.name
+  const trader: Trader = { address, name, twitter, kinds: [...(label === null ? [] : [label.kind]), ...(isWhale ? ["whale" as const] : [])], avatar: label?.avatar ?? null, emoji: label?.emoji ?? null }
+  const shown = name ?? (twitter === null ? say("Tanpa nama", "Unnamed") : `@${twitter}`)
   return (
-    <button type="button" className="stack wallet-owner" title={say("Lihat trade wallet ini", "View this wallet's trades")} onClick={() => onOpen(trader)}>
-      <b>{twitter === null ? name ?? say("Tanpa nama", "Unnamed") : `@${twitter}`}</b>{children}
+    <button type="button" className="wallet-owner" title={say("Lihat trade wallet ini", "View this wallet's trades")} onClick={() => onOpen(trader)}>
+      {label === null ? null : <WalletFace avatar={label.avatar ?? null} emoji={label.emoji ?? null} />}
+      <span className="stack"><b>{shown}</b>{children}</span>
     </button>
   )
 }
@@ -465,6 +468,17 @@ interface TokenPageProps {
 const tokenOf = ({ icon, mint, symbol, trade }: TradeAlert): TradedToken =>
   ({ mint, symbol, icon, priceUsd: tradePrice(trade) ?? 0, supply: null })
 
+const labelOf = (sections: TokenSections, address: string): WalletLabel | null => {
+  if (sections.labels !== "loading" && sections.labels.status === "ok") {
+    const found = sections.labels.data.holdings.find(({ label }) => label.address === address)
+    if (found !== undefined) return found.label
+  }
+  if (sections.holders !== "loading" && sections.holders.status === "ok") {
+    return sections.holders.data.wallets.find((wallet) => wallet.address === address)?.label ?? null
+  }
+  return null
+}
+
 export const TokenPage = memo(({ alert, chosen, known, onBack, onChoose, onTab, remote, sections, tab }: TokenPageProps) => {
   const { error, isLoading, reload } = remote
   // Saat pindah pool, data token yang sama tetap tampil; hanya bagian milik pool yang dimuat ulang.
@@ -556,7 +570,16 @@ export const TokenPage = memo(({ alert, chosen, known, onBack, onChoose, onTab, 
           </>
         ) : null}
       </div>
-      {wallet === null || traded === null ? null : <WalletSheet key={wallet.address} trader={wallet} token={traded} onClose={() => setWallet(null)} />}
+      {wallet === null || traded === null ? null : (
+        <WalletSheet
+          key={wallet.address}
+          trader={wallet}
+          token={traded}
+          avatar={wallet.avatar ?? labelOf(sections, wallet.address)?.avatar ?? null}
+          emoji={wallet.emoji ?? labelOf(sections, wallet.address)?.emoji ?? null}
+          onClose={() => setWallet(null)}
+        />
+      )}
     </div>
   )
 })

@@ -3,6 +3,7 @@ import { withWhale } from "../domain/WalletSize.ts"
 import { getJson } from "./jupiterApi.ts"
 import type { Priority } from "./jupiterPace.ts"
 import { tradeStream, type WireTrade } from "./jupiterStream.ts"
+import { ownLabelOf, readOwnLabels } from "./ownLabels.ts"
 import { readTotals, totalOf } from "./walletTotals.ts"
 
 const SHOWN_TOP_TRADERS = 20
@@ -29,7 +30,7 @@ export const CATEGORIES: Record<WatchedKind, string> = { kol: "influencer", "sma
  * Jupiter pernah melabeli wallet bursa sebagai "influencer", jadi bursa selalu
  * menang dan KOL wajib punya akun X yang tertaut, sama seperti di laporan holder.
  */
-export const toTrader = (address: string, categories: ReadonlyArray<string>, identity: WireIdentity | null): Trader => {
+const jupiterTrader = (address: string, categories: ReadonlyArray<string>, identity: WireIdentity | null): Trader => {
   // Tag dan untung pembayar gas adalah gabungan trade banyak orang.
   if (feePayerApp(address) !== null) return { address, name: null, twitter: null, kinds: [] }
   if (identity?.categoryId === "CEX") return { address, name: identity.label, twitter: null, kinds: ["exchange"] }
@@ -47,6 +48,21 @@ export const toTrader = (address: string, categories: ReadonlyArray<string>, ide
     name: twitter ?? Object.values(usernames).find((account) => account?.username)?.username ?? identity?.label ?? null,
     twitter,
     kinds: kinds.flatMap(([kind, isMember]) => (isMember ? [kind] : []))
+  }
+}
+
+/** Catatan sendiri menang atas klaim Jupiter, termasuk KOL tanpa akun X. Bursa tetap menang. */
+export const toTrader = (address: string, categories: ReadonlyArray<string>, identity: WireIdentity | null): Trader => {
+  const trader = jupiterTrader(address, categories, identity)
+  const label = ownLabelOf(address)
+  if (label === null || trader.kinds.includes("exchange")) return trader
+  return {
+    ...trader,
+    name: label.name,
+    twitter: label.twitter ?? trader.twitter,
+    avatar: label.avatar,
+    emoji: label.emoji,
+    kinds: trader.kinds.includes(label.kind) ? trader.kinds : [...trader.kinds, label.kind]
   }
 }
 
@@ -283,6 +299,7 @@ const ownedTrades = async (mint: string, recorded: ReadonlyArray<WireTrade>, fin
  * diperiksa, supaya datanya bisa mulai dibaca. Hampir semuanya memang pemilik aslinya.
  */
 export const readTrades = async (mint: string, findTraders: FindTraders, signal: AbortSignal, onWallets: (addresses: ReadonlyArray<string>) => void = () => {}): Promise<ReadonlyArray<Trade>> => {
+  await readOwnLabels(signal)
   const { txs } = await readFeed(mint, {}, PAGE, signal)
   onWallets(txs.map(({ traderAddress }) => traderAddress).filter((address) => feePayerApp(address) === null))
   const { identityOf, owned } = await ownedTrades(mint, txs, findTraders, signal)
@@ -307,6 +324,7 @@ export interface WalletTrades {
 
 /** Trade satu wallet, termasuk yang lewat perantaranya. */
 export const readWalletTrades = async (mint: string, wallet: string, { relays, signatures }: WalletRelays, findTraders: FindTraders, signal: AbortSignal): Promise<WalletTrades> => {
+  await readOwnLabels(signal)
   const readOf = (traderAddress: string) => readFeed(mint, { traderAddress }, WALLET_DEPTH, signal, WALLET_FIRST_PAGES)
   // Perantara yang gagal dibaca dicoba lagi berikutnya, tanpa menahan trade milik wallet ini sendiri.
   const [own, ...relayed] = await Promise.all([readOf(wallet), ...relays.map((relay) => readOf(relay).catch(() => null))])
@@ -353,6 +371,7 @@ export const scanGroup = async (
   findTraders: FindTraders,
   signal: AbortSignal
 ): Promise<GroupScan> => {
+  await readOwnLabels(signal)
   const kinds = WATCHED_KINDS.filter((kind) => groups.includes(kind))
   // Trader biasa baru pasti setelah terbukti bukan whale.
   const needsTotals = groups.includes("whale") || groups.includes("regular")
@@ -386,6 +405,7 @@ export const isSearchDone = ({ hasMore, oldestPendingAt }: Pick<GroupScan, "hasM
   now - startedAt >= MAX_SEARCH_MS || (!hasMore && (oldestPendingAt === null || oldestPendingAt > startedAt))
 
 export const readTopTraders = async (mint: string, signal: AbortSignal): Promise<ReadonlyArray<TopTrader>> => {
+  await readOwnLabels(signal)
   const { holderPnl } = await getJson<{ holderPnl: Readonly<Record<string, WirePnl>> }>("/v1/top-pnl-per-asset", { assetId: mint }, signal)
   const ranked = mostProfitable(holderPnl).slice(0, SHOWN_TOP_TRADERS)
   return toTopTraders(ranked, await readIdentities(ranked.map(([address]) => address), signal))

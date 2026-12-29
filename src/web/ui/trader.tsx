@@ -1,6 +1,18 @@
+import { useState } from "react"
 import { type Trade, type Trader, tradeMarketCap, tradePrice } from "../../domain/Trade.ts"
 import { price, usd } from "../../report/format.ts"
 import { KIND_LABELS, traderName } from "../../report/trades.ts"
+
+/** Foto profil X, atau emoji catatan bila fotonya tidak ada. */
+export const WalletFace = ({ avatar, emoji }: { avatar: string | null; emoji: string | null }) => {
+  const [failed, setFailed] = useState(false)
+  const src = avatar ?? null
+  const mark = emoji ?? null
+  if (src !== null && !failed) {
+    return <img className="wallet-face" src={src} alt="" onError={() => setFailed(true)} />
+  }
+  return mark === null ? null : <span className="wallet-face emoji" aria-hidden="true">{mark}</span>
+}
 
 export const KindBadges = ({ trader }: { trader: Trader }) => (
   <>{trader.kinds.map((kind) => <span key={kind} className={`kind-badge ${kind}`}>{KIND_LABELS[kind]()}</span>)}</>
@@ -9,6 +21,7 @@ export const KindBadges = ({ trader }: { trader: Trader }) => (
 /** Namanya membuka rincian wallet tanpa meninggalkan halaman. */
 export const WalletButton = ({ onOpen, trader }: { trader: Trader; onOpen: (trader: Trader) => void }) => (
   <span className="trader">
+    <WalletFace avatar={trader.avatar ?? null} emoji={trader.emoji ?? null} />
     <button type="button" className="wallet-name" title={trader.address} onClick={() => onOpen(trader)}>{traderName(trader)}</button>
     <KindBadges trader={trader} />
   </span>

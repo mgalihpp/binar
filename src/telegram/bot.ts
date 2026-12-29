@@ -30,6 +30,8 @@ import { type RichMessage, TelegramApi, type Update } from "./TelegramApi.ts"
 import { detectLanguage } from "../domain/Language.ts"
 import { type Language, words } from "../domain/Words.ts"
 import { currentLanguage, say, setLanguage, tell } from "../report/language.ts"
+import { readOwnLabelFile } from "../wallets/Labels.ts"
+import { loadOwnLabelsFrom } from "../wallets/ownLabels.ts"
 
 /** Menyala saat bot mulai, kecuali TELEGRAM_ALERTS=false. Bisa diubah dari chat. */
 export class AlertSwitch extends Context.Service<AlertSwitch, Ref.Ref<boolean>>()("tideonix/telegram/AlertSwitch") {
@@ -242,6 +244,7 @@ const watchTradesForever = Effect.gen(function*() {
 })
 
 export const runTelegramBot = Effect.gen(function*() {
+  loadOwnLabelsFrom(() => Effect.runPromise(readOwnLabelFile))
   const telegram = yield* TelegramApi
   const isOn = yield* AlertSwitch
   const minutes = Math.max(1, yield* Config.Int("TELEGRAM_ALERT_MINUTES").pipe(Config.withDefault(1)))

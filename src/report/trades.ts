@@ -15,6 +15,8 @@ export const groupLabel = (group: WatchedGroup): string => (group === "regular" 
 export const traderName = ({ address, name, twitter }: Trader): string => {
   const app = feePayerApp(address)
   if (app !== null) return say(`Pengguna ${app}`, `${app} user`)
+  // Nama catatan sendiri tetap tampil, meski wallet itu juga punya akun X.
+  if (name !== null && name !== twitter && name !== `@${twitter ?? ""}`) return name
   return twitter === null ? name ?? shortAddress(address) : `@${twitter}`
 }
 export const sideLabel = (side: Trade["side"]): string => (side === "buy" ? say("Beli", "Buy") : say("Jual", "Sell"))

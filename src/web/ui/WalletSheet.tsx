@@ -10,7 +10,7 @@ import { LIVE_MS, usePoll } from "./data.ts"
 import { findRelays, findTraders, NO_RELAYS } from "./findTraders.ts"
 import { Bone, CopyAddress, Elapsed, Facts, Icon, SiteIcon, toneOf } from "./parts.tsx"
 import { Sheet } from "./Sheet.tsx"
-import { KindBadges, sideTone, type TradedToken, tradeMarketCapText, tradePriceText } from "./trader.tsx"
+import { KindBadges, sideTone, type TradedToken, tradeMarketCapText, tradePriceText, WalletFace } from "./trader.tsx"
 import { useWalletBalances } from "./walletBalances.ts"
 
 const SUMMARY_MS = 30_000
@@ -56,11 +56,13 @@ const isMissingTrades = (recorded: WalletPosition | undefined, trades: ReadonlyA
 interface WalletSheetProps {
   readonly trader: Trader
   readonly token: TradedToken
+  readonly avatar?: string | null
+  readonly emoji?: string | null
   readonly onClose: () => void
 }
 
 /** Rincian satu wallet, supaya tidak perlu pindah ke situs lain. */
-export const WalletSheet = ({ onClose, token: { mint, priceUsd, supply, symbol }, trader }: WalletSheetProps) => {
+export const WalletSheet = ({ avatar = null, emoji = null, onClose, token: { mint, priceUsd, supply, symbol }, trader }: WalletSheetProps) => {
   const { address, twitter } = trader
   const { balanceOf, hasFailed, totalOf } = useWalletBalances(mint, [address])
   const balance = balanceOf(address)
@@ -101,6 +103,7 @@ export const WalletSheet = ({ onClose, token: { mint, priceUsd, supply, symbol }
       {() => (
         <div className="sheet-body">
           <div className="wallet-head">
+            <WalletFace avatar={avatar} emoji={emoji} />
             <KindBadges trader={withWhale(trader, total)} />
             <CopyAddress address={address} label={say("alamat wallet", "wallet address")} />
             {[...(twitter === null ? [] : [xLink(twitter)]), ...walletLinks(address)].map(({ href, icon, label }) => (

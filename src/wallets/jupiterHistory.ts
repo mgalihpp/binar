@@ -2,6 +2,7 @@ import { feePayerApp, type FindTraders, type Trader, WATCHED_KINDS, type Watched
 import { withWhale } from "../domain/WalletSize.ts"
 import { tradeStream, type WireTrade } from "./jupiterStream.ts"
 import { CATEGORIES, mergeTrades, ownerOf, readIdentities, readOwners, readPage, toTrader, type TradePage, type WireIdentity } from "./jupiterTrades.ts"
+import { ownLabelOf, ownLabels, readOwnLabels } from "./ownLabels.ts"
 import { totalOf } from "./walletTotals.ts"
 
 /** Trade receh dilewati, supaya bot yang trading ratusan kali tidak memenuhi riwayat. */
@@ -41,8 +42,9 @@ interface KindHistory {
 
 const UNREAD: KindHistory = { txs: [], early: null, recent: null, hasMet: false, newestAt: 0, refreshedAt: 0 }
 
-type Histories = Record<WatchedKind, KindHistory>
+type Histories = Record<WatchedKind, KindHistory> & { labelled: KindHistory }
 const cached = new Map<string, Histories>()
+const UNREAD_KINDS: Histories = { kol: UNREAD, "smart-money": UNREAD, whale: UNREAD, labelled: UNREAD }
 
 const timesOf = ({ txs }: TradePage): ReadonlyArray<number> => txs.map(({ timestamp }) => Date.parse(timestamp))
 
@@ -78,16 +80,28 @@ const withRefresh = (history: KindHistory, page: TradePage, refreshedAt: number)
 const canContinue = (edge: Edge | null): boolean => edge === null || (edge.cursor !== undefined && edge.pages < MAX_PAGES)
 const isSettled = ({ early, hasMet, recent }: KindHistory): boolean => hasMet || (!canContinue(early) && !canContinue(recent))
 
-const readKind = async (mint: string, kind: WatchedKind, histories: Histories, signal: AbortSignal): Promise<void> => {
+type HistoryKey = WatchedKind | "labelled"
+
+const isLabelled = ({ traderAddress }: WireTrade): boolean => ownLabelOf(traderAddress) !== null
+
+/** Batas halaman mengikuti semua trade, tapi yang disimpan hanya wallet dari catatan sendiri. */
+const keepLabelled = (history: KindHistory): KindHistory => ({ ...history, txs: history.txs.filter(isLabelled) })
+
+const readKind = async (mint: string, kind: HistoryKey, histories: Histories, signal: AbortSignal): Promise<void> => {
+  if (kind === "labelled" && ownLabels().size === 0) {
+    histories.labelled = { ...UNREAD, hasMet: true }
+    return
+  }
   const read = (side: Side, cursor?: string, isFirst = false) =>
-    readPage(mint, { kinds: [kind], minUsd: HISTORY_MIN_USD, isOldestFirst: side === "early" }, signal, cursor, isFirst ? "shown" : "later")
+    readPage(mint, { ...(kind === "labelled" ? {} : { kinds: [kind] }), minUsd: HISTORY_MIN_USD, isOldestFirst: side === "early" }, signal, cursor, isFirst ? "shown" : "later")
+  const store = (history: KindHistory): KindHistory => (kind === "labelled" ? keepLabelled(history) : history)
   const extend = async (side: Side) => {
     const edge = histories[kind][side]
     if (histories[kind].hasMet || !canContinue(edge)) return
     const page = await read(side, edge?.cursor, edge === null)
     // Pembacaan lain bisa sudah memajukan batas ini selagi halamannya diambil.
     if (histories[kind][side] !== edge) return
-    histories[kind] = { ...withPage(histories[kind], side, page), ...(side === "recent" && edge === null ? { refreshedAt: Date.now() } : {}) }
+    histories[kind] = store({ ...withPage(histories[kind], side, page), ...(side === "recent" && edge === null ? { refreshedAt: Date.now() } : {}) })
   }
   const refresh = async () => {
     const { recent, refreshedAt } = histories[kind]
@@ -95,7 +109,7 @@ const readKind = async (mint: string, kind: WatchedKind, histories: Histories, s
     if (recent === null || Date.now() - refreshedAt < everyMs) return
     const askedAt = Date.now()
     const page = await read("recent")
-    histories[kind] = withRefresh(histories[kind], page, askedAt)
+    histories[kind] = store(withRefresh(histories[kind], page, askedAt))
   }
   const reads = await Promise.allSettled([extend("early"), extend("recent"), refresh()])
   const failed = reads.find((result) => result.status === "rejected")
@@ -169,6 +183,8 @@ export const addLiveTrade = (mint: string, tx: WireTrade): void => {
     if (!tx.walletCategories?.includes(CATEGORIES[kind]) && !txs.some(({ traderAddress }) => traderAddress === tx.traderAddress)) continue
     histories[kind] = { ...histories[kind], txs: mergeTrades(txs, [tx]) }
   }
+  if (!isLabelled(tx) && !histories.labelled.txs.some(({ traderAddress }) => traderAddress === tx.traderAddress)) return
+  histories.labelled = { ...histories.labelled, txs: mergeTrades(histories.labelled.txs, [tx]) }
 }
 
 export const watchEntrants = (mint: string): () => void => tradeStream.watch(mint, (tx) => addLiveTrade(mint, tx))
@@ -176,7 +192,7 @@ export const watchEntrants = (mint: string): () => void => tradeStream.watch(min
 const running = new Map<string, { readonly read: Promise<void>; readonly signal: AbortSignal }>()
 
 /** Golongan yang bacaannya masih berjalan tidak diminta dua kali. */
-const readOnce = (mint: string, kind: WatchedKind, histories: Histories, signal: AbortSignal): Promise<void> => {
+const readOnce = (mint: string, kind: HistoryKey, histories: Histories, signal: AbortSignal): Promise<void> => {
   const key = `${mint}:${kind}`
   const current = running.get(key)
   if (current !== undefined && !current.signal.aborted) return current.read
@@ -200,11 +216,12 @@ const settleSoon = async (reads: ReadonlyArray<Promise<void>>, histories: Histor
 
 /** Satu langkah: panggilan pertama membaca kedua ujung, berikutnya mengisi bagian tengahnya sambil menambah yang baru. */
 export const readEntrants = async (mint: string, findTraders: FindTraders, signal: AbortSignal): Promise<EntrantHistory> => {
+  await readOwnLabels(signal)
   if (cached.size >= MAX_CACHED && !cached.has(mint)) cached.clear()
   const isFirstRead = !cached.has(mint)
-  const histories = cached.get(mint) ?? { kol: UNREAD, "smart-money": UNREAD, whale: UNREAD }
+  const histories = cached.get(mint) ?? { ...UNREAD_KINDS }
   cached.set(mint, histories)
-  const reads = await settleSoon(WATCHED_KINDS.map((kind) => readOnce(mint, kind, histories, signal)), histories)
+  const reads = await settleSoon([...WATCHED_KINDS, "labelled" as const].map((kind) => readOnce(mint, kind, histories, signal)), histories)
   signal.throwIfAborted()
   const all = Object.values(histories)
   const failed = reads.find((result) => result.status === "rejected")

@@ -1,3 +1,4 @@
+import { address } from "@solana/addresses"
 import { afterEach, expect, test, beforeEach } from "bun:test"
 import { type FindTraders, isInGroup, observe, positionFromTrades, sumBySide, type Trade, tradeMarketCap, tradePrice, type WatchedGroup } from "../../src/domain/Trade.ts"
 import { traderName } from "../../src/report/trades.ts"
@@ -7,6 +8,7 @@ import { elapsed } from "../../src/report/format.ts"
 import { setLanguage } from "../../src/report/language.ts"
 import { jupiterPace, makePace } from "../../src/wallets/jupiterPace.ts"
 import { readTopTraders, readTrades, isSearchDone, readWalletTrades, scanGroup, toTopTraders, toTrader, toTrades } from "../../src/wallets/jupiterTrades.ts"
+import { resetOwnLabels, setOwnLabels } from "../../src/wallets/ownLabels.ts"
 
 const identity = { label: null, categoryId: null, usernames: {}, tags: [] }
 const named = (site: string, username: string) => ({ ...identity, usernames: { [site]: { username } } })
@@ -25,6 +27,7 @@ const realFetch = globalThis.fetch
 afterEach(() => {
   globalThis.fetch = realFetch
   setLanguage("id")
+  resetOwnLabels()
 })
 
 beforeEach(() => jupiterPace.reset())
@@ -50,6 +53,17 @@ test("KOL wajib punya akun X, dan bursa tidak pernah dianggap KOL", () => {
   expect(toTrader("a", ["influencer"], named("pump", "acak123"))).toMatchObject({ name: "acak123", twitter: null, kinds: [] })
   expect(toTrader("a", ["influencer"], named("twitter", "orang"))).toMatchObject({ name: "orang", twitter: "orang", kinds: ["kol"] })
   expect(toTrader("a", ["influencer"], { ...named("twitter", "x"), label: "BINANCE", categoryId: "CEX" }).kinds).toEqual(["exchange"])
+})
+
+test("catatan sendiri menandai KOL meski Jupiter tidak menautkan akun X", () => {
+  setOwnLabels([{ address: address("CNudZYFgpbT26fidsiNrWfHeGTBMMeVWqruZXsEkcUPc"), name: "gake2", kind: "kol", twitter: null, avatar: null, emoji: "🎢", source: "own notes" }])
+  expect(toTrader("CNudZYFgpbT26fidsiNrWfHeGTBMMeVWqruZXsEkcUPc", ["influencer"], named("pump", "acak123"))).toMatchObject({ name: "gake2", kinds: ["kol"], emoji: "🎢" })
+  expect(traderName(toTrader("CNudZYFgpbT26fidsiNrWfHeGTBMMeVWqruZXsEkcUPc", [], null))).toBe("gake2")
+})
+
+test("nama catatan sendiri tampil, bukan handle X", () => {
+  expect(traderName({ address: "a", name: "west", twitter: "ratwizardx", kinds: ["kol"] })).toBe("west")
+  expect(traderName({ address: "a", name: "orang", twitter: "orang", kinds: ["kol"] })).toBe("@orang")
 })
 
 test("satu wallet bisa masuk beberapa golongan", () => {

@@ -163,10 +163,10 @@ Full guide, including troubleshooting and updates: [docs/deploy-vps.md](docs/dep
 <details>
 <summary>Add your own wallet labels</summary>
 
-Create `data/wallet-labels.json`. `kind` can be `kol`, `top-trader`, or `exchange`; `twitter` is optional.
+Create `data/wallet-labels.json`. `kind` can be `kol`, `top-trader`, or `exchange`; `twitter`, `avatar`, and `emoji` are optional. The web UI shows the X avatar when present, otherwise the emoji.
 
 ```json
-[{ "address": "<wallet address>", "name": "Name", "kind": "kol", "twitter": "username", "source": "own notes" }]
+[{ "address": "<wallet address>", "name": "Name", "kind": "kol", "twitter": "username", "avatar": "https://pbs.twimg.com/profile_images/example_400x400.jpg", "emoji": "🐺", "source": "own notes" }]
 ```
 
 </details>

@@ -7,6 +7,10 @@ export interface Trader {
   readonly name: string | null
   readonly twitter: string | null
   readonly kinds: ReadonlyArray<TraderKind>
+  /** Foto profil X dari label sendiri. Kosong bila tidak ada. */
+  readonly avatar?: string | null
+  /** Emoji catatan sendiri, dipakai bila fotonya tidak ada. */
+  readonly emoji?: string | null
 }
 
 /** Hasil pemeriksaan pemilik trade di Solana. "unread" akan diperiksa lagi, "unknown" memang tidak bisa dipastikan. */

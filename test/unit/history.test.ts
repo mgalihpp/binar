@@ -1,7 +1,9 @@
+import { address } from "@solana/addresses"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import type { FindTraders } from "../../src/domain/Trade.ts"
 import { addLiveTrade, readEntrants } from "../../src/wallets/jupiterHistory.ts"
 import { jupiterPace } from "../../src/wallets/jupiterPace.ts"
+import { resetOwnLabels, setOwnLabels } from "../../src/wallets/ownLabels.ts"
 
 /** Belum lama, karena pemilik trade yang sudah lama memang tidak bisa diperiksa. */
 const START = Date.now() - 86_400_000
@@ -11,6 +13,7 @@ beforeEach(() => jupiterPace.reset())
 afterEach(() => {
   globalThis.fetch = realFetch
   Date.now = realNow
+  resetOwnLabels()
 })
 
 interface Row { readonly minute: number; readonly wallet: string; readonly type?: string }
@@ -141,4 +144,24 @@ test("trade dari WebSocket langsung masuk tanpa bertanya lagi ke Jupiter, dan ya
   const { entrants } = await step("langsung")
   expect(entrants.map(({ boughtUsd, trader }) => [trader.address, boughtUsd])).toEqual([["lama", 500], ["baru", 500]])
   expect(asked.length).toBe(before)
+})
+
+test("wallet catatan sendiri masuk meski Jupiter tidak menandainya KOL", async () => {
+  const wallet = address("CNudZYFgpbT26fidsiNrWfHeGTBMMeVWqruZXsEkcUPc")
+  setOwnLabels([{ address: wallet, name: "gake2", kind: "kol", twitter: null, avatar: null, emoji: "🎢", source: "own notes" }])
+  globalThis.fetch = (async (input: string) => {
+    const url = new URL(input)
+    if (!url.pathname.includes("/txs/")) {
+      return Response.json({ identities: { [wallet]: { label: null, categoryId: null, usernames: { pump: { username: "upwardmanta0865" } }, tags: [] } } })
+    }
+    if (url.searchParams.get("categories") !== null) return Response.json({ txs: [] })
+    return Response.json({
+      txs: [{
+        actionId: "gake2-1", txHash: "tx-gake2-1", type: "buy", traderAddress: wallet, usdVolume: 786, amount: 5,
+        timestamp: new Date(START + 60_000).toISOString(), walletCategories: ["influencer"]
+      }]
+    })
+  }) as unknown as typeof fetch
+  const history = await step("catatan")
+  expect(history.entrants).toMatchObject([{ trader: { address: wallet, name: "gake2", kinds: ["kol"], emoji: "🎢" }, boughtUsd: 786 }])
 })

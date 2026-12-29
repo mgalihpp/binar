@@ -1,6 +1,8 @@
 import { Config, Duration, Effect, Option } from "effect"
 import { fileURLToPath } from "node:url"
 import { makeApi } from "./api.ts"
+import { readOwnLabelFile } from "../wallets/Labels.ts"
+import { loadOwnLabelsFrom } from "../wallets/ownLabels.ts"
 import { Tideonix, DEFAULT_FILTER } from "../app/Tideonix.ts"
 import { parseAddress } from "../domain/Address.ts"
 import { type Language, words } from "../domain/Words.ts"
@@ -58,6 +60,7 @@ const decodeAddress = (raw: string): string => {
 const OG_WEBP_PATH = fileURLToPath(new URL("../../docs/desktop.webp", import.meta.url))
 
 export const runWeb = Effect.gen(function*() {
+  loadOwnLabelsFrom(() => Effect.runPromise(readOwnLabelFile))
   const api = yield* makeApi
   const tideonix = yield* Tideonix
   const run = Effect.runPromiseWith(yield* Effect.context<never>())
@@ -250,6 +253,7 @@ export const runWeb = Effect.gen(function*() {
           "/api/relays": { GET: (request) => respond(request, api.relays(request.url)) },
           // Aturan alert disimpan per browser (localStorage), sama seperti di Vercel.
           "/api/alerts": { GET: () => new Response(null, { status: 204 }) },
+          "/api/labels": { GET: (request) => respond(request, api.labels()) },
           "/api/chart/:address": { GET: (request) => respond(request, api.chart(request.params.address, request.url)) },
           "/api/*": apiNotFound,
           "/*": client === null ? page : (request) => handleAsset(request) ?? handleNotFound(request)

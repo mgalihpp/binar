@@ -1,7 +1,7 @@
 import type { MintFacts } from "../domain/Mint.ts"
 import type { Section } from "../domain/OnChain.ts"
 import type { TokenReport } from "../domain/Report.ts"
-import type { HolderReport, LabelReport, LpReport, OnChainIdentity, WalletLabel } from "../domain/Wallet.ts"
+import { labelledName, type HolderReport, type LabelReport, type LpReport, type OnChainIdentity, type WalletLabel } from "../domain/Wallet.ts"
 import { type Block, type Document, type Inline, paragraph, section, text } from "./Document.ts"
 import { age, compact, percent, price, usd } from "./format.ts"
 import { ICON } from "./icons.ts"
@@ -19,7 +19,7 @@ const summarise = <A>(result: Section<A>, render: (data: A) => string): Inline =
 const wallet = (address: string): Inline => ({ copy: address, href: accountUrl(address) })
 
 const nameOf = (label: WalletLabel | null, identity: OnChainIdentity): Inline => {
-  if (label !== null) return label.twitter === null ? text(label.name) : { text: label.name, href: xUrl(label.twitter) }
+  if (label !== null) return label.twitter === null ? text(labelledName(label)) : { text: labelledName(label), href: xUrl(label.twitter) }
   if (identity.twitter !== null) return { text: `@${identity.twitter}`, href: xUrl(identity.twitter) }
   return identity.domain === null ? text(say("tanpa nama", "unnamed"), "muted") : text(identity.domain)
 }

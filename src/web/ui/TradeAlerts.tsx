@@ -15,7 +15,7 @@ import { findTraders } from "./findTraders.ts"
 import icon from "./icon.svg"
 import { Elapsed, Icon, TokenIcon } from "./parts.tsx"
 import { pushAlerts } from "./telegramPush.ts"
-import { KindBadges, sideTone } from "./trader.tsx"
+import { KindBadges, sideTone, WalletFace } from "./trader.tsx"
 
 const CHECK_TIMEOUT_MS = 15_000
 const MAX_TOASTS = 4
@@ -102,7 +102,7 @@ const Toast = ({ onClose, seconds, shown: { alert, shownAt } }: { shown: AlertSh
         </span>
         <span className="stack">
           <b><span className={sideTone(trade.side)}>{sideLabel(trade.side)} {usd(trade.valueUsd)}</span> {symbol}</b>
-          <span className="trader"><span className="wallet-name">{traderName(trade.trader)}</span><KindBadges trader={trade.trader} /></span>
+          <span className="trader"><WalletFace avatar={trade.trader.avatar ?? null} emoji={trade.trader.emoji ?? null} /><span className="wallet-name">{traderName(trade.trader)}</span><KindBadges trader={trade.trader} /></span>
         </span>
         <small><Elapsed since={trade.tradedAt} /></small>
       </button>

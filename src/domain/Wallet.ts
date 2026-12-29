@@ -9,8 +9,16 @@ export interface WalletLabel {
   readonly name: string
   readonly kind: "kol" | "top-trader" | "exchange"
   readonly twitter: string | null
+  /** Foto profil X. Kosong bila tidak ada, lalu UI memakai emoji. */
+  readonly avatar: string | null
+  /** Emoji dari catatan sendiri. Dipakai bila foto profil tidak ada. */
+  readonly emoji: string | null
   readonly source: string
 }
+
+/** Nama di laporan teks: emoji hanya bila tidak ada foto profil. */
+export const labelledName = ({ avatar, emoji, name }: Pick<WalletLabel, "avatar" | "emoji" | "name">): string =>
+  avatar !== null || emoji === null ? name : `${emoji} ${name}`
 
 /** Identitas yang dibuktikan di chain: domain .sol yang masih dimiliki dan handle X yang terverifikasi SNS. */
 export interface OnChainIdentity {

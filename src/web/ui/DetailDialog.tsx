@@ -142,9 +142,9 @@ export const DetailDialog = ({ children, hold, label, onClose }: DetailDialogPro
       const element = dialog.current
       if (element === null || !element.open || !matchMedia(WIDE).matches) return
       if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > CLOSE_SLOP_PX) return
-      const target = event.target
-      // Isi drawer, sheet, atau menu yang sedang dipakai tidak menutup laporan.
-      if (!(target instanceof Element) || element.contains(target) || target.closest("dialog:modal, :popover-open") !== null || target.closest(POOL_PICK) !== null) return
+      // composedPath tetap memuat asal klik setelah React melepas tombolnya, misalnya pilihan pool yang menutup menunya.
+      const inside = event.composedPath().some((node) => node === element || (node instanceof Element && (node.matches("dialog:modal, [popover]") || node.closest(POOL_PICK) !== null)))
+      if (inside) return
       close()
     }
     addEventListener("pointerdown", onPointerDown)

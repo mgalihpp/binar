@@ -22,8 +22,8 @@ export const signalLabel = ({ kind, ratio }: Signal): string =>
 const signalLabels = ({ signals }: RadarHit): string => signals.map(signalLabel).join(" + ")
 
 const RADAR_NOTE = words(
-  "Lonjakan dibandingkan dengan rata-rata per 30 menit pool itu sendiri selama 24 jam. Pool yang ramai belum tentu untung, jadi cek dulu risikonya.",
-  "Spikes are measured against the pool's own 30-minute average over 24 hours. A busy pool isn't always a profitable one, so check the risks first."
+  "Lonjakan dibandingkan dengan rata-rata per 30 menit pool itu sendiri selama 24 jam. Koin baru yang ramai dalam 30 menit terakhir ikut masuk, tanpa harus melonjak. Pool yang ramai belum tentu untung, jadi cek dulu risikonya.",
+  "Spikes are measured against the pool's own 30-minute average over 24 hours. Busy new coins from the last 30 minutes are included even without a spike. A busy pool isn't always a profitable one, so check the risks first."
 )
 
 const pulseFacts = ({ assessment, pulse }: RadarHit, now: number): Block => ({
