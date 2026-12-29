@@ -27,6 +27,7 @@ const PATHS = {
   coin: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 18V6",
   droplet: "M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7Z",
   volume: "M5 20v-7M12 20V5M19 20v-11",
+  banknote: "M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z",
   clock: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 6v6l4 2",
   pie: "M21 12A9 9 0 1 1 12 3v9ZM16 3.5A9 9 0 0 1 20.5 8H16Z",
   people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 3.2a4 4 0 0 1 0 7.6M22 21v-2a5 5 0 0 0-3.5-4.8",
@@ -106,6 +107,10 @@ export const TvlBadge = ({ className = "", pool }: { pool: Pool; className?: str
 
 export const VolumeBadge = ({ pool }: { pool: Pool }) => (
   <StatBadge className="pool-volume" icon="volume" label={say("Volume 24 jam", "Volume 24h")} value={usd(pool.day.volume)} />
+)
+
+export const FeesBadge = ({ pool }: { pool: Pool }) => (
+  <StatBadge className="pool-fees" icon="banknote" label={say("Fee 24 jam", "Fees 24h")} value={usd(pool.day.fee)} />
 )
 
 export const AgeBadge = ({ now, pool }: { pool: Pool; now: number }) => (
