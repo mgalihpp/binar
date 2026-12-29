@@ -691,6 +691,8 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   /* Di atas header dan tab yang menempel, supaya pegangan tetap bisa ditarik. */
   .detail-resize { position: absolute; z-index: 10; top: 0; bottom: 0; left: 0; display: block; width: 12px; cursor: ew-resize; touch-action: none; }
   .detail-resize::after { content: ""; position: absolute; top: 50%; left: 3px; width: 3px; height: 42px; margin-top: -21px; border-radius: 999px; background: var(--surface-3); }
+  /* Outline global setinggi pegangan jadi garis biru di tepi drawer. Gagang tetap abu-abu. */
+  .detail-resize:focus-visible { outline: none; }
   .detail-pane { container: detail / inline-size; width: 100%; height: 100%; margin: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); animation: none; }
   .detail-pane .progress { top: 0; }
   .token-page { --head: 61px; max-width: none; }
