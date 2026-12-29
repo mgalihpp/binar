@@ -4,6 +4,11 @@ import type { Hold } from "./data.ts"
 import { clampDetailWidth, DETAIL_WIDTH, maxDetailWidth, readDetailWidth, saveDetailWidth } from "./detailWidth.ts"
 import { prefersReducedMotion, WIDE } from "./motion.ts"
 
+/** Baris, ubin, bubble, dan kartu yang membuka laporan token atau pool. */
+const POOL_PICK = "button.pool-row, button.heatmap-tile, button.pool-bubble, button.hit, .missing button.result"
+/** Geseran di atas ini dianggap gulir, bukan ketukan untuk menutup drawer. */
+const CLOSE_SLOP_PX = 8
+
 interface DetailDialogProps {
   readonly label: string
   readonly hold: Hold
@@ -84,7 +89,7 @@ export const DetailDialog = ({ children, hold, label, onClose }: DetailDialogPro
     const wide = matchMedia(WIDE)
     const show = () => {
       if (element.open) element.close()
-      // Bukan modal: daftar di belakang tetap di tempatnya dan tetap bisa diklik.
+      // Bukan modal: daftar di belakang tetap di tempatnya, bisa digulir, dan baris pool tetap bisa diklik.
       if (wide.matches) {
         const page = document.documentElement
         // Diukur sebelum scrollbar halaman hilang, supaya daftar tidak melebar saat drawer terbuka.
@@ -125,6 +130,29 @@ export const DetailDialog = ({ children, hold, label, onClose }: DetailDialogPro
     }
     addEventListener("keydown", onKey)
     return () => removeEventListener("keydown", onKey)
+  }, [close])
+
+  useEffect(() => {
+    const origin = { x: 0, y: 0 }
+    const onPointerDown = (event: globalThis.PointerEvent) => {
+      origin.x = event.clientX
+      origin.y = event.clientY
+    }
+    const onClick = (event: MouseEvent) => {
+      const element = dialog.current
+      if (element === null || !element.open || !matchMedia(WIDE).matches) return
+      if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > CLOSE_SLOP_PX) return
+      const target = event.target
+      // Isi drawer, sheet, atau menu yang sedang dipakai tidak menutup laporan.
+      if (!(target instanceof Element) || element.contains(target) || target.closest("dialog:modal, :popover-open") !== null || target.closest(POOL_PICK) !== null) return
+      close()
+    }
+    addEventListener("pointerdown", onPointerDown)
+    addEventListener("click", onClick)
+    return () => {
+      removeEventListener("pointerdown", onPointerDown)
+      removeEventListener("click", onClick)
+    }
   }, [close])
 
   const commit = (next: number) => {
