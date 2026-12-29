@@ -7,7 +7,7 @@ import { DLMM_PROGRAM } from "../solana/programs.ts"
 import { SolanaRpc } from "../solana/Rpc.ts"
 import { resolveIdentities } from "./identity.ts"
 
-const CHECKED_OWNERS = 30
+const CHECKED_OWNERS = 20
 
 /** Base58 dari delapan byte discriminator PositionV2, dipakai filter memcmp. */
 const POSITION_FILTER = (() => {

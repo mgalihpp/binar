@@ -1,5 +1,5 @@
 import type { Address } from "@solana/addresses"
-import { Clock, Context, Effect, Layer, Semaphore } from "effect"
+import { Cache, Clock, Context, Duration, Effect, Exit, Layer, Semaphore } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { CANDLE_MS, type Candle, joinCandles } from "../domain/Chart.ts"
 import type { SourceError } from "../domain/Errors.ts"
@@ -15,6 +15,13 @@ const DISCOVERY = "https://pool-discovery-api.datapi.meteora.ag"
 const MAX_PAGE_SIZE = 1000
 const TOKEN_POOL_LIMIT = 50
 const TIMEOUT_MS = 15_000
+/** Endpoint opsional/belum resmi tidak boleh menahan daftar utama atau laporan pool. */
+const PRO_PACE_TIMEOUT_MS = 5_000
+const PRO_PACE_RETRIES = 0
+const LP_RECORD_TIMEOUT_MS = 5_000
+const LP_RECORD_RETRIES = 1
+const LP_RECORD_TTL = Duration.minutes(5)
+const LP_RECORD_CAPACITY = 512
 /** Meteora menolak rentang yang lebih panjang dari ini, jadi riwayat diambil per potongan. */
 const CANDLES_PER_PAGE = 96
 const CANDLE_PAGES = 4
@@ -44,25 +51,31 @@ export class Meteora extends Context.Service<Meteora, {
   readonly candles: (pool: Pick<Pool, "address" | "kind">, timeframe: Timeframe) => Effect.Effect<ReadonlyArray<Candle>, SourceError>
   readonly lpRecord: (wallet: Address) => Effect.Effect<LpRecord, SourceError>
 }>()("tideonix/meteora/Meteora") {
-  static readonly layer = Layer.effect(
+  static readonly layerWithoutHttp = Layer.effect(
     Meteora,
     Effect.gen(function*() {
       const http = yield* HttpClient.HttpClient
       const slots = yield* Semaphore.make(8)
+      // Antrean terpisah supaya cek portofolio LP tidak menahan daftar pool dan chart.
+      const lpSlots = yield* Semaphore.make(4)
+      const onlySuccess = (ttl: Duration.Duration) => (exit: Exit.Exit<unknown, unknown>) =>
+        Exit.isSuccess(exit) ? ttl : Duration.zero
 
       const get = <S extends Parameters<typeof requestJson>[0]["schema"]>(
         label: string,
         url: string,
         params: Record<string, string>,
-        schema: S
+        schema: S,
+        options?: { readonly timeoutMs?: number; readonly retries?: number; readonly limiter?: Semaphore.Semaphore }
       ) =>
         requestJson({
           source: "meteora",
           label,
           request: HttpClientRequest.get(url).pipe(HttpClientRequest.setUrlParams(params)),
           schema,
-          timeoutMs: TIMEOUT_MS
-        }).pipe(slots.withPermits(1), Effect.provideService(HttpClient.HttpClient, http))
+          timeoutMs: options?.timeoutMs ?? TIMEOUT_MS,
+          ...(options?.retries === undefined ? {} : { retries: options.retries })
+        }).pipe((options?.limiter ?? slots).withPermits(1), Effect.provideService(HttpClient.HttpClient, http))
 
       const discover = ({ filter, limit, sort, timeframe = "24h" }: Query) =>
         get("Meteora Pool Discovery", `${DISCOVERY}/pools`, {
@@ -74,11 +87,13 @@ export class Meteora extends Context.Service<Meteora, {
         }, DiscoveryPage)
 
       const paces = (kind: PoolKind, { filter, limit, sort }: Query) =>
-        get(kind === "dlmm" ? "Meteora DLMM" : "Meteora DLMM Pro", `${DATA_API[kind]}/pools`, {
-          page_size: String(limit),
-          filter_by: filter,
-          sort_by: sort
-        }, DlmmPage)
+        get(
+          kind === "dlmm" ? "Meteora DLMM" : "Meteora DLMM Pro",
+          `${DATA_API[kind]}/pools`,
+          { page_size: String(limit), filter_by: filter, sort_by: sort },
+          DlmmPage,
+          kind === "dlmm_pro" ? { timeoutMs: PRO_PACE_TIMEOUT_MS, retries: PRO_PACE_RETRIES } : undefined
+        )
 
       const findPools = Effect.fnUntraced(function*(query: Query) {
         const [page, pace, proPace] = yield* Effect.all([
@@ -143,18 +158,30 @@ export class Meteora extends Context.Service<Meteora, {
         return joinCandles(pages.map(({ data }) => toCandles(data)))
       })
 
-      const lpRecord = Effect.fn("Meteora.lpRecord")((wallet: Address) =>
-        get("Meteora Portfolio", `${DATA_API.dlmm}/portfolio/total`, { user: wallet }, PortfolioTotal).pipe(
-          Effect.map((total): LpRecord => ({
-            closedPositions: total.totalClosedPositions,
-            pnlSol: total.totalPnlSol ?? 0,
-            pnlSolPct: total.totalPnlSolPctChange ?? 0,
-            pnlUsd: total.totalPnlUsd
-          }))
-        )
+      const lpRecords = yield* Cache.makeWith(
+        (wallet: Address) =>
+          get(
+            "Meteora Portfolio",
+            `${DATA_API.dlmm}/portfolio/total`,
+            { user: wallet },
+            PortfolioTotal,
+            { timeoutMs: LP_RECORD_TIMEOUT_MS, retries: LP_RECORD_RETRIES, limiter: lpSlots }
+          ).pipe(
+            Effect.map((total): LpRecord => ({
+              closedPositions: total.totalClosedPositions,
+              pnlSol: total.totalPnlSol ?? 0,
+              pnlSolPct: total.totalPnlSolPctChange ?? 0,
+              pnlUsd: total.totalPnlUsd
+            }))
+          ),
+        { capacity: LP_RECORD_CAPACITY, timeToLive: onlySuccess(LP_RECORD_TTL) }
       )
+
+      const lpRecord = Effect.fn("Meteora.lpRecord")((wallet: Address) => Cache.get(lpRecords, wallet))
 
       return Meteora.of({ screen, pulses, poolsOf, poolsAt, candles, lpRecord })
     })
-  ).pipe(Layer.provide(FetchHttpClient.layer))
+  )
+
+  static readonly layer = Meteora.layerWithoutHttp.pipe(Layer.provide(FetchHttpClient.layer))
 }

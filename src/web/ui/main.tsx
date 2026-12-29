@@ -3,7 +3,8 @@ import { memoLocalized as memo } from "./language.tsx"
 import { createRoot, type Root } from "react-dom/client"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
 import type { RadarResult } from "../../domain/Radar.ts"
-import type { PoolsResult, ScreenResult, TokenReport } from "../../domain/Report.ts"
+import type { PoolsResult, ScreenResult, TokenBinsPart, TokenHoldersPart, TokenLpsPart, TokenSummary } from "../../domain/Report.ts"
+import { words } from "../../domain/Words.ts"
 import { type ListPage, type SelectPool, type TokenTab, useHold, useRemote, useRoute } from "./data.ts"
 import { DetailDialog } from "./DetailDialog.tsx"
 import icon from "./icon.svg"
@@ -15,7 +16,7 @@ import { AlertsButton } from "./AlertsSheet.tsx"
 import { SearchSheet } from "./SearchSheet.tsx"
 import { saveIdentity } from "./recent.ts"
 import { ScreenPage } from "./ScreenPage.tsx"
-import { TokenPage } from "./TokenPage.tsx"
+import { TokenPage, type ReportSection, type TokenSections } from "./TokenPage.tsx"
 import { TradeAlerts } from "./TradeAlerts.tsx"
 import { useWatchlist } from "./watchlist.ts"
 import { WatchlistPage } from "./WatchlistPage.tsx"
@@ -26,23 +27,90 @@ import { homeCopy, notFoundCopy, radarCopy, tokenCopy, watchlistCopy } from "../
 
 const EMPTY_POOLS: ReadonlyArray<PoolAssessment> = []
 
+const NO_POOL_REASON = words("Token ini belum punya pool Meteora DLMM.", "This token has no Meteora DLMM pool yet.")
+const NO_PRO_BINS_REASON = words("Peta likuiditas belum tersedia untuk DLMM Pro.", "The liquidity map isn't available for DLMM Pro yet.")
+const NO_PRO_LPS_REASON = words("Daftar LP belum tersedia untuk DLMM Pro.", "The LP list isn't available for DLMM Pro yet.")
+
 // Di-memo: perubahan data daftar di belakang dialog tidak boleh me-render ulang laporan yang terbuka.
-const TokenRoute = memo(({ address, onBack, ...props }: { address: string } & Omit<ComponentProps<typeof TokenPage>, "remote" | "chosen" | "onChoose">) => {
+const TokenRoute = memo(({ address, onBack, ...props }: { address: string } & Omit<ComponentProps<typeof TokenPage>, "remote" | "sections" | "chosen" | "onChoose">) => {
   // Berlangganan bahasa sendiri: memo tidak boleh menahan teks lama saat bahasa diganti dari App.
   const language = useLanguage()
   const hold = useHold()
   const [chosen, choose] = useState(address)
-  const remote = useRemote<TokenReport>(`/api/token/${encodeURIComponent(chosen)}`, hold)
-  useDocumentMeta(remote.data === null ? null : tokenCopy({ address: chosen, lang: language, report: remote.data }))
+  const summary = useRemote<TokenSummary>(`/api/token/${encodeURIComponent(chosen)}?part=summary`, hold)
+  const summaryData = summary.data
+  const mint = summaryData?.mint ?? null
+  const focusPool = summaryData?.focus?.pool ?? null
+  const dlmmAddress = focusPool?.kind === "dlmm" ? focusPool.address : null
+
+  const holdersRemote = useRemote<TokenHoldersPart>(mint === null ? null : `/api/token/${encodeURIComponent(mint)}?part=holders`, hold)
+  const binsRemote = useRemote<TokenBinsPart>(dlmmAddress === null ? null : `/api/token/${encodeURIComponent(dlmmAddress)}?part=bins`, hold)
+  const lpsRemote = useRemote<TokenLpsPart>(dlmmAddress === null ? null : `/api/token/${encodeURIComponent(dlmmAddress)}?part=lps`, hold)
+
+  const reloadAll = useCallback(() => {
+    summary.reload()
+    holdersRemote.reload()
+    binsRemote.reload()
+    lpsRemote.reload()
+  }, [summary.reload, holdersRemote.reload, binsRemote.reload, lpsRemote.reload])
+
+  const remote = useMemo(
+    () => ({
+      ...summary,
+      reload: reloadAll
+    }),
+    [summary, reloadAll]
+  )
+
+  const sections = useMemo<TokenSections>(() => {
+    const holders: ReportSection<"holders"> = holdersRemote.data !== null
+      ? holdersRemote.data.holders
+      : holdersRemote.error !== null
+        ? { status: "unavailable", reason: holdersRemote.error }
+        : "loading"
+    const labels: ReportSection<"labels"> = holdersRemote.data !== null
+      ? holdersRemote.data.labels
+      : holdersRemote.error !== null
+        ? { status: "unavailable", reason: holdersRemote.error }
+        : "loading"
+    const bins: ReportSection<"bins"> = summaryData === null
+      ? "loading"
+      : focusPool === null
+        ? { status: "unavailable", reason: NO_POOL_REASON }
+        : focusPool.kind === "dlmm_pro"
+          ? { status: "unavailable", reason: NO_PRO_BINS_REASON }
+          : binsRemote.data !== null
+            ? binsRemote.data.bins
+            : binsRemote.error !== null
+              ? { status: "unavailable", reason: binsRemote.error }
+              : "loading"
+    const lps: ReportSection<"lps"> = summaryData === null
+      ? "loading"
+      : focusPool === null
+        ? { status: "unavailable", reason: NO_POOL_REASON }
+        : focusPool.kind === "dlmm_pro"
+          ? { status: "unavailable", reason: NO_PRO_LPS_REASON }
+          : lpsRemote.data !== null
+            ? lpsRemote.data.lps
+            : lpsRemote.error !== null
+              ? { status: "unavailable", reason: lpsRemote.error }
+              : "loading"
+    return { holders, labels, bins, lps }
+  }, [summaryData, focusPool, holdersRemote.data, holdersRemote.error, binsRemote.data, binsRemote.error, lpsRemote.data, lpsRemote.error])
+
+  const isAnyLoading = summary.isLoading || holdersRemote.isLoading || binsRemote.isLoading || lpsRemote.isLoading
+  const isAnyRefreshing = summary.isRefreshing || holdersRemote.isRefreshing || binsRemote.isRefreshing || lpsRemote.isRefreshing
+
+  useDocumentMeta(summaryData === null ? null : tokenCopy({ address: chosen, lang: language, report: summaryData }))
   useEffect(() => {
-    if (remote.data !== null) saveIdentity(address, remote.data)
-  }, [address, remote.data])
+    if (summaryData !== null) saveIdentity(address, summaryData)
+  }, [address, summaryData])
   return (
     <DetailDialog label={say("Laporan token", "Token report")} hold={hold} onClose={onBack}>
       {(close) => (
         <>
-          <ProgressLine isActive={remote.isLoading || remote.isRefreshing} />
-          <TokenPage remote={remote} chosen={chosen} onChoose={choose} onBack={close} {...props} />
+          <ProgressLine isActive={isAnyLoading || isAnyRefreshing} />
+          <TokenPage remote={remote} sections={sections} chosen={chosen} onChoose={choose} onBack={close} {...props} />
         </>
       )}
     </DetailDialog>

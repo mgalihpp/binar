@@ -53,7 +53,19 @@ export const makeApi = Effect.map(Tideonix, (tideonix) => ({
   },
   pools: (url: string) => toResponse(Effect.flatMap(parseAddresses(new URL(url).searchParams.get("addresses")), tideonix.pools)),
   radar: toResponse(tideonix.radar),
-  token: (address: string) => toResponse(Effect.flatMap(parseAddress(address), tideonix.inspect)),
+  token: (address: string, url?: string) => {
+    const part = url === undefined ? null : new URL(url).searchParams.get("part")
+    if (part === "summary") return toResponse(Effect.flatMap(parseAddress(address), tideonix.summary))
+    if (part === "holders") {
+      return toResponse(
+        Effect.flatMap(parseAddress(address), tideonix.holders),
+        (body) => body.holders.status === "ok" && body.labels.status === "ok"
+      )
+    }
+    if (part === "bins") return toResponse(Effect.flatMap(parseAddress(address), tideonix.bins), (body) => body.bins.status === "ok")
+    if (part === "lps") return toResponse(Effect.flatMap(parseAddress(address), tideonix.lps), (body) => body.lps.status === "ok")
+    return toResponse(Effect.flatMap(parseAddress(address), tideonix.inspect))
+  },
   wallets: (url: string) => {
     const params = new URL(url).searchParams
     return toResponse(Effect.gen(function*() {

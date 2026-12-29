@@ -41,3 +41,21 @@ export interface TokenReport {
   readonly holders: Section<HolderReport>
   readonly labels: Section<LabelReport>
 }
+
+export type TokenSummary = Omit<TokenReport, "bins" | "lps" | "holders" | "labels">
+
+export interface TokenHoldersPart {
+  readonly mint: Address
+  readonly holders: Section<HolderReport>
+  readonly labels: Section<LabelReport>
+}
+
+export interface TokenBinsPart {
+  readonly pool: Address | null
+  readonly bins: Section<BinLiquidity>
+}
+
+export interface TokenLpsPart {
+  readonly pool: Address | null
+  readonly lps: Section<LpReport>
+}

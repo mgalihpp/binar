@@ -15,7 +15,8 @@ const MAX_ACCOUNTS_PER_CALL = 100
 const READ_TIMEOUT_MS = 15_000
 /** Terukur: Helius gratis 10 per detik, dan Alchemy gratis mulai menolak di 12 sekaligus. */
 const MAX_CONCURRENT = 8
-const SCAN_TIMEOUT_MS = 45_000
+const SCAN_TIMEOUT_MS = 25_000
+const SCAN_RETRIES = 1
 
 export interface DataSlice {
   readonly offset: number
@@ -132,7 +133,8 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
           readonly error?: { readonly code: number; readonly message: string } | undefined
         }>,
         timeoutMs: number,
-        { first, spare }: Urls = accountUrls
+        { first, spare }: Urls = accountUrls,
+        retries = 3
       ) {
         const ask = (url: Redacted.Redacted) => requestJson({
           source: "solana",
@@ -147,7 +149,7 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
         // Jeda sebelum mencoba lagi berada di luar antrean, supaya permintaan lain tidak ikut menunggu.
         const { error, result } = yield* (spare === undefined ? ask(first) : ask(first).pipe(Effect.catch(() => ask(spare)))).pipe(
           slots.withPermits(1),
-          Effect.retry(retryPolicy()),
+          Effect.retry(retryPolicy(true, retries)),
           Effect.provideService(HttpClient.HttpClient, http)
         )
         if (result === undefined) {
@@ -226,7 +228,8 @@ export class SolanaRpc extends Context.Service<SolanaRpc, {
           [program, { encoding: "base64", withContext: true, dataSlice: slice, filters }],
           ScannedAccounts,
           SCAN_TIMEOUT_MS,
-          scanUrls
+          scanUrls,
+          SCAN_RETRIES
         ).pipe(
           Effect.map(({ context, value }) => ({
             slot: context.slot,

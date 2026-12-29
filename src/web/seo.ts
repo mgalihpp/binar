@@ -1,6 +1,6 @@
 import type { Language } from "../domain/Words.ts"
 import type { RadarResult } from "../domain/Radar.ts"
-import type { ScreenResult, TokenReport } from "../domain/Report.ts"
+import type { ScreenResult, TokenSummary } from "../domain/Report.ts"
 import type { PoolAssessment, Verdict } from "../domain/Assessment.ts"
 import { percent, price, usd } from "../report/format.ts"
 import { tokenVerdict, VERDICTS } from "../report/summary.ts"
@@ -253,14 +253,14 @@ export const watchlistPage = ({ lang, origin }: { readonly lang: Language; reado
   }
 }
 
-const tokenName = (address: string, report: TokenReport | null): { readonly symbol: string; readonly name: string; readonly display: string } => {
+const tokenName = (address: string, report: TokenSummary | null): { readonly symbol: string; readonly name: string; readonly display: string } => {
   const symbol = clip(report?.token?.symbol ?? report?.focus?.pool.base.symbol ?? "Token", 24) || "Token"
   const name = clip(report?.token?.name ?? report?.focus?.pool.base.name ?? symbol, 48) || symbol
   const display = name.toLowerCase() === symbol.toLowerCase() ? symbol : `${symbol} (${name})`
   return { symbol, name, display: display || `${address.slice(0, 4)}…${address.slice(-4)}` }
 }
 
-const riskMessages = (report: TokenReport, lang: Language): ReadonlyArray<string> => {
+const riskMessages = (report: TokenSummary, lang: Language): ReadonlyArray<string> => {
   const risks = [
     ...report.mintRisks,
     ...(report.focus?.risks ?? [])
@@ -279,7 +279,7 @@ export const tokenPage = ({
   readonly address: string
   readonly lang: Language
   readonly origin: string
-  readonly report: TokenReport | null
+  readonly report: TokenSummary | null
 }): RouteContent => {
   const canonical = absolute(origin, localizedPath(tokenPath(address), lang))
   const alternates = {
@@ -414,7 +414,7 @@ export const tokenCopy = ({
 }: {
   readonly address: string
   readonly lang: Language
-  readonly report: TokenReport | null
+  readonly report: TokenSummary | null
 }): { readonly title: string; readonly description: string } => {
   const short = `${address.slice(0, 4)}…${address.slice(-4)}`
   if (report === null || report.token === null && report.focus === null) {

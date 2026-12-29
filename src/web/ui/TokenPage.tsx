@@ -3,7 +3,7 @@ import { memoLocalized as memo } from "./language.tsx"
 import type { PoolAssessment, Verdict } from "../../domain/Assessment.ts"
 import type { Section } from "../../domain/OnChain.ts"
 import type { Risk } from "../../domain/Risk.ts"
-import type { TokenReport } from "../../domain/Report.ts"
+import type { TokenReport, TokenSummary } from "../../domain/Report.ts"
 import type { Pool, TokenInfo } from "../../domain/Pool.ts"
 import type { OnChainIdentity, WalletLabel } from "../../domain/Wallet.ts"
 import { age, compact, percent, price, signedPercent, timeframeLabel, usd, withUnit } from "../../report/format.ts"
@@ -91,18 +91,29 @@ const WalletOwner = ({ address, children, identity, isWhale = false, label, onOp
   )
 }
 
-/** Data milik satu pool. "loading" selama pool yang dipilih belum selesai dibaca. */
-type PoolSection<K extends "bins" | "lps"> = TokenReport[K] | "loading"
+/** Bagian laporan yang bisa tiba lebih belakang dari ringkasan. "loading" selama masih dibaca. */
+export type ReportSection<K extends "bins" | "lps" | "holders" | "labels"> = TokenReport[K] | "loading"
+
+export interface TokenSections {
+  readonly bins: ReportSection<"bins">
+  readonly lps: ReportSection<"lps">
+  readonly holders: ReportSection<"holders">
+  readonly labels: ReportSection<"labels">
+}
 
 const TileBones = () => <><b><Bone>24</Bone></b><small><Bone>{say("membaca Solana", "reading Solana")}</Bone></small></>
 
-const Insiders = memo(({ lps, report: { holders, labels } }: { report: TokenReport; lps: PoolSection<"lps"> }) => {
-  const kols = labels.status === "ok" ? labels.data.holdings.filter(({ label }) => label.kind === "kol") : null
+const Insiders = memo(({ holders, labels, lps }: Pick<TokenSections, "holders" | "labels" | "lps">) => {
+  const kols = labels === "loading" ? null : labels.status === "ok" ? labels.data.holdings.filter(({ label }) => label.kind === "kol") : undefined
   const tiles: ReadonlyArray<readonly [string, string | null, string]> = [
-    [say("KOL memegang", "KOLs holding"), kols === null ? "n/a" : String(kols.length), kols === null ? say("tidak tersedia", "unavailable") : `${percent(kols.reduce((sum, { supplyPct }) => sum + supplyPct, 0))} ${say("suplai", "of supply")}`],
+    [say("KOL memegang", "KOLs holding"), kols === null ? null : kols === undefined ? "n/a" : String(kols.length), kols === null ? "" : kols === undefined ? say("tidak tersedia", "unavailable") : `${percent(kols.reduce((sum, { supplyPct }) => sum + supplyPct, 0))} ${say("suplai", "of supply")}`],
     lps === "loading" ? ["Smart LP", null, ""] : ["Smart LP", lps.status === "ok" ? String(lps.data.smartCount) : "n/a", lps.status === "ok" ? say(`dari ${lps.data.checkedCount} LP terbesar`, `of ${lps.data.checkedCount} largest LPs`) : say("tidak tersedia", "unavailable")],
-    [say("Holder besar", "Large holders"), holders.status === "ok" ? String(holders.data.whaleCount) : "n/a", holders.status === "ok" ? say("pegang 1% suplai atau $100K", "hold 1% of supply or $100K") : say("tidak tersedia", "unavailable")],
-    [say("10 holder terbesar", "Top 10 holders"), holders.status === "ok" ? percent(holders.data.top10Pct) : "n/a", holders.status === "ok" ? say("dari suplai", "of supply") : say("tidak tersedia", "unavailable")]
+    holders === "loading"
+      ? [say("Holder besar", "Large holders"), null, ""]
+      : [say("Holder besar", "Large holders"), holders.status === "ok" ? String(holders.data.whaleCount) : "n/a", holders.status === "ok" ? say("pegang 1% suplai atau $100K", "hold 1% of supply or $100K") : say("tidak tersedia", "unavailable")],
+    holders === "loading"
+      ? [say("10 holder terbesar", "Top 10 holders"), null, ""]
+      : [say("10 holder terbesar", "Top 10 holders"), holders.status === "ok" ? percent(holders.data.top10Pct) : "n/a", holders.status === "ok" ? say("dari suplai", "of supply") : say("tidak tersedia", "unavailable")]
   ]
   return (
     <ul className="tiles">
@@ -156,7 +167,7 @@ const Reasons = ({ assessment }: { assessment: PoolAssessment }) => {
 interface PoolOverviewProps {
   readonly assessment: PoolAssessment
   readonly now: number
-  readonly bins: PoolSection<"bins">
+  readonly bins: ReportSection<"bins">
 }
 
 const PoolOverview = memo(({ assessment, bins: liquidity, now }: PoolOverviewProps) => {
@@ -237,7 +248,7 @@ const PoolOverview = memo(({ assessment, bins: liquidity, now }: PoolOverviewPro
   )
 })
 
-const Safety = ({ report: { facts, mintRisks, token } }: { report: TokenReport }) => {
+const Safety = ({ report: { facts, mintRisks, token } }: { report: TokenSummary }) => {
   const authority = (value: string | null, empty: string) =>
     value === null ? <span className="good">{empty}</span> : <CopyAddress address={value} label={say("alamat pemegang kewenangan", "authority address")} />
   return (
@@ -260,9 +271,9 @@ const Safety = ({ report: { facts, mintRisks, token } }: { report: TokenReport }
   )
 }
 
-const Labels = ({ onOpen, report }: { report: TokenReport; onOpen: OpenWallet }) => (
+const Labels = ({ labels, onOpen }: { labels: TokenReport["labels"]; onOpen: OpenWallet }) => (
   <Card title={say("KOL dan top trader", "KOLs and top traders")}>
-    <WhenOk section={report.labels}>
+    <WhenOk section={labels}>
       {({ checkedCount, holdings }) => holdings.length === 0
         ? <p>{say(`Dari ${checkedCount} wallet berlabel yang dicek, tidak ada yang masih memegang token ini.`, `None of the ${checkedCount} labelled wallets checked still hold this token.`)}</p>
         : (
@@ -280,34 +291,36 @@ const Labels = ({ onOpen, report }: { report: TokenReport; onOpen: OpenWallet })
   </Card>
 )
 
-const HolderTab = memo(({ onOpen, report }: { report: TokenReport; onOpen: OpenWallet }) => (
+const HolderTab = memo(({ holders, labels, onOpen }: { holders: ReportSection<"holders">; labels: ReportSection<"labels">; onOpen: OpenWallet }) => (
   <>
-    <Labels report={report} onOpen={onOpen} />
-    <Card title={say("Holder terbesar", "Largest holders")}>
-      <WhenOk section={report.holders}>
-        {(holders) => (
-          <>
-            <Facts
-              items={[
-                [say("Holder dengan saldo", "Holders with a balance"), holders.holderCount === null ? say("tidak dihitung", "not counted") : compact(holders.holderCount)],
-                [say("10 wallet terbesar", "Top 10 wallets"), percent(holders.top10Pct)],
-                [say("Dipegang pool dan program", "Held by pools and programs"), percent(holders.programPct)],
-                [say("Holder besar", "Large holders"), String(holders.whaleCount)]
-              ]}
-            />
-            <ul className="wallets">
-              {holders.wallets.map(({ address, identity, isWhale, label, supplyPct, valueUsd }) => (
-                <li key={address}>
-                  <WalletOwner address={address} label={label} identity={identity} isWhale={label?.kind !== "exchange" && valueUsd >= WHALE_USD} onOpen={onOpen}><small>{isWhale ? say("Holder besar", "Large holder") : "Holder"}</small></WalletOwner>
-                  <span className="stack num"><b>{percent(supplyPct)}</b><small>{usd(valueUsd)}</small></span>
-                  <CopyAddress address={address} label={say("alamat wallet", "wallet address")} />
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </WhenOk>
-    </Card>
+    {labels === "loading" ? <WalletsSkeleton title={say("KOL dan top trader", "KOLs and top traders")} /> : <Labels labels={labels} onOpen={onOpen} />}
+    {holders === "loading" ? <WalletsSkeleton title={say("Holder terbesar", "Largest holders")} /> : (
+      <Card title={say("Holder terbesar", "Largest holders")}>
+        <WhenOk section={holders}>
+          {(data) => (
+            <>
+              <Facts
+                items={[
+                  [say("Holder dengan saldo", "Holders with a balance"), data.holderCount === null ? say("tidak dihitung", "not counted") : compact(data.holderCount)],
+                  [say("10 wallet terbesar", "Top 10 wallets"), percent(data.top10Pct)],
+                  [say("Dipegang pool dan program", "Held by pools and programs"), percent(data.programPct)],
+                  [say("Holder besar", "Large holders"), String(data.whaleCount)]
+                ]}
+              />
+              <ul className="wallets">
+                {data.wallets.map(({ address, identity, isWhale, label, supplyPct, valueUsd }) => (
+                  <li key={address}>
+                    <WalletOwner address={address} label={label} identity={identity} isWhale={label?.kind !== "exchange" && valueUsd >= WHALE_USD} onOpen={onOpen}><small>{isWhale ? say("Holder besar", "Large holder") : "Holder"}</small></WalletOwner>
+                    <span className="stack num"><b>{percent(supplyPct)}</b><small>{usd(valueUsd)}</small></span>
+                    <CopyAddress address={address} label={say("alamat wallet", "wallet address")} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </WhenOk>
+      </Card>
+    )}
   </>
 ))
 
@@ -386,7 +399,8 @@ const VerdictSkeleton = () => (
 const TABS = { overview: words("Ringkasan", "Overview"), trades: words("Trade", "Trades"), holders: words("Holder", "Holders"), lps: words("LP", "LPs") } as const satisfies Record<TokenTab, unknown>
 
 interface TokenPageProps {
-  readonly remote: Remote<TokenReport>
+  readonly remote: Remote<TokenSummary>
+  readonly sections: TokenSections
   /** Alamat pool yang dipilih, atau alamat token bila belum memilih. */
   readonly chosen: string
   readonly onChoose: (pool: string) => void
@@ -403,7 +417,7 @@ interface TokenPageProps {
 const tokenOf = ({ icon, mint, symbol, trade }: TradeAlert): TradedToken =>
   ({ mint, symbol, icon, priceUsd: tradePrice(trade) ?? 0, supply: null })
 
-export const TokenPage = memo(({ alert, chosen, known, onBack, onChoose, onTab, remote, tab }: TokenPageProps) => {
+export const TokenPage = memo(({ alert, chosen, known, onBack, onChoose, onTab, remote, sections, tab }: TokenPageProps) => {
   const { error, isLoading, reload } = remote
   // Saat pindah pool, data token yang sama tetap tampil; hanya bagian milik pool yang dimuat ulang.
   const latest = useRef(remote.data)
@@ -432,11 +446,12 @@ export const TokenPage = memo(({ alert, chosen, known, onBack, onChoose, onTab, 
 
   const pools = report?.pools ?? known
   const assessment = pools.find(({ pool }) => pool.address === chosen) ?? report?.focus ?? pools[0]
-  const ofPool = <K extends "bins" | "lps">(key: K): PoolSection<K> => {
-    if (report !== null && report.focus?.pool.address === assessment?.pool.address) return report[key]
-    return error === null ? "loading" : { status: "unavailable", reason: error }
-  }
-  const lps = ofPool("lps")
+  const bins: ReportSection<"bins"> = report !== null && report.focus?.pool.address === assessment?.pool.address
+    ? sections.bins
+    : error === null ? "loading" : { status: "unavailable", reason: error }
+  const lps: ReportSection<"lps"> = report !== null && report.focus?.pool.address === assessment?.pool.address
+    ? sections.lps
+    : error === null ? "loading" : { status: "unavailable", reason: error }
   const token = report === null ? known[0]?.pool.base ?? null : report.token
   const mint = report?.mint ?? token?.address ?? null
   // Objek baru tiap render akan menggagalkan memo di tab trade, jadi hitungannya dihafal dari tokennya.
@@ -470,7 +485,7 @@ export const TokenPage = memo(({ alert, chosen, known, onBack, onChoose, onTab, 
             risks={risks}
           />
         )}
-      {report === null ? <InsidersSkeleton /> : <Insiders report={report} lps={lps} />}
+      {report === null ? <InsidersSkeleton /> : <Insiders holders={sections.holders} labels={sections.labels} lps={lps} />}
 
       <div ref={tabList} className="tabs" role="tablist">
         {(Object.keys(TABS) as ReadonlyArray<TokenTab>).map((key) => (
@@ -479,7 +494,7 @@ export const TokenPage = memo(({ alert, chosen, known, onBack, onChoose, onTab, 
       </div>
       <div ref={panel} role="tabpanel" className="cards">
         {tab === "trades" && traded !== null ? <TradesTab key={traded.mint} token={traded} onOpen={setWallet} /> : null}
-        {tab === "holders" ? report === null ? <WalletsSkeleton title={say("KOL dan top trader", "KOLs and top traders")} /> : <HolderTab report={report} onOpen={setWallet} /> : null}
+        {tab === "holders" ? report === null ? <WalletsSkeleton title={say("KOL dan top trader", "KOLs and top traders")} /> : <HolderTab holders={sections.holders} labels={sections.labels} onOpen={setWallet} /> : null}
         {tab === "lps" ? lps === "loading" ? <WalletsSkeleton title={`${say("LP di", "LPs in")} ${assessment?.pool.name ?? "pool"}`} /> : <LpTab name={assessment?.pool.name ?? "pool"} section={lps} onOpen={setWallet} /> : null}
         {tab === "overview" ? (
           <>
@@ -487,7 +502,7 @@ export const TokenPage = memo(({ alert, chosen, known, onBack, onChoose, onTab, 
               <PoolPicker pools={pools} selected={assessment} onChoose={onChoose} />
             )}
             {assessment !== undefined
-              ? <PoolOverview key={assessment.pool.address} assessment={assessment} now={now} bins={ofPool("bins")} />
+              ? <PoolOverview key={assessment.pool.address} assessment={assessment} now={now} bins={bins} />
               : report === null ? <><PoolChartSkeleton /><ReasonsSkeleton /></> : null}
             {report === null ? null : <Safety report={report} />}
           </>

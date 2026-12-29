@@ -6,11 +6,20 @@ import { SourceError, UserInputError } from "../domain/Errors.ts"
 import type { MintFacts } from "../domain/Mint.ts"
 import type { BinLiquidity, BinPoolState, PoolState, Section, TickPoolState, Verification } from "../domain/OnChain.ts"
 import { isCommonQuote, type Pool, type PoolKind, type Timeframe, type TokenInfo } from "../domain/Pool.ts"
-import type { PoolsResult, ScreenFilter, ScreenResult, TokenReport } from "../domain/Report.ts"
+import type {
+  PoolsResult,
+  ScreenFilter,
+  ScreenResult,
+  TokenBinsPart,
+  TokenHoldersPart,
+  TokenLpsPart,
+  TokenReport,
+  TokenSummary
+} from "../domain/Report.ts"
 import { compareHits, detectSignals, type RadarResult } from "../domain/Radar.ts"
 import { isDevHeavy, mintRisks, verifyPool } from "../domain/Risk.ts"
 import type { SignedOwners, WalletRelays } from "../domain/Trade.ts"
-import type { HolderReport } from "../domain/Wallet.ts"
+import type { HolderReport, LpReport, WalletLabel } from "../domain/Wallet.ts"
 import { Meteora } from "../meteora/Meteora.ts"
 import {
   binArrayAddress,
@@ -37,9 +46,10 @@ const RADAR_FILTER: ScreenFilter = { minTvl: 1_000, minVolume: 3_000 }
 const SCREEN_TTL = Duration.seconds(45)
 const REPORT_TTL = Duration.seconds(60)
 const CHART_TTL = Duration.seconds(30)
-const TOKEN_TTL = Duration.seconds(20)
+const TOKEN_TTL = Duration.seconds(45)
 /** Hanya desimal dan program token yang dipakai, dan keduanya tidak pernah berubah. */
 const MINT_TTL = Duration.hours(1)
+const MAX_POOL_MINT_CACHE = 512
 /** Isi transaksi tidak pernah berubah. Batas waktunya hanya untuk membebaskan memori. */
 const TRADER_TTL = Duration.hours(24)
 const RELAYS_TTL = Duration.seconds(20)
@@ -113,7 +123,7 @@ const mintsToCheck = ({ base, quote }: Pool): ReadonlyArray<Address> =>
   [base.address, quote.address].filter((mint) => !isCommonQuote(mint))
 
 /** Setiap pool dicocokkan dengan akun aslinya di Solana sebelum diberi verdict. */
-const readAssessor = Effect.fn("readAssessor")(function*(pools: ReadonlyArray<Pool>) {
+const readPoolCheck = Effect.fn("readPoolCheck")(function*(pools: ReadonlyArray<Pool>) {
   const now = yield* Clock.currentTimeMillis
   const [mints, states] = yield* Effect.all([
     section(readMints([...new Set(pools.flatMap(mintsToCheck))])),
@@ -130,14 +140,19 @@ const readAssessor = Effect.fn("readAssessor")(function*(pools: ReadonlyArray<Po
       : { kind: "unavailable", reason: words("akun mint tidak terbaca", "mint account could not be read") }
   }
 
-  return (pool: Pool): PoolAssessment =>
+  return {
+    stateOf: (pool: Pool): PoolState | undefined => (states.status === "ok" ? states.data.get(pool.address) : undefined),
+    assess: (pool: Pool): PoolAssessment =>
       assessPool({
         pool,
         now,
         verification: verify(pool),
         mints: mints.status === "ok" ? mintsToCheck(pool).flatMap((mint) => mints.data.get(mint) ?? []) : []
       })
+  }
 })
+
+const readAssessor = (pools: ReadonlyArray<Pool>) => Effect.map(readPoolCheck(pools), ({ assess }) => assess)
 
 /**
  * Porsi dev dari Meteora kadang basi. Satu wallet tidak mungkin memegang lebih
@@ -188,9 +203,9 @@ const withHolderEvidence = (pool: Pool, mint: Address, holders: Section<HolderRe
   return capDevBalance(pool, holders.data.wallets[0]?.supplyPct ?? 0)
 }
 
-const readBins = Effect.fn("readBins")(function*(pool: Pool) {
+const readBins = Effect.fn("readBins")(function*(pool: Pool, knownState?: BinPoolState) {
   const rpc = yield* SolanaRpc
-  const [state] = yield* readStates([pool.address], BIN_POOL)
+  const state = knownState ?? (yield* readStates([pool.address], BIN_POOL))[0]
   if (state === undefined) {
     return yield* new SourceError({ source: "solana", reason: "invalid-data", words: words("Akun pool tidak terbaca.", "Couldn't read the pool account.") })
   }
@@ -268,44 +283,120 @@ const readInsiders = Effect.fn("readInsiders")(function*(facts: MintFacts, { lab
 type Insiders = Effect.Success<ReturnType<typeof readInsiders>>
 
 interface TokenCache {
+  readonly mint: (address: Address) => Effect.Effect<MintFacts | null, SourceError>
   readonly token: (mint: Address) => Effect.Effect<TokenData, SourceError>
   readonly insiders: (mint: Address) => Effect.Effect<Insiders, SourceError | UserInputError>
+  readonly knownPoolMint: (address: Address) => Address | undefined
+  readonly rememberPoolMint: (pool: Address, mint: Address) => void
 }
 
-const buildReport = Effect.fn("buildReport")(function*(address: Address, cache: TokenCache) {
-  const { facts, requested } = yield* resolveMint(address)
+/** Alamat pool yang sudah diketahui langsung diarahkan ke mint-nya tanpa membuang 1 call RPC + 3 call Meteora. */
+const resolveAddress = Effect.fn("resolveAddress")(function*(address: Address, cache: TokenCache) {
+  const knownMint = cache.knownPoolMint(address)
+  if (knownMint !== undefined) {
+    const facts = yield* cache.mint(knownMint)
+    if (facts !== null) return { facts, requested: null, requestedAddress: address }
+  }
+  const facts = yield* cache.mint(address)
+  if (facts !== null) return { facts, requested: null, requestedAddress: null }
+  const meteora = yield* Meteora
+  const [pool] = yield* meteora.poolsAt([address])
+  if (pool !== undefined) {
+    cache.rememberPoolMint(address, pool.base.address)
+    const poolFacts = yield* cache.mint(pool.base.address)
+    if (poolFacts !== null) return { facts: poolFacts, requested: pool, requestedAddress: address }
+  }
+  return yield* new UserInputError({
+    words: words("Alamat itu bukan token Solana dan bukan pool Meteora DLMM.", "That address isn't a Solana token or a Meteora DLMM pool.")
+  })
+})
+
+const NO_POOL_TEXT = () => words("Token ini belum punya pool Meteora DLMM.", "This token has no Meteora DLMM pool yet.")
+const NO_PRO_BINS_TEXT = () => words("Peta likuiditas belum tersedia untuk DLMM Pro.", "The liquidity map isn't available for DLMM Pro yet.")
+const NO_PRO_LPS_TEXT = () => words("Daftar LP belum tersedia untuk DLMM Pro.", "The LP list isn't available for DLMM Pro yet.")
+
+const readBinsSection = (
+  focus: PoolAssessment | null,
+  stateOf?: (pool: Pool) => PoolState | undefined
+): Effect.Effect<Section<BinLiquidity>, never, Reads> => {
+  if (focus === null) return Effect.succeed(unavailable(NO_POOL_TEXT()))
+  if (focus.pool.kind === "dlmm_pro") return Effect.succeed(unavailable(NO_PRO_BINS_TEXT()))
+  const knownState = stateOf?.(focus.pool)
+  return section(readBins(focus.pool, knownState?.kind === "dlmm" ? knownState : undefined))
+}
+
+const readLpsSection = (
+  focus: PoolAssessment | null,
+  labels: Section<ReadonlyMap<Address, WalletLabel>>
+): Effect.Effect<Section<LpReport>, never, Reads> => {
+  if (focus === null) return Effect.succeed(unavailable(NO_POOL_TEXT()))
+  if (focus.pool.kind === "dlmm_pro") return Effect.succeed(unavailable(NO_PRO_LPS_TEXT()))
+  return section(readLiquidityProviders(focus.pool.address, labels.status === "ok" ? labels.data : new Map()))
+}
+
+const buildContext = Effect.fn("buildContext")(function*(address: Address, cache: TokenCache) {
+  const resolved = yield* resolveAddress(address, cache)
+  const { facts, requestedAddress } = resolved
   const { labels, matched, pools, token } = yield* cache.token(facts.address)
+  let requested = resolved.requested ?? (requestedAddress === null ? null : pools.find((pool) => pool.address === requestedAddress) ?? null)
+  if (requested === null && requestedAddress !== null) {
+    const meteora = yield* Meteora
+    const [fetched] = yield* meteora.poolsAt([requestedAddress])
+    requested = fetched ?? null
+  }
   const main = mainPools(pools)
   const shown = requested === null || main.some((pool) => pool.address === requested.address) ? main : [...main, requested]
   const pickFocus = (assessed: ReadonlyArray<PoolAssessment>): PoolAssessment | null =>
     assessed.find(({ pool }) => pool.address === requested?.address) ?? assessed[0] ?? null
-  const readPool = (focus: PoolAssessment | null) => {
-    const noPool = Effect.succeed(unavailable(words("Token ini belum punya pool Meteora DLMM.", "This token has no Meteora DLMM pool yet.")))
-    if (focus?.pool.kind === "dlmm_pro") {
-      return Effect.succeed({
-        bins: unavailable(words("Peta likuiditas belum tersedia untuk DLMM Pro.", "The liquidity map isn't available for DLMM Pro yet.")),
-        lps: unavailable(words("Daftar LP belum tersedia untuk DLMM Pro.", "The LP list isn't available for DLMM Pro yet."))
-      })
-    }
-    return Effect.all({
-      bins: focus === null ? noPool : section(readBins(focus.pool)),
-      lps: focus === null ? noPool : section(readLiquidityProviders(focus.pool.address, labels.status === "ok" ? labels.data : new Map()))
-    }, { concurrency: 2 })
+  const { assess, stateOf } = yield* readPoolCheck(shown)
+  const assessed = shown.map(assess).toSorted(compareAssessments)
+  const focus = pickFocus(assessed)
+  const summary: TokenSummary = {
+    generatedAt: yield* Clock.currentTimeMillis,
+    mint: facts.address,
+    token,
+    facts,
+    mintRisks: mintRisks(facts, token ?? { symbol: "Token", isVerified: false }),
+    poolCount: matched,
+    pools: assessed,
+    focus
   }
+  return { summary, labels, stateOf }
+})
+
+const buildReport = Effect.fn("buildReport")(function*(address: Address, cache: TokenCache) {
+  const resolved = yield* resolveAddress(address, cache)
+  const { facts, requestedAddress } = resolved
+  const { labels, matched, pools, token } = yield* cache.token(facts.address)
+  let requested = resolved.requested ?? (requestedAddress === null ? null : pools.find((pool) => pool.address === requestedAddress) ?? null)
+  if (requested === null && requestedAddress !== null) {
+    const meteora = yield* Meteora
+    const [fetched] = yield* meteora.poolsAt([requestedAddress])
+    requested = fetched ?? null
+  }
+  const main = mainPools(pools)
+  const shown = requested === null || main.some((pool) => pool.address === requested.address) ? main : [...main, requested]
+  const pickFocus = (assessed: ReadonlyArray<PoolAssessment>): PoolAssessment | null =>
+    assessed.find(({ pool }) => pool.address === requested?.address) ?? assessed[0] ?? null
+  const readPool = (focus: PoolAssessment | null, stateOf?: (pool: Pool) => PoolState | undefined) =>
+    Effect.all({
+      bins: readBinsSection(focus, stateOf),
+      lps: readLpsSection(focus, labels)
+    }, { concurrency: 2 })
   // Pindaian holder paling lama, jadi bin dan LP dibaca bersamaan untuk calon pool yang ditampilkan.
-  const [{ holders, labelHoldings }, { assess, candidate, candidateSections }] = yield* Effect.all([
+  const [{ holders, labelHoldings }, { assess, stateOf, candidate, candidateSections }] = yield* Effect.all([
     cache.insiders(facts.address),
     Effect.gen(function*() {
-      const assess = yield* readAssessor(shown)
+      const { assess, stateOf } = yield* readPoolCheck(shown)
       const candidate = pickFocus(shown.map(assess).toSorted(compareAssessments))
-      return { assess, candidate, candidateSections: yield* readPool(candidate) }
+      return { assess, stateOf, candidate, candidateSections: yield* readPool(candidate, stateOf) }
     })
   ], { concurrency: 2 })
   const assessed = shown
     .map((pool) => assess(withHolderEvidence(pool, facts.address, holders)))
     .toSorted(compareAssessments)
   const focus = pickFocus(assessed)
-  const { bins, lps } = focus?.pool.address === candidate?.pool.address ? candidateSections : yield* readPool(focus)
+  const { bins, lps } = focus?.pool.address === candidate?.pool.address ? candidateSections : yield* readPool(focus, stateOf)
 
   return {
     generatedAt: yield* Clock.currentTimeMillis,
@@ -367,6 +458,14 @@ export class Tideonix extends Context.Service<Tideonix, {
   readonly pools: (addresses: ReadonlyArray<Address>) => Effect.Effect<PoolsResult, SourceError>
   /** Menerima alamat mint token atau alamat pool DLMM. */
   readonly inspect: (address: Address) => Effect.Effect<TokenReport, SourceError | UserInputError>
+  /** Ringkasan cepat token/pool tanpa menunggu scan holder, bin, atau histori LP. */
+  readonly summary: (address: Address) => Effect.Effect<TokenSummary, SourceError | UserInputError>
+  /** Data holder dan kepemilikan wallet berlabel milik satu token. */
+  readonly holders: (address: Address) => Effect.Effect<TokenHoldersPart, SourceError | UserInputError>
+  /** Peta likuiditas per bin milik satu pool DLMM. */
+  readonly bins: (address: Address) => Effect.Effect<TokenBinsPart, SourceError | UserInputError>
+  /** Daftar LP dan skor Smart LP milik satu pool DLMM. */
+  readonly lps: (address: Address) => Effect.Effect<TokenLpsPart, SourceError | UserInputError>
   /** Saldo SOL dan sisa token `mint` di tiap wallet. */
   readonly wallets: (mint: Address, addresses: ReadonlyArray<Address>) => Effect.Effect<ReadonlyArray<WalletBalance>, SourceError | UserInputError>
   /** Trader asli di transaksi yang gasnya dibayar aplikasi. Transaksi yang gagal dibaca dilewati. */
@@ -404,16 +503,65 @@ export class Tideonix extends Context.Service<Tideonix, {
         (mint: Address) => readToken(mint).pipe(Effect.provideContext(sources)),
         { capacity: 64, timeToLive: onlySuccess(TOKEN_TTL) }
       )
+      const reportMints = yield* Cache.makeWith(
+        (mint: Address) =>
+          readMints([mint]).pipe(
+            Effect.map((map) => map.get(mint) ?? null),
+            Effect.provideContext(sources)
+          ),
+        { capacity: 128, timeToLive: (exit) => (Exit.isSuccess(exit) && exit.value !== null ? REPORT_TTL : Duration.zero) }
+      )
+      const poolMints = new Map<Address, Address>()
+      const rememberPoolMint = (pool: Address, mint: Address): void => {
+        if (poolMints.size >= MAX_POOL_MINT_CACHE && !poolMints.has(pool)) {
+          const oldest = poolMints.keys().next().value
+          if (oldest !== undefined) poolMints.delete(oldest)
+        }
+        poolMints.set(pool, mint)
+      }
       // Pindaian holder berat dan sama untuk semua pool, jadi pindah pool tidak mengulanginya.
       const insiders = yield* Cache.makeWith(
         (mint: Address) =>
           Effect.gen(function*() {
-            const { facts } = yield* resolveMint(mint)
+            const facts = yield* Cache.get(reportMints, mint)
+            if (facts === null) {
+              return yield* new UserInputError({
+                words: words("Alamat itu bukan token Solana dan bukan pool Meteora DLMM.", "That address isn't a Solana token or a Meteora DLMM pool.")
+              })
+            }
             return yield* readInsiders(facts, yield* Cache.get(tokens, mint))
           }).pipe(Effect.provideContext(sources)),
         { capacity: 64, timeToLive: onlySuccess(REPORT_TTL) }
       )
-      const cache: TokenCache = { token: (mint) => Cache.get(tokens, mint), insiders: (mint) => Cache.get(insiders, mint) }
+      const cache: TokenCache = {
+        mint: (address) => Cache.get(reportMints, address),
+        token: (mint) => Cache.get(tokens, mint),
+        insiders: (mint) => Cache.get(insiders, mint),
+        knownPoolMint: (address) => poolMints.get(address),
+        rememberPoolMint
+      }
+      const contexts = yield* Cache.makeWith(
+        (address: Address) => buildContext(address, cache).pipe(Effect.provideContext(sources)),
+        { capacity: 64, timeToLive: onlySuccess(TOKEN_TTL) }
+      )
+      const binParts = yield* Cache.makeWith(
+        (address: Address) =>
+          Effect.gen(function*() {
+            const { stateOf, summary } = yield* Cache.get(contexts, address)
+            const bins = yield* readBinsSection(summary.focus, stateOf)
+            return { pool: summary.focus?.pool.address ?? null, bins } satisfies TokenBinsPart
+          }).pipe(Effect.provideContext(sources)),
+        { capacity: 64, timeToLive: (exit) => (Exit.isSuccess(exit) && exit.value.bins.status === "ok" ? REPORT_TTL : Duration.zero) }
+      )
+      const lpParts = yield* Cache.makeWith(
+        (address: Address) =>
+          Effect.gen(function*() {
+            const { labels, summary } = yield* Cache.get(contexts, address)
+            const lps = yield* readLpsSection(summary.focus, labels)
+            return { pool: summary.focus?.pool.address ?? null, lps } satisfies TokenLpsPart
+          }).pipe(Effect.provideContext(sources)),
+        { capacity: 64, timeToLive: (exit) => (Exit.isSuccess(exit) && exit.value.lps.status === "ok" ? REPORT_TTL : Duration.zero) }
+      )
       const reports = yield* Cache.makeWith(
         (address: Address) => buildReport(address, cache).pipe(Effect.provideContext(sources)),
         { capacity: 64, timeToLive: onlySuccess(REPORT_TTL) }
@@ -457,6 +605,15 @@ export class Tideonix extends Context.Service<Tideonix, {
         radar: runRadar(screen(RADAR_FILTER)).pipe(Effect.provideContext(sources)),
         pools: (addresses) => Cache.get(poolSets, addresses.toSorted().join()),
         inspect: (address) => Cache.get(reports, address),
+        summary: (address) => Cache.get(contexts, address).pipe(Effect.map(({ summary }) => summary)),
+        holders: (address) =>
+          Effect.gen(function*() {
+            const { facts } = yield* resolveAddress(address, cache)
+            const { holders, labelHoldings } = yield* cache.insiders(facts.address)
+            return { mint: facts.address, holders, labels: labelHoldings } satisfies TokenHoldersPart
+          }).pipe(Effect.provideContext(sources)),
+        bins: (address) => Cache.get(binParts, address),
+        lps: (address) => Cache.get(lpParts, address),
         wallets: (mint, addresses) =>
           Effect.flatMap(Cache.get(mints, mint), (facts) => readWalletBalances(facts, addresses)).pipe(Effect.provideContext(sources)),
         relays: (mint, wallet) => Cache.get(relays, `${mint}:${wallet}`),

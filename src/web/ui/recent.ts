@@ -1,4 +1,4 @@
-import type { TokenReport } from "../../domain/Report.ts"
+import type { TokenSummary } from "../../domain/Report.ts"
 import type { Pool, TokenInfo } from "../../domain/Pool.ts"
 import { shortAddress } from "../../report/format.ts"
 
@@ -32,7 +32,7 @@ export const recentPool = ({ address, base, name, quote }: Pool): RecentSearch =
 export const recentAddress = (address: string): RecentSearch => ({ address, symbol: shortAddress(address), icon: "", note: "" })
 
 /** Mengisi nama dan gambar alamat yang tadinya belum dikenal. Yang sudah bergambar dibiarkan. */
-export const identifyRecent = (recent: ReadonlyArray<RecentSearch>, address: string, { focus, token }: Pick<TokenReport, "focus" | "token">): ReadonlyArray<RecentSearch> =>
+export const identifyRecent = (recent: ReadonlyArray<RecentSearch>, address: string, { focus, token }: Pick<TokenSummary, "focus" | "token">): ReadonlyArray<RecentSearch> =>
   recent.map((entry) => {
     if (entry.address !== address || entry.icon !== "") return entry
     if (focus?.pool.address === address) return recentPool(focus.pool)
@@ -55,5 +55,5 @@ export const withRecent = (recent: ReadonlyArray<RecentSearch>, entry: RecentSea
 export const loadRecent = (): ReadonlyArray<RecentSearch> => parseRecent(localStorage.getItem(STORAGE_KEY))
 const store = (recent: ReadonlyArray<RecentSearch>): void => localStorage.setItem(STORAGE_KEY, JSON.stringify(recent))
 export const saveRecent = (entry: RecentSearch): void => store(withRecent(loadRecent(), entry))
-export const saveIdentity = (address: string, report: TokenReport): void => store(identifyRecent(loadRecent(), address, report))
+export const saveIdentity = (address: string, report: TokenSummary): void => store(identifyRecent(loadRecent(), address, report))
 export const clearRecent = (): void => localStorage.removeItem(STORAGE_KEY)

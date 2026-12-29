@@ -10,6 +10,8 @@ import { requestJson } from "../http.ts"
 import { words } from "../domain/Words.ts"
 
 const HOLDERS_URL = "https://datapi.jup.ag/v1/holders"
+const LABELS_TIMEOUT_MS = 5_000
+const LABELS_RETRIES = 1
 const LABEL_FILE = new URL("../../data/wallet-labels.json", import.meta.url)
 
 const JupiterHolder = Schema.Struct({
@@ -81,7 +83,8 @@ export class Labels extends Context.Service<Labels, {
           label: "Jupiter holders",
           request: HttpClientRequest.get(`${HOLDERS_URL}/${mint}`),
           schema: JupiterHolders,
-          timeoutMs: 10_000
+          timeoutMs: LABELS_TIMEOUT_MS,
+          retries: LABELS_RETRIES
         }).pipe(Effect.provideService(HttpClient.HttpClient, http))
         const claimed = holders.map(labelFromJupiter).filter((label) => label !== null)
         return new Map([...claimed, ...ownLabels].map((label) => [label.address, label]))
