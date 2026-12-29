@@ -635,7 +635,9 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   .only-narrow { display: none !important; }
   .toasts { width: 360px; } .toasts[data-position$="left"] { inset-inline: 24px auto; } .toasts[data-position$="right"] { inset-inline: auto 24px; } .toasts[data-position$="center"] { inset-inline: 0; margin-inline: auto; } .toasts[data-position^="bottom"] { bottom: 24px; }
   .controls { grid-template-columns: 180px 160px 44px; padding-inline: 24px; }
-  .pool-table { padding: 0 12px; }
+  .pool-table { padding: 0 24px; }
+  .list-pane .notice:not(.floating) { margin-inline: 24px; }
+  .list-pane .bubble-panel, .list-pane .pool-heatmap { margin-inline: 24px; }
   .pool-head, .pool-row { --cols: minmax(180px, 1fr) 108px 44px 88px 78px 74px; display: grid; grid-template-columns: var(--cols); grid-template-areas: none; align-items: center; gap: 12px; padding: 8px 12px; }
   .pool-head { position: sticky; top: 61px; z-index: 4; background: var(--bg); border-bottom: .5px solid var(--separator); font-size: 13px; color: var(--text-2); }
   .pool-head { padding-block: 0; }
@@ -674,8 +676,9 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 @media (min-width: 700px) and (max-width: 919.98px) { .search-button { flex: none; } .search-button > :is(span, kbd) { display: none; } }
 @media (min-width: 1100px) {
   .is-back .list-pane { animation: none; }
-  .list-pane { max-width: 1440px; margin: 0 auto; }
-  .has-token .list-pane { display: block; } .app.has-token:has(.board) { padding-bottom: 0; } .has-token .list-pane:has(.board) { display: flex; } .list-pane:has(.board) { max-width: 1760px; }
+  /* Lebar dan margin samping sama dengan papan Radar. */
+  .list-pane { max-width: 1760px; margin: 0 auto; }
+  .has-token .list-pane { display: block; } .app.has-token:has(.board) { padding-bottom: 0; } .has-token .list-pane:has(.board) { display: flex; }
   /* Drawer menimpa kanan tanpa mengubah lebar daftar, jadi baris tidak bergeser saat laporan dibuka. */
   .detail-dialog[open] { position: fixed; z-index: 12; inset: 0 0 0 auto; width: var(--detail-width, 640px); height: 100dvh; max-height: none; margin: 0; overflow: hidden; background: var(--bg); box-shadow: -18px 0 48px rgba(0, 0, 0, .55); border-left: .5px solid var(--separator); animation: drawer-in 280ms var(--ease); }
   /* Di atas header dan tab yang menempel, supaya pegangan tetap bisa ditarik. */
