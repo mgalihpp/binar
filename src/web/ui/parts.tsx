@@ -26,6 +26,7 @@ const PATHS = {
   ruler: "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6-2.6a2.4 2.4 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2",
   coin: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 18V6",
   droplet: "M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7Z",
+  volume: "M5 20v-7M12 20V5M19 20v-11",
   clock: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 6v6l4 2",
   pie: "M21 12A9 9 0 1 1 12 3v9ZM16 3.5A9 9 0 0 1 20.5 8H16Z",
   people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 3.2a4 4 0 0 1 0 7.6M22 21v-2a5 5 0 0 0-3.5-4.8",
@@ -101,6 +102,10 @@ const tvlSize = (tvl: number): string => tvl < 10_000 ? "small" : tvl < 100_000 
 
 export const TvlBadge = ({ className = "", pool }: { pool: Pool; className?: string }) => (
   <StatBadge className={`pool-tvl ${tvlSize(pool.tvl)} ${className}`} icon="droplet" label="TVL" value={usd(pool.tvl)} />
+)
+
+export const VolumeBadge = ({ pool }: { pool: Pool }) => (
+  <StatBadge className="pool-volume" icon="volume" label={say("Volume 24 jam", "Volume 24h")} value={usd(pool.day.volume)} />
 )
 
 export const AgeBadge = ({ now, pool }: { pool: Pool; now: number }) => (

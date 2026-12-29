@@ -83,7 +83,7 @@ html:has(dialog:modal) { overflow: hidden; padding-right: var(--scrollbar, 0px);
 .stat-badge { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 6px; border-radius: 5px; vertical-align: top; font-size: 12px; line-height: 18px; font-weight: 600; background: color-mix(in srgb, currentColor 20%, transparent); }
 .stat-badge.step { color: var(--primary); } .stat-badge.swap-fee { color: var(--warn); }
 .pool-tvl.small { color: var(--bad); } .pool-tvl.medium { color: var(--gold); } .pool-tvl.large { color: var(--base); } .pool-tvl.huge { color: var(--good); }
-.stat-badge.age { color: var(--text-2); } .stat-badge.market-cap { color: var(--good); } .stat-badge.holders { color: var(--primary); }
+.stat-badge.age { color: var(--text-2); } .stat-badge.market-cap { color: var(--good); } .stat-badge.holders { color: var(--primary); } .stat-badge.pool-volume { color: #56c7f4; }
 .stat-badge + .stat-badge { margin-left: 6px; } .result .pool-tvl { margin-right: 6px; }
 .stat-badge .icon { width: 12px; height: 12px; stroke-width: 2; }
 /* Badge merapat saat kolomnya sempit; umur dilepas utuh, bukan terpotong jadi "…". */
@@ -596,6 +596,10 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   /* Verdict dan skor sejajar nama, jadi baris badge di bawahnya selebar pool dan TVL tidak terpotong. */
   .pool-picker :is(.menu-trigger, .menu-list button) > * { grid-row: 1; }
   .pool-picker .who { grid-column: 1 / 4; } .pool-picker .who .pool-name { padding-right: 128px; } .pool-picker .who .sub { margin-top: 6px; }
+  /* Empat badge harus muat satu baris di layar sempit, jadi dirapatkan sedikit. */
+  .pool-picker .sub .stat-badge { gap: 2px; padding: 0 4px; font-size: 11px; }
+  .pool-picker .sub .stat-badge .icon { width: 11px; height: 11px; }
+  .pool-picker .sub .stat-badge + .stat-badge { margin-left: 3px; }
   .pool-picker :is(.menu-trigger, .menu-list button) > .badge { grid-column: 2; align-self: start; margin-top: 1px; padding: 0 8px; font-size: 12px; }
   .pool-picker :is(.menu-trigger, .menu-list button) > .num { grid-column: 3; align-self: start; line-height: 24px; }
 }
