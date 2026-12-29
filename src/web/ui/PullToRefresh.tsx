@@ -40,7 +40,9 @@ export const PullToRefresh = ({ isLoading, onRefresh }: PullToRefreshProps) => {
       const isVisible = page.getClientRects().length > 0
       // Kolom radar punya gulirannya sendiri; menarik ke bawah di sana berarti kembali ke atas kolom dulu.
       const isInScrolledColumn = event.target instanceof Element && (event.target.closest(".column > ul")?.scrollTop ?? 0) > 0
-      const canPull = event.touches.length === 1 && isVisible && scrollY <= 0 && !isInScrolledColumn && document.querySelector("dialog:modal") === null
+      // Di desktop drawer laporan tetap terbuka di samping daftar; tarikan di daftar jangan ikut menyegarkan.
+      const drawerLocksList = matchMedia("(min-width: 1100px)").matches && document.querySelector(".detail-dialog[open]") !== null
+      const canPull = event.touches.length === 1 && isVisible && scrollY <= 0 && !isInScrolledColumn && document.querySelector("dialog:modal") === null && !drawerLocksList
       start = canPull && touch !== undefined ? { x: touch.clientX, y: touch.clientY } : null
     }
     const move = (event: TouchEvent) => {

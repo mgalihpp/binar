@@ -102,7 +102,7 @@ export const ListControls = <K extends string>({ countOf, defaultSort, filterCou
             </div></section>
             <button type="button" className="button list-option-filter" onClick={() => { setOptionsOpen(false); onFilter() }}><Icon name="filter" />Filter{filterCount > 0 ? ` (${filterCount})` : ""}</button>
             <section><h3>{say("Urutan", "Sort")}</h3>
-              <Menu<K | "default"> autoPlace className="sort-menu drawer-sort-menu" label={say("Urutkan", "Sort by")}
+              <Menu<K | "default"> place="up" className="sort-menu drawer-sort-menu" label={say("Urutkan", "Sort by")}
                 hint={sortHint} selected={only === undefined ? ["default"] : chosen}
                 onChoose={(key) => key === "default" ? onResetSort() : onSort(key)} options={sortOptions}>
                 {sortTrigger}

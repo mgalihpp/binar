@@ -202,7 +202,7 @@ const App = () => {
     if (!matchMedia(WIDE).matches) scrollTo(0, route.page === "token" ? 0 : listScroll.current)
   }, [route])
 
-  // Callback stabil: halaman daftar dan dialog yang di-memo hanya dirender ulang bila propnya benar-benar berubah.
+  // Callback stabil: halaman daftar dan laporan yang di-memo hanya dirender ulang bila propnya benar-benar berubah.
   const open = useCallback((page: ListPage) => {
     setListPage(page)
     go({ page })
@@ -231,8 +231,8 @@ const App = () => {
     const clicked = listed.find(({ pool }) => pool.address === selectedAddress)
     return clicked === undefined ? EMPTY_POOLS : listed.filter(({ pool }) => pool.base.address === clicked.pool.base.address)
   }, [listed, selectedAddress])
-  // Di desktop laporan berupa modal. Daftar di belakangnya tidak perlu berubah saat modal dibuka.
-  const selected = matchMedia(WIDE).matches ? null : selectedAddress
+  // Drawer desktop menimpa sisi kanan, jadi baris yang terbuka tetap ditandai tanpa menggeser daftar.
+  const selected = selectedAddress
   const hits = radar.data?.hits.length ?? 0
 
   return (

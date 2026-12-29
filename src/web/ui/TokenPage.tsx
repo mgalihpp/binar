@@ -1,5 +1,6 @@
 import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { memoLocalized as memo } from "./language.tsx"
+import { WIDE } from "./motion.ts"
 import type { PoolAssessment, Verdict } from "../../domain/Assessment.ts"
 import type { Section } from "../../domain/OnChain.ts"
 import type { Risk } from "../../domain/Risk.ts"
@@ -355,23 +356,70 @@ interface TokenHeadProps {
   readonly onBack: () => void
 }
 
-/** Tetap menempel di atas saat digulir. */
-const TokenHead = ({ isLoading, mint, onBack, pool, token }: TokenHeadProps) => (
-  <div className="token-head">
-    <button type="button" className="round back" aria-label={say("Tutup laporan", "Close report")} onClick={onBack}><Icon name="back" /><Icon name="close" /></button>
-    {token === null ? <i className={`token-icon${isLoading ? " bone" : ""}`} /> : <TokenIcon token={token} />}
-    <span className="stack">
-      <h1>{token?.symbol ?? (isLoading ? <Bone>TOKEN</Bone> : "Token")}</h1>
-      <span className="sub">{token?.name ?? (isLoading ? <Bone>{say("Nama token", "Token name")}</Bone> : say("Tidak ada di Meteora", "Not on Meteora"))}</span>
-    </span>
-    <div className="header-actions">
-      {pool === null ? <span className="header-placeholder" /> : <WatchButton pool={pool} />}
-      {mint === null ? <span className="header-placeholder" /> : <TokenAlertButton compact token={{ mint, symbol: token?.symbol ?? "Token", icon: token?.icon ?? "" }} />}
+const NAME_MIN = 72
+
+/** Deretan ikon tautan muat di header drawer, atau nama dan tombol tutup yang terdorong. */
+const linksFit = (head: HTMLElement): boolean => {
+  const stack = head.querySelector<HTMLElement>(".stack")
+  const close = head.querySelector<HTMLElement>(".back")
+  if (stack === null || close === null) return true
+  const box = head.getBoundingClientRect()
+  return stack.getBoundingClientRect().width >= NAME_MIN
+    && head.scrollWidth <= head.clientWidth + 1
+    && close.getBoundingClientRect().right <= box.right + 1
+}
+
+/** Tetap menempel di atas saat digulir. Di drawer, tautan jadi tombol bila deretan ikonnya tidak muat. */
+const TokenHead = ({ isLoading, mint, onBack, pool, token }: TokenHeadProps) => {
+  const head = useRef<HTMLDivElement>(null)
+  const [linksMenu, setLinksMenu] = useState(false)
+
+  useLayoutEffect(() => {
+    const element = head.current
+    if (element === null) return
+    const sync = () => {
+      if (!matchMedia(WIDE).matches) {
+        element.removeAttribute("data-links")
+        setLinksMenu(false)
+        return
+      }
+      const wasMenu = element.dataset.links === "menu"
+      // Diukur dalam mode ikon, supaya menu yang sudah ringkas tidak dianggap muat lalu melebar lagi.
+      element.dataset.links = "row"
+      const fits = linksFit(element)
+      element.dataset.links = fits ? "row" : "menu"
+      setLinksMenu(!fits)
+      // Menu yang baru saja dibuka tidak ditutup ulang oleh pengukuran berikutnya.
+      if (!fits && !wasMenu) element.querySelector<HTMLElement>(".links")?.hidePopover?.()
+    }
+    sync()
+    const observer = new ResizeObserver(sync)
+    observer.observe(element)
+    const wide = matchMedia(WIDE)
+    wide.addEventListener("change", sync)
+    return () => {
+      observer.disconnect()
+      wide.removeEventListener("change", sync)
+    }
+  }, [isLoading, mint, pool?.address])
+
+  return (
+    <div ref={head} className="token-head" data-links={linksMenu ? "menu" : "row"}>
+      <button type="button" className="round back" aria-label={say("Tutup laporan", "Close report")} onClick={onBack}><Icon name="back" /><Icon name="close" /></button>
+      {token === null ? <i className={`token-icon${isLoading ? " bone" : ""}`} /> : <TokenIcon token={token} />}
+      <span className="stack">
+        <h1>{token?.symbol ?? (isLoading ? <Bone>TOKEN</Bone> : "Token")}</h1>
+        <span className="sub">{token?.name ?? (isLoading ? <Bone>{say("Nama token", "Token name")}</Bone> : say("Tidak ada di Meteora", "Not on Meteora"))}</span>
+      </span>
+      <div className="header-actions">
+        {pool === null ? <span className="header-placeholder" /> : <WatchButton pool={pool} />}
+        {mint === null ? <span className="header-placeholder" /> : <TokenAlertButton compact token={{ mint, symbol: token?.symbol ?? "Token", icon: token?.icon ?? "" }} />}
+      </div>
+      {mint !== null ? <Links mint={mint} pool={pool} /> : isLoading ? <LinksSkeleton /> : null}
+      {mint !== null ? <CopyAddress address={mint} label={say("alamat token", "token address")} /> : isLoading ? <span className="copy bone">AoGe...cMFe 00</span> : null}
     </div>
-    {mint !== null ? <Links mint={mint} pool={pool} /> : isLoading ? <LinksSkeleton /> : null}
-    {mint !== null ? <CopyAddress address={mint} label={say("alamat token", "token address")} /> : isLoading ? <span className="copy bone">AoGe...cMFe 00</span> : null}
-  </div>
-)
+  )
+}
 
 const PriceLine = ({ now, token, trend }: { now: number; token: TokenInfo | null; trend: ReadonlyArray<number> }) => (
   <div className="price-line">
@@ -438,8 +486,8 @@ export const TokenPage = memo(({ alert, chosen, known, onBack, onChoose, onTab, 
     const [bar, content] = [tabList.current, panel.current]
     if (bar === null || content === null) return
     const gap = parseFloat(getComputedStyle(bar).marginBottom)
-    // Yang bergulir adalah dialog laporan di layar lebar dan halaman di layar sempit; yang lain diam saja.
-    for (const scroller of [bar.closest("dialog"), window]) {
+    // Yang bergulir adalah panel laporan di layar lebar dan halaman di layar sempit; yang lain diam saja.
+    for (const scroller of [bar.closest(".detail-pane"), window]) {
       scroller?.scrollBy(0, Math.min(0, content.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - gap))
     }
   }, [tab])

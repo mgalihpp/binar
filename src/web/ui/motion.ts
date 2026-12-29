@@ -4,7 +4,7 @@ const GLIDE = { duration: 380, easing: "cubic-bezier(.2, .8, .2, 1)" } as const
 
 const EXIT = { duration: 220, easing: "cubic-bezier(.4, 0, 1, 1)", fill: "forwards" } as const
 
-/** Mulai lebar ini laporan tampil sebagai dialog di atas daftar. Sama dengan batas di styles.css. */
+/** Mulai lebar ini laporan tampil sebagai drawer di kanan daftar. Sama dengan batas di styles.css. */
 export const WIDE = "(min-width: 1100px)"
 
 export const prefersReducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches

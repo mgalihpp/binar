@@ -59,7 +59,11 @@ h1 { font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.01e
 .language [aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 .page-title img { width: 44px; height: 44px; }
 .page-head p { min-height: 28px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.summary { display: flex; flex-wrap: wrap; column-gap: 14px; } .summary > span { display: inline-flex; align-items: center; gap: 4px; white-space: pre; } .summary .icon { width: 14px; height: 14px; }
+.summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.summary-count { color: var(--text); font-size: 13px; line-height: 18px; } .summary-count b { font-weight: 700; }
+.summary-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; line-height: 16px; font-weight: 600; background: color-mix(in srgb, currentColor 16%, transparent); }
+.summary-time { margin-left: auto; color: var(--text-2); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.summary .icon { width: 13px; height: 13px; }
 .round { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--surface-2); }
 .round:disabled .icon { animation: spin 1s linear infinite; }
 @keyframes spin { to { rotate: 360deg; } }
@@ -175,6 +179,8 @@ div.hit, li.pool-row { pointer-events: none; }
 
 .has-token .list-pane { display: none; }
 .detail-dialog { position: static; display: block; width: auto; max-width: none; height: auto; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--text); overflow: visible; }
+.detail-resize { display: none; }
+body.is-resizing-detail, body.is-resizing-detail * { cursor: ew-resize !important; user-select: none; }
 .token-head .back .icon:last-child { display: none; }
 .token-page { --head: 60px; padding-bottom: 24px; }
 /* Bayangan ke atas menutup area status bar, supaya isi tidak mengintip di atas header. */
@@ -670,24 +676,60 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   .is-back .list-pane { animation: none; }
   .list-pane { max-width: 1440px; margin: 0 auto; }
   .has-token .list-pane { display: block; } .app.has-token:has(.board) { padding-bottom: 0; } .has-token .list-pane:has(.board) { display: flex; } .list-pane:has(.board) { max-width: 1760px; }
-  .detail-dialog:modal { position: fixed; inset: 0; width: 100%; height: 100dvh; background: none; overflow-y: auto; overscroll-behavior: contain; }
-  .detail-dialog::backdrop { background: rgba(0, 0, 0, .65); animation: fade 250ms; }
-  .detail-pane { width: min(1040px, 100% - 64px); margin: 24px auto; border-radius: 20px; overflow: clip; background: var(--bg); box-shadow: 0 0 0 .5px var(--separator), 0 24px 80px rgba(0, 0, 0, .7); animation: rise 300ms var(--ease); }
+  /* Drawer menimpa kanan tanpa mengubah lebar daftar, jadi baris tidak bergeser saat laporan dibuka. */
+  .detail-dialog[open] { position: fixed; z-index: 12; inset: 0 0 0 auto; width: var(--detail-width, 640px); height: 100dvh; max-height: none; margin: 0; overflow: hidden; background: var(--bg); box-shadow: -18px 0 48px rgba(0, 0, 0, .55); border-left: .5px solid var(--separator); animation: drawer-in 280ms var(--ease); }
+  /* Di atas header dan tab yang menempel, supaya pegangan tetap bisa ditarik. */
+  .detail-resize { position: absolute; z-index: 10; top: 0; bottom: 0; left: 0; display: block; width: 12px; cursor: ew-resize; touch-action: none; }
+  .detail-resize::after { content: ""; position: absolute; top: 50%; left: 3px; width: 3px; height: 42px; margin-top: -21px; border-radius: 999px; background: var(--surface-3); }
+  .detail-pane { container: detail / inline-size; width: 100%; height: 100%; margin: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); animation: none; }
   .detail-pane .progress { top: 0; }
-  .token-page { --head: 68px; max-width: none; }
-  .token-head { top: 0; padding: 0 16px 0 24px; background: var(--surface-1); }
+  .token-page { --head: 61px; max-width: none; }
+  /* Tinggi dan garis bawah sama dengan topbar, supaya kedua header sejajar. */
+  .token-head { top: 0; gap: 12px; padding: 0 16px 0 20px; background: var(--material); backdrop-filter: blur(20px); }
+  .token-head .stack { min-width: 4.5rem; }
+  .token-head .copy { flex: 0 1 auto; min-width: 40px; overflow: hidden; }
+  .token-head .copy > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .token-head .copy .icon { flex: none; }
   .token-head .back { order: 1; } .token-head .back .icon:first-child { display: none; } .token-head .back .icon:last-child { display: block; }
-  .price-line { padding: 24px 24px 12px; }
-  .verdict-banner, .tiles { margin-inline: 24px; }
-  .verdict-banner { min-height: 75px; } .token-head + .verdict-banner { margin-top: 24px; }
-  .tabs { top: calc(var(--head) - 1px); padding: 0 24px; border-bottom: 0; }
-  /* Kartu berpasangan; pool, chart, dan kartu yang sendirian memakai lebar penuh. */
-  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 24px 24px; } .cards > .card, .pool-picker { margin: 0; }
-  .cards > :is(.pool-picker, :has(> .chart), :only-child, :last-child:nth-child(odd)) { grid-column: 1 / -1; }
+  .price-line { padding: 16px 20px 12px; }
+  .verdict-banner, .tiles { margin-inline: 16px; }
+  .verdict-banner { min-height: 75px; } .token-head + .verdict-banner { margin-top: 16px; }
+  .tabs { top: calc(var(--head) - 1px); padding: 0 16px; border-bottom: 0; }
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .cards { grid-template-columns: minmax(0, 1fr); padding: 0 16px 24px; } .cards > .card, .pool-picker { margin: 0; }
   .cards > :has(> .wallets) { align-self: start; }
   .cards > .trade-card { grid-column: 1 / -1; }
+}
+@container detail (min-width: 680px) {
+  .tiles { grid-template-columns: repeat(4, 1fr); margin-inline: 24px; }
+  .price-line { padding: 24px 24px 12px; }
+  .verdict-banner { margin-inline: 24px; }
+  .tabs, .cards { padding-inline: 24px; }
+}
+/* Kartu berpasangan hanya bila drawer cukup lebar; pool, chart, dan kartu sendirian tetap penuh. */
+@container detail (min-width: 820px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cards > :is(.pool-picker, :has(> .chart), :only-child, :last-child:nth-child(odd)) { grid-column: 1 / -1; }
   .canvas, .chart-empty { height: 500px; }
 }
+/* Ikon tautan tetap berderet selama muat; bila tidak, tombolnya sama dengan layar sempit. */
+@media (min-width: 1100px) {
+  .token-head[data-links="menu"] .links-button { display: flex; order: 0; }
+  .token-head[data-links="menu"] .links-name { display: inline; }
+  .token-head[data-links="menu"] .links { position: fixed; inset: calc(var(--head) + 4px) 16px auto auto; display: none; flex-direction: column; gap: 0; width: 210px; padding: 6px; background: var(--surface-2); box-shadow: 0 16px 40px rgba(0, 0, 0, .6); }
+  .token-head[data-links="menu"] .links:popover-open { display: grid; }
+  .token-head[data-links="menu"] .links > * { justify-content: flex-start; width: auto; min-height: 44px; padding: 0 12px; border-radius: 10px; background: none; }
+}
+@container detail (max-width: 460px) {
+  .token-head { gap: 6px; padding-inline: 10px; }
+}
+@container detail (max-width: 819.98px) {
+  .pool-picker .menu-trigger { padding-inline: 10px; }
+  .pool-picker .who .pool-name { padding-right: 112px; }
+  .pool-picker .sub .stat-badge { padding: 0 3px; font-size: 10px; }
+}
+.detail-pane .trade-scroll { overflow-x: auto; }
+@keyframes drawer-in { from { translate: 100% 0; } }
 @media (min-width: 1200px) {
   .app :is(.pool-head, .pool-row) { --cols: minmax(210px, 1fr) 116px 52px 96px 80px 84px 84px 96px 72px 96px; }
   .app :is(.pool-head, .pool-row) > :is(.hour, .volume, .traders, .trend) { display: block; }
@@ -703,7 +745,7 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 .list-options-body h3 { margin: 0 0 8px; font-size: 15px; }
 .list-option-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .list-option-status button, .list-option-sorts button, .list-option-filter { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: 12px; background: var(--surface-2); font-size: 16px; }
-.list-option-status button .muted { margin-left: auto; }
+.list-option-status button > span.muted { margin-left: auto; }
 .list-option-status button[aria-pressed="true"], .list-option-sorts button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 .list-sort-entry { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 12px; border-radius: 12px; background: var(--surface-2); font-size: 16px; }
 .list-sort-entry > span:last-child { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
@@ -711,8 +753,15 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
 .drawer-sort-menu .menu-trigger { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px 0 14px; border-radius: 12px; background: var(--surface-2); font-size: 15px; font-weight: 600; }
 .drawer-sort-menu .menu-trigger .name { flex: 1; text-align: left; }
 .drawer-sort-menu .menu-trigger .icon { width: 18px; height: 18px; flex: none; }
-.drawer-sort-menu .menu-list { width: 100%; max-height: min(420px, 60dvh, var(--menu-space, 50dvh)); }
+.drawer-sort-menu .menu-list { width: 100%; max-height: var(--menu-space, calc(100dvh - 160px)); }
 .drawer-sort-menu .menu-list.opens-up { inset: auto 0 calc(100% + 8px); }
+@media (max-width: 699.98px) {
+  /* Panel penuh, tombol urutan di bawah, daftar naik mengisi sisa tinggi. */
+  .list-options-sheet:has(.drawer-sort-menu [aria-expanded="true"]) { --height: var(--visible, 100dvh); height: var(--height); max-height: var(--height); }
+  .list-options-sheet:has(.drawer-sort-menu [aria-expanded="true"]) .sheet-frame { height: 100%; }
+  .list-options-sheet:has(.drawer-sort-menu [aria-expanded="true"]) .sheet-body { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: visible; }
+  .list-options-sheet:has(.drawer-sort-menu [aria-expanded="true"]) .list-options-body > section:last-child { margin-top: auto; }
+}
 .drawer-sort-menu .menu-list button { display: grid; grid-template-columns: 1fr 20px; align-items: center; gap: 10px; min-height: 46px; padding: 0 12px; font-size: 16px; }
 .drawer-sort-menu .menu-list .menu-row:not(:nth-child(2)) > button:first-child { grid-template-columns: 20px 1fr; }
 .drawer-sort-menu .menu-list .tick .icon { width: 14px; height: 14px; stroke-width: 3; }

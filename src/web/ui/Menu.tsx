@@ -16,6 +16,8 @@ interface SelectProps<K extends string> {
 
 interface MenuProps<K extends string> {
   readonly autoPlace?: boolean
+  /** Daftar di drawer selalu naik; ruang dihitung setelah panelnya membesar. */
+  readonly place?: "up"
   readonly className: string
   /** Nama tombol untuk pembaca layar. */
   readonly label: string
@@ -30,37 +32,38 @@ interface MenuProps<K extends string> {
 }
 
 /** Tombol yang membuka daftar pilihan tepat di bawahnya. */
-export const Menu = <K extends string>({ autoPlace = false, children, className, hint, label, onChoose, options, selected }: MenuProps<K>) => {
+export const Menu = <K extends string>({ autoPlace = false, children, className, hint, label, onChoose, options, place, selected }: MenuProps<K>) => {
   const [isOpen, setIsOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const [opensUp, setOpensUp] = useState(false)
+  const [opensUp, setOpensUp] = useState(place === "up")
+  const places = autoPlace || place === "up"
   const isMultiple = Array.isArray(selected)
   const isSelected = (key: K) => (isMultiple ? selected.includes(key) : key === selected)
   const hasChoice = options.length > 1
 
   useLayoutEffect(() => {
-    if (!isOpen || !autoPlace || trigger.current === null || list.current === null) return
+    if (!isOpen || !places || trigger.current === null || list.current === null) return
     const anchor = trigger.current.getBoundingClientRect()
     const bounds = box.current?.closest(".sheet-body")?.getBoundingClientRect()
-    const above = anchor.top - (bounds?.top ?? 0) - 8
+    const above = anchor.top - (bounds?.top ?? 0) - 16
     const below = (bounds?.bottom ?? innerHeight) - anchor.bottom - 8
-    const up = above > below && below < Math.min(420, innerHeight * .6, list.current.scrollHeight)
+    const up = place === "up" || (above > below && below < Math.min(420, innerHeight * .6, list.current.scrollHeight))
     setOpensUp(up)
     list.current.style.setProperty("--menu-space", `${Math.max(80, up ? above : below)}px`)
-  }, [isOpen, autoPlace])
+  }, [isOpen, place, places])
 
   useEffect(() => {
     if (!isOpen) return
     list.current?.querySelector<HTMLElement>("[aria-pressed=true]")?.focus({ preventScroll: true })
-    if (!autoPlace) list.current?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" })
+    if (!places) list.current?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" })
     const closeOutside = ({ target }: PointerEvent) => {
       if (!box.current?.contains(target as Node)) setIsOpen(false)
     }
     document.addEventListener("pointerdown", closeOutside)
     return () => document.removeEventListener("pointerdown", closeOutside)
-  }, [isOpen, autoPlace])
+  }, [isOpen, places])
 
   const close = () => {
     setIsOpen(false)
@@ -88,7 +91,7 @@ export const Menu = <K extends string>({ autoPlace = false, children, className,
       </button>
       {isOpen
         ? (
-          <div ref={list} className={`menu-list${autoPlace ? " auto-place" : ""}${autoPlace && opensUp ? " opens-up" : ""}`}>
+          <div ref={list} className={`menu-list${places ? " auto-place" : ""}${opensUp ? " opens-up" : ""}`}>
             {hint === undefined ? null : <p className="menu-hint">{hint}</p>}
             {options.map(({ aside, content, key }) => (
               <div key={key} className="menu-row">

@@ -24,11 +24,11 @@ const Summary = ({ result: { generatedAt, pools, scanned } }: { result: ScreenRe
   const time = new Date(generatedAt).toLocaleTimeString(say("id-ID", "en-GB"), { hour: "2-digit", minute: "2-digit" })
   return (
     <span className="summary">
-      <span>{scanned} {say("pool", scanned === 1 ? "pool" : "pools")}</span>
+      <span className="summary-count"><b>{scanned}</b> {say("pool", scanned === 1 ? "pool" : "pools")}</span>
       {pools.length === 0 ? null : unverified === 0
-        ? <span className="good"><Icon name="check" />{say("Cocok dengan Solana", "Verified on Solana")}</span>
-        : <span className="warn">{unverified} {say("belum terverifikasi", "not verified")}</span>}
-      <span>{say("Diperbarui", "Updated")} {time}</span>
+        ? <span className="summary-chip good"><Icon name="check" />{say("Cocok dengan Solana", "Verified on Solana")}</span>
+        : <span className="summary-chip warn">{unverified} {say("belum terverifikasi", "not verified")}</span>}
+      <span className="summary-time">{say("Diperbarui", "Updated")} {time}</span>
     </span>
   )
 }
