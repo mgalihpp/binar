@@ -15,6 +15,7 @@ import { RadarPage } from "./RadarPage.tsx"
 import { AlertsButton } from "./AlertsSheet.tsx"
 import { SearchSheet } from "./SearchSheet.tsx"
 import { saveIdentity } from "./recent.ts"
+import { type Filters, loadFilters, saveFilters, screenApiUrl } from "./poolFilters.ts"
 import { ScreenPage } from "./ScreenPage.tsx"
 import { TokenPage, type ReportSection, type TokenSections } from "./TokenPage.tsx"
 import { TradeAlerts } from "./TradeAlerts.tsx"
@@ -128,13 +129,31 @@ const Tabs = memo(({ active, hits, onSwitch }: { active: ListPage | null; hits: 
   </>
 ))
 
+const FILTER_DEBOUNCE_MS = 400
+
+const useDebounced = <A,>(value: A, delayMs: number): A => {
+  const [debounced, setDebounced] = useState(value)
+  useEffect(() => {
+    if (debounced === value) return
+    const timer = setTimeout(() => setDebounced(value), delayMs)
+    return () => clearTimeout(timer)
+  }, [value, debounced, delayMs])
+  return debounced
+}
+
 const App = () => {
   const language = useLanguage()
   const { go, route, showTab } = useRoute()
   const listHold = useHold()
   const [listPage, setListPage] = useState<ListPage>(route.page === "token" || route.page === "not_found" ? "screen" : route.page)
   const [isSearching, setIsSearching] = useState(false)
-  const screen = useRemote<ScreenResult>("/api/screen", listHold)
+  const [screenFilters, setScreenFilters] = useState(() => loadFilters("tideonix.filters"))
+  const screenUrl = useDebounced(screenApiUrl(screenFilters), FILTER_DEBOUNCE_MS)
+  const screen = useRemote<ScreenResult>(screenUrl, listHold)
+  const updateScreenFilters = useCallback((next: Filters) => {
+    setScreenFilters(next)
+    saveFilters("tideonix.filters", next)
+  }, [])
   const radar = useRemote<RadarResult>("/api/radar", listHold)
   const list: ListPage | null = route.page === "token" ? listPage : route.page === "not_found" ? null : route.page
   useDocumentMeta(route.page === "token"
@@ -233,7 +252,7 @@ const App = () => {
             ? <RadarPage remote={radar} onSelect={select} />
             : list === "watchlist"
               ? <WatchlistPage remote={watched} watchlist={watchlist} selected={selected} onSelect={select} onInspect={inspect} />
-              : <ScreenPage remote={screen} selected={selected} onSelect={select} />}
+              : <ScreenPage remote={screen} filters={screenFilters} onFiltersChange={updateScreenFilters} selected={selected} onSelect={select} />}
       </main>
       {route.page === "token"
         ? <TokenRoute key={route.address} address={route.address} tab={route.tab} onTab={showTab} alert={route.alert} known={known} onBack={backToList} />

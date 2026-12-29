@@ -9,6 +9,8 @@ import { Meteora } from "../../src/meteora/Meteora.ts"
 import { SYSTEM_PROGRAM, TOKEN_PROGRAMS } from "../../src/solana/programs.ts"
 import { type RawAccount, SolanaRpc } from "../../src/solana/Rpc.ts"
 import { Labels } from "../../src/wallets/Labels.ts"
+import { makeApi } from "../../src/web/api.ts"
+import { NO_FILTERS, screenApiUrl } from "../../src/web/ui/poolFilters.ts"
 import { pools } from "./fixtures.ts"
 
 const MINT = address("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263")
@@ -81,4 +83,48 @@ test("daftar tetap menolak pool bila wallet sebesar itu memang ada atau tidak bi
 
 test("daftar tidak memindai holder bila porsi dev tidak berbahaya", async () => {
   expect(await screenDev(5, 35)).toEqual({ dev: 5, isBlocked: false, scans: 0 })
+})
+
+test("URL /api/screen meneruskan batas TVL dan volume dari filter UI", () => {
+  expect(screenApiUrl(NO_FILTERS)).toBe("/api/screen")
+  expect(screenApiUrl({ ...NO_FILTERS, ranges: { tvl: { min: "1000", max: "" }, volume: { min: "3000", max: "" } } })).toBe("/api/screen")
+  expect(screenApiUrl({ ...NO_FILTERS, ranges: { tvl: { min: "500", max: "" } } })).toBe("/api/screen?minTvl=500&minVolume=0")
+  expect(screenApiUrl({ ...NO_FILTERS, ranges: { tvl: { min: "500", max: "" }, volume: { min: "2000", max: "" } } })).toBe("/api/screen?minTvl=500&minVolume=2000")
+  expect(screenApiUrl({ ...NO_FILTERS, ranges: { volume: { min: "1500", max: "" } } })).toBe("/api/screen?minTvl=1000&minVolume=1500")
+  expect(screenApiUrl({ ...NO_FILTERS, ranges: { tvl: { min: "20000", max: "" } } })).toBe("/api/screen?minTvl=20000&minVolume=3000")
+})
+
+test("api.screen meneruskan minTvl dan minVolume rendah sampai ke Meteora.screen", async () => {
+  const seen: Array<{ readonly minTvl: number; readonly minVolume: number }> = []
+  const rpc = SolanaRpc.of({
+    accounts: (addresses) => Effect.succeed({ slot: 1, value: addresses.map(() => ({ owner: SYSTEM_PROGRAM, data: new Uint8Array() })) }),
+    parsedAccounts: (addresses) => Effect.succeed({ slot: 1, value: addresses.map(() => mintAccount) }),
+    scan: () => unused,
+    solBalances: () => unused,
+    tradeOwners: () => unused,
+    signatures: () => unused,
+    largestTokenAccounts: () => unused
+  })
+  const meteora = Meteora.of({
+    screen: (filter) => {
+      seen.push(filter)
+      return Effect.succeed({ matched: 0, pools: [] })
+    },
+    pulses: () => unused,
+    poolsOf: () => unused,
+    poolsAt: () => unused,
+    candles: () => unused,
+    lpRecord: () => unused
+  })
+  const layer = Tideonix.layerWithoutSources.pipe(Layer.provide([
+    Layer.succeed(Meteora, meteora),
+    Layer.succeed(SolanaRpc, rpc),
+    Layer.succeed(Labels, Labels.of({ forToken: () => unused }))
+  ]))
+  const url = screenApiUrl({ ...NO_FILTERS, ranges: { tvl: { min: "500", max: "" } } })
+  const response = await Effect.runPromise(
+    Effect.flatMap(makeApi, (api) => api.screen(`https://tideonix.test${url}`)).pipe(Effect.provide(layer))
+  )
+  expect(response.ok).toBe(true)
+  expect(seen).toEqual([{ minTvl: 500, minVolume: 0 }])
 })

@@ -38,10 +38,10 @@ import { readLiquidityProviders } from "../wallets/liquidityProviders.ts"
 import type { WalletBalance } from "../domain/WalletSize.ts"
 import { type Words, words } from "../domain/Words.ts"
 
-export const DEFAULT_FILTER: ScreenFilter = { minTvl: 5_000, minVolume: 10_000 }
+export const DEFAULT_FILTER: ScreenFilter = { minTvl: 1_000, minVolume: 3_000 }
 
-/** Lebih longgar dari screening biasa supaya pool baru yang masih kecil ikut terpantau. */
-const RADAR_FILTER: ScreenFilter = { minTvl: 1_000, minVolume: 3_000 }
+/** Disamakan dengan screening supaya berbagi cache dan pool baru yang masih kecil ikut terpantau. */
+const RADAR_FILTER: ScreenFilter = DEFAULT_FILTER
 
 const SCREEN_TTL = Duration.seconds(45)
 const REPORT_TTL = Duration.seconds(60)

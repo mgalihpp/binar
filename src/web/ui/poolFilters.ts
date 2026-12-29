@@ -68,6 +68,28 @@ export interface Filters {
 
 export const NO_FILTERS: Filters = { ranges: {}, kind: "all", quote: "all", isBestPerToken: false, isVerifiedOnly: false }
 
+const DEFAULT_SERVER_TVL = 1_000
+const DEFAULT_SERVER_VOLUME = 3_000
+
+const parseMin = (raw: string | undefined): number | null => {
+  if (raw === undefined || raw.trim() === "") return null
+  const value = Number(raw)
+  return Number.isFinite(value) ? Math.max(0, Math.round(value)) : null
+}
+
+/**
+ * URL `/api/screen` mengikuti batas `tvl.min` / `volume.min` pengguna supaya pool kecil
+ * ikut terambil dari Meteora. Tanpa batas khusus, URL tetap polos agar memakai cache bawaan.
+ */
+export const screenApiUrl = ({ ranges }: Filters): string => {
+  const tvlMin = parseMin(ranges.tvl?.min)
+  const volumeMin = parseMin(ranges.volume?.min)
+  const minTvl = tvlMin ?? DEFAULT_SERVER_TVL
+  const minVolume = volumeMin ?? (minTvl < DEFAULT_SERVER_TVL ? 0 : DEFAULT_SERVER_VOLUME)
+  if (minTvl === DEFAULT_SERVER_TVL && minVolume === DEFAULT_SERVER_VOLUME) return "/api/screen"
+  return `/api/screen?${new URLSearchParams({ minTvl: String(minTvl), minVolume: String(minVolume) })}`
+}
+
 /** Screening dan Radar menyimpan filternya masing-masing. */
 export type FilterStore = "tideonix.filters" | "tideonix.radarFilters"
 export const loadFilters = (store: FilterStore): Filters => {

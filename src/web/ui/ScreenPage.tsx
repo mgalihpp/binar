@@ -3,7 +3,7 @@ import { memoLocalized as memo } from "./language.tsx"
 import type { ScreenResult } from "../../domain/Report.ts"
 import { type Remote, type SelectPool, useSavedChoice, useSavedSorting } from "./data.ts"
 import { FilterSheet } from "./filters.tsx"
-import { applyFilters, countFilters, loadFilters, NO_FILTERS, saveFilters } from "./poolFilters.ts"
+import { applyFilters, countFilters, type Filters, NO_FILTERS } from "./poolFilters.ts"
 import { PullToRefresh } from "./PullToRefresh.tsx"
 import { Bone, Icon, Notice } from "./parts.tsx"
 import { PoolTable } from "./PoolTable.tsx"
@@ -35,17 +35,18 @@ const Summary = ({ result: { generatedAt, pools, scanned } }: { result: ScreenRe
 
 interface ScreenPageProps {
   readonly remote: Remote<ScreenResult>
+  readonly filters: Filters
+  readonly onFiltersChange: (filters: Filters) => void
   /** Alamat pool atau token yang laporannya sedang terbuka. */
   readonly selected: string | null
   readonly onSelect: SelectPool
 }
 
-export const ScreenPage = memo(({ onSelect, remote, selected }: ScreenPageProps) => {
+export const ScreenPage = memo(({ filters, onFiltersChange, onSelect, remote, selected }: ScreenPageProps) => {
   const language = useLanguage()
   const [view, setView] = usePoolView("screen")
   const [verdict, setVerdict] = useSavedChoice("verdict", VERDICT_TABS, "semua")
   const { cycle, flip, reset, sorting, toggle } = useSavedSorting("sorting", SORTS)
-  const [filters, setFilters] = useState(() => loadFilters("tideonix.filters"))
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [limit, setLimit] = useState(PAGE_SIZE)
   const { data, error, isLoading, reload } = remote
@@ -66,10 +67,7 @@ export const ScreenPage = memo(({ onSelect, remote, selected }: ScreenPageProps)
     setVerdict(tab)
     setLimit(PAGE_SIZE)
   }, [setVerdict])
-  const change = useCallback((next: typeof filters) => {
-    setFilters(next)
-    saveFilters("tideonix.filters", next)
-  }, [])
+  const change = onFiltersChange
   const more = useMemo(() => (visible.length <= limit
     ? null
     : <button type="button" className="button more" onClick={() => setLimit((current) => current + PAGE_SIZE)}>{say("Tampilkan", "Show")} {Math.min(PAGE_SIZE, visible.length - limit)} {say("pool lagi", "more pools")}</button>),
