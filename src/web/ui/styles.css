@@ -284,7 +284,7 @@ body.is-resizing-detail, body.is-resizing-detail * { cursor: ew-resize !importan
 .menu-trigger { width: 100%; background: var(--surface-1); } .menu-trigger:disabled { cursor: default; }
 .menu-trigger > .icon { color: var(--text-2); transition: rotate 200ms var(--ease); } .menu-trigger[aria-expanded="true"] > .icon:last-child { rotate: 180deg; }
 .menu-list { position: absolute; inset: calc(100% + 8px) 0 auto; scroll-margin: 130px 0 110px; max-height: min(420px, 60dvh); overflow-y: auto; overscroll-behavior: contain; padding: 6px; border-radius: 16px; background: var(--surface-2); box-shadow: 0 16px 40px rgba(0, 0, 0, .6); animation: unfold 200ms var(--ease); }
-.menu-list button { width: 100%; border-radius: 10px; } .menu-list button:focus-visible { outline-offset: -2px; }
+.menu-list button { width: 100%; border-radius: 10px; } .menu-list button:focus-visible, .links:popover-open a:focus-visible { outline-offset: -2px; }
 .menu-list [aria-pressed="true"] { background: var(--surface-3); }
 .pool-picker { margin: 0 16px; }
 .pool-picker :is(.menu-trigger, .menu-list button) { display: grid; align-items: center; gap: 12px; font-size: 15px; }
@@ -731,7 +731,8 @@ ul[aria-busy="false"] { animation: reveal 320ms var(--ease); }
   .token-head[data-links="menu"] .links-name { display: inline; }
   .token-head[data-links="menu"] .links { position: fixed; inset: calc(var(--head) + 4px) 16px auto auto; display: none; flex-direction: column; gap: 0; width: 210px; padding: 6px; background: var(--surface-2); box-shadow: 0 16px 40px rgba(0, 0, 0, .6); }
   .token-head[data-links="menu"] .links:popover-open { display: grid; }
-  .token-head[data-links="menu"] .links > * { justify-content: flex-start; width: auto; min-height: 44px; padding: 0 12px; border-radius: 10px; background: none; }
+  /* :where menjaga bobotnya di bawah .links a:hover dan :active. */
+  :where(.token-head[data-links="menu"]) .links > * { justify-content: flex-start; width: auto; min-height: 44px; padding: 0 12px; border-radius: 10px; background: none; }
 }
 @container detail (max-width: 460px) {
   .token-head { gap: 6px; padding-inline: 10px; }
