@@ -40,6 +40,10 @@ const isCompressible = (name: string): boolean => {
   return dot !== -1 && COMPRESSIBLE_EXT.has(name.slice(dot).toLowerCase())
 }
 
+/** Bun men-hash favicon.ico; Google dan browser mencari path tetap di root. */
+export const withStableFavicon = (html: string): string =>
+  html.replace(/<link rel="icon" href="[^"]*" sizes="any" \/>/, '<link rel="icon" href="/favicon.ico" sizes="any" />')
+
 /**
  * Di produksi halaman dirakit sendiri supaya meta per rute bisa disisipkan.
  * Hasil build disimpan di memori, jadi tidak ada file yang perlu dibersihkan saat restart.
@@ -73,7 +77,7 @@ export const buildClient = async (): Promise<BuiltClient> => {
       })
     }
     if (template === "") throw new Error("Build tidak menghasilkan index.html")
-    return { template, assets }
+    return { template: withStableFavicon(template), assets }
   } finally {
     rmSync(outdir, { recursive: true, force: true })
   }

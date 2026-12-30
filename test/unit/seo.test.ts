@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { assessPool } from "../../src/domain/Assessment.ts"
 import type { TokenReport } from "../../src/domain/Report.ts"
 import { words } from "../../src/domain/Words.ts"
@@ -17,7 +19,7 @@ import {
   tokenPage,
   watchlistPage
 } from "../../src/web/seo.ts"
-import { renderHtml } from "../../src/web/page.ts"
+import { buildClient, renderHtml } from "../../src/web/page.ts"
 import { capturedAt, pools } from "./fixtures.ts"
 
 const verification = { kind: "verified", slot: 1, priceGapPct: 0 } as const
@@ -173,6 +175,18 @@ test("robots.txt dan sitemap.xml memakai origin serta alamat yang di-escape", ()
   expect(xml).toContain(`<loc>${ORIGIN}/token/${pool.address}</loc>`)
   expect(xml).toContain("<lastmod>")
   expect(sitemapXml(ORIGIN, [{ path: `/token/a&b` }])).toContain("a&amp;b")
+})
+
+test("favicon memakai path tetap /favicon.ico, bukan SVG ber-hash", async () => {
+  const source = readFileSync(resolve(import.meta.dir, "../../src/web/ui/index.html"), "utf8")
+  expect(source).toContain('<link rel="icon" href="./favicon.ico" sizes="any" />')
+  expect(source).not.toContain('href="./icon.svg"')
+  const ico = readFileSync(resolve(import.meta.dir, "../../src/web/ui/favicon.ico"))
+  expect([...ico.subarray(0, 4)]).toEqual([0, 0, 1, 0])
+  const client = await buildClient()
+  expect(client.template).toContain('<link rel="icon" href="/favicon.ico" sizes="any" />')
+  expect(client.template).not.toMatch(/rel="icon" href="\/favicon-[^"]+\.ico"/)
+  expect(client.template).not.toMatch(/rel="icon" href="\/icon-[^"]+\.svg"/)
 })
 
 test("renderHtml mengganti blok SEO, bahasa, dan isi awal root", () => {

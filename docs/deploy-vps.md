@@ -70,6 +70,7 @@ SEO endpoints served by the Bun app:
 
 - `/robots.txt` and `/sitemap.xml` (generated from the current screening pools)
 - `/og.webp` (default social preview image)
+- `/favicon.ico` and `/icon.svg` (stable favicon paths; Google Search uses the ICO)
 - Server-rendered meta and fallback content for `/`, `/radar`, `/watchlist`, and `/token/:address`; English versions use `?lang=en`.
 
 After deploying, check `curl -s https://tideonix.fun/robots.txt` and `curl -s https://tideonix.fun/sitemap.xml`.

@@ -58,6 +58,8 @@ const decodeAddress = (raw: string): string => {
 }
 
 const OG_WEBP_PATH = fileURLToPath(new URL("../../docs/desktop.webp", import.meta.url))
+const FAVICON_ICO_PATH = fileURLToPath(new URL("./ui/favicon.ico", import.meta.url))
+const ICON_SVG_PATH = fileURLToPath(new URL("./ui/icon.svg", import.meta.url))
 
 export const runWeb = Effect.gen(function*() {
   loadOwnLabelsFrom(() => Effect.runPromise(readOwnLabelFile))
@@ -195,6 +197,35 @@ export const runWeb = Effect.gen(function*() {
       headers: { "content-type": "image/svg+xml;charset=utf-8", "cache-control": "public, max-age=86400" }
     }))
 
+  const fileBytes = async (path: string): Promise<ArrayBuffer | null> => {
+    try {
+      const file = Bun.file(path)
+      return (await file.exists()) ? await file.arrayBuffer() : null
+    } catch {
+      return null
+    }
+  }
+
+  const missingFile = (): Response =>
+    new Response("Tidak ditemukan", { status: 404, headers: { "cache-control": "no-store" } })
+
+  // Path tetap: Google tidak memakai SVG, dan nama ber-hash berubah tiap build.
+  const handleFavicon = async (): Promise<Response> => {
+    const bytes = await fileBytes(FAVICON_ICO_PATH)
+    return bytes === null
+      ? missingFile()
+      : new Response(bytes, { headers: { "content-type": "image/x-icon", "cache-control": "public, max-age=86400" } })
+  }
+
+  const handleIconSvg = async (request: Request): Promise<Response> => {
+    const bytes = await fileBytes(ICON_SVG_PATH)
+    return bytes === null
+      ? missingFile()
+      : compress(request, new Response(bytes, {
+        headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" }
+      }))
+  }
+
   const handleAsset = (request: Request): Response | null => {
     if (client === null) return null
     const pathname = new URL(request.url).pathname
@@ -244,6 +275,8 @@ export const runWeb = Effect.gen(function*() {
           "/sitemap.xml": handleSitemap,
           "/og.webp": handleOg,
           "/og.svg": handleOgSvg,
+          "/favicon.ico": handleFavicon,
+          "/icon.svg": handleIconSvg,
           "/api/screen": { GET: (request) => respond(request, api.screen(request.url)) },
           "/api/pools": { GET: (request) => respond(request, api.pools(request.url)) },
           "/api/radar": { GET: (request) => respond(request, api.radar) },
