@@ -12,8 +12,10 @@ import { resetOwnLabels, setOwnLabels } from "../../src/wallets/ownLabels.ts"
 
 const identity = { label: null, categoryId: null, usernames: {}, tags: [] }
 const named = (site: string, username: string) => ({ ...identity, usernames: { [site]: { username } } })
+// Harus lebih baru dari batas dua hari, supaya pembacaan pemilik yang gagal masih dicoba lagi.
+const recent = new Date().toISOString()
 const wire = (actionId: string, type: string, usdVolume = 10, traderAddress = "wallet") =>
-  ({ actionId, type, traderAddress, txHash: `tx-${actionId}`, usdVolume, amount: 5, timestamp: "2026-12-26T07:00:00.000Z" })
+  ({ actionId, type, traderAddress, txHash: `tx-${actionId}`, usdVolume, amount: 5, timestamp: recent })
 const trade = (id: string, tradedAt: number): Trade =>
   ({ id, side: "sell", trader: toTrader("wallet", ["whale"], null), valueUsd: 1, amount: 1, tradedAt, signature: id, ownership: "confirmed" })
 
