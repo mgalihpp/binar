@@ -101,8 +101,8 @@ export const alertMessage = (hit: RadarHit, report: TokenReport | null, now: num
 }
 
 /** Semua trade dalam satu pesan berasal dari token yang sama. */
-export const tradeAlertMessage = ({ mint, symbol }: Pick<TradeAlert, "mint" | "symbol">, alerts: ReadonlyArray<TradeAlert>): RichMessage => ({
-  html: tradeAlertHtml(symbol, alerts),
+export const tradeAlertMessage = ({ mint, symbol }: Pick<TradeAlert, "mint" | "symbol">, alerts: ReadonlyArray<TradeAlert>, supply: number | null): RichMessage => ({
+  html: tradeAlertHtml(symbol, alerts, supply),
   keyboard: [[
     { text: `${ICON.token} ${say("Cek token", "Check token")}`, callback_data: `${TOKEN_ACTION}${mint}` },
     { text: `${ICON.alertOff} ${say("Matikan alert ini", "Turn off this alert")}`, callback_data: `${MUTE_ACTION}${mint}` }

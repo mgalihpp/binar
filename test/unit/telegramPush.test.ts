@@ -29,6 +29,7 @@ beforeEach(() => {
   calls = []
   answers = []
   globalThis.fetch = (async (url: string, init: RequestInit) => {
+    if (String(url).includes("/api/token/")) return Response.json({ token: { priceUsd: 2, marketCap: 2_000 } })
     calls.push({ url, params: init.body as URLSearchParams })
     return answers.shift() ?? Response.json({ ok: true, result: {} })
   }) as unknown as typeof fetch
@@ -71,6 +72,7 @@ test("satu pesan per token, tanpa mengulang trade yang sudah dikirim", async () 
   const { html } = JSON.parse(calls[0]?.params.get("rich_message") ?? "")
   expect(html).toContain("tx-1")
   expect(html).toContain("tx-2")
+  expect(html).toContain("MC $900K · $900")
   expect(html).toContain('<tg-time unix="1766800000" format="T">')
   expect(html).toContain("&lt;b&gt;TOK")
   expect(calls[0]?.params.get("reply_markup")).toContain("https://tideonix.example/token/MintA#trades")

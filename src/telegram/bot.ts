@@ -214,7 +214,11 @@ const TRADE_CHECK_SECONDS = 10
 const TRADE_CHECK_TIMEOUT = "20 seconds"
 
 /** Aturannya dibaca ulang tiap kali, karena bisa diubah dari web kapan saja. */
-export const makeTradeAlertCheck = (file: Pick<RuleFile, "read">, findTraders: FindTraders) => {
+export const makeTradeAlertCheck = (
+  file: Pick<RuleFile, "read">,
+  findTraders: FindTraders,
+  findSupply: (mint: string) => Promise<number | null>
+) => {
   const watch = makeTradeWatcher(findTraders)
   return Effect.gen(function*() {
     const telegram = yield* TelegramApi
@@ -226,9 +230,12 @@ export const makeTradeAlertCheck = (file: Pick<RuleFile, "read">, findTraders: F
     )
     for (const [token, trades] of Map.groupBy(alerts, ({ mint }) => mint)) {
       const [first] = trades
-      if (first !== undefined) yield* telegram.send(tradeAlertMessage({ mint: token, symbol: first.symbol }, trades)).pipe(
-        Effect.catch((error) => Effect.logWarning(tell(error.words)))
-      )
+      if (first !== undefined) {
+        const supply = yield* Effect.promise(() => findSupply(token)).pipe(Effect.catch(() => Effect.succeed(null)))
+        yield* telegram.send(tradeAlertMessage({ mint: token, symbol: first.symbol }, trades, supply)).pipe(
+          Effect.catch((error) => Effect.logWarning(tell(error.words)))
+        )
+      }
     }
   })
 }
@@ -236,7 +243,14 @@ export const makeTradeAlertCheck = (file: Pick<RuleFile, "read">, findTraders: F
 const watchTradesForever = Effect.gen(function*() {
   const tideonix = yield* Tideonix
   const run = Effect.runPromiseWith(yield* Effect.context<never>())
-  yield* makeTradeAlertCheck(ruleFile, (mint, signatures, signal) => run(tideonix.traders(mint as Address, signatures), { signal })).pipe(
+  yield* makeTradeAlertCheck(
+    ruleFile,
+    (mint, signatures, signal) => run(tideonix.traders(mint as Address, signatures), { signal }),
+    (mint) => run(tideonix.summary(mint as Address).pipe(
+      Effect.map(({ token }) => (token !== null && token.priceUsd > 0 && token.marketCap > 0 ? token.marketCap / token.priceUsd : null)),
+      Effect.catch(() => Effect.succeed(null))
+    ))
+  ).pipe(
     Effect.catch((error) => Effect.logWarning(tell(error.words))),
     Effect.andThen(Effect.sleep(Duration.seconds(TRADE_CHECK_SECONDS))),
     Effect.forever

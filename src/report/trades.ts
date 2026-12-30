@@ -1,5 +1,5 @@
-import { feePayerApp, type Trade, type Trader, type TraderKind, type WatchedGroup } from "../domain/Trade.ts"
-import { shortAddress } from "./format.ts"
+import { feePayerApp, type Trade, type Trader, type TraderKind, tradeMarketCap, tradePrice, type WatchedGroup } from "../domain/Trade.ts"
+import { price, shortAddress, usd } from "./format.ts"
 import { say } from "./language.ts"
 
 export const KIND_LABELS: Record<TraderKind, () => string> = {
@@ -20,3 +20,12 @@ export const traderName = ({ address, name, twitter }: Trader): string => {
   return twitter === null ? name ?? shortAddress(address) : `@${twitter}`
 }
 export const sideLabel = (side: Trade["side"]): string => (side === "buy" ? say("Beli", "Buy") : say("Jual", "Sell"))
+
+/** Harga saat trade, plus market cap bila suplainya diketahui. Null bila harganya tidak bisa dihitung. */
+export const tradeLevelText = (trade: Trade, supply: number | null): string | null => {
+  const priceUsd = tradePrice(trade)
+  if (priceUsd === null) return null
+  const marketCap = tradeMarketCap(trade, supply)
+  const priceText = `$${price(priceUsd)}`
+  return marketCap === null ? priceText : `MC ${usd(marketCap)} · ${priceText}`
+}

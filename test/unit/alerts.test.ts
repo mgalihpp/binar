@@ -83,7 +83,7 @@ test("bot mengirim trade baru yang cocok saja, dan diam selama alert dimatikan",
     const check = makeTradeAlertCheck({ read: Effect.succeed([rule({ sides: ["sell"] })]) }, async (_, signatures) => {
       if (isRpcDown) throw new Error("RPC mati")
       return signatures.map((signature) => ({ signature, buyer: "paus<b>", seller: "paus<b>" }))
-    }).pipe(
+    }, async () => 1_000).pipe(
       Effect.provideService(TelegramApi, telegram),
       Effect.provideService(AlertSwitch, isOn)
     )
@@ -105,6 +105,7 @@ test("bot mengirim trade baru yang cocok saja, dan diam selama alert dimatikan",
     expect(sent).toHaveLength(1)
   }))
   expect(sent[0]?.html).toContain("tx-jual")
+  expect(sent[0]?.html).toContain("MC $240K · $240")
   expect(sent[0]?.html).not.toContain("tx-beli")
   expect(JSON.stringify(sent[0]?.keyboard)).toContain(`${MUTE_ACTION}${MINT}`)
 })

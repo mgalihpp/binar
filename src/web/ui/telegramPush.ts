@@ -5,6 +5,7 @@ import { say } from "../../report/language.ts"
 import { tokenLinks } from "../../report/links.ts"
 import { tradeAlertHtml } from "../../report/tradeAlertHtml.ts"
 import { pathOf } from "./data.ts"
+import { readSupply } from "./tokenSupply.ts"
 
 export interface TelegramBot {
   readonly token: string
@@ -204,7 +205,7 @@ export const pushAlerts = async (alerts: ReadonlyArray<TradeAlert>): Promise<voi
   if (link === null || !link.isOn) return
   for (const [mint, trades] of Map.groupBy(await claim(alerts), (alert) => alert.mint)) {
     const symbol = trades[0]?.symbol ?? ""
-    await send(link, tradeAlertHtml(symbol, trades), [
+    await send(link, tradeAlertHtml(symbol, trades, await readSupply(mint)), [
       // Telegram menolak tombol yang mengarah ke localhost.
       ...(location.protocol === "https:" ? [{ text: say("Buka di Tideonix", "Open in Tideonix"), url: `${location.origin}${pathOf({ page: "token", address: mint, tab: "trades" })}` }] : []),
       ...tokenLinks(mint).filter(({ label }) => label === "DexScreener").map(({ href, label }) => ({ text: label, url: href }))

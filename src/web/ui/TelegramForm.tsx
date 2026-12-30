@@ -27,6 +27,7 @@ const Preview = () => (
     <figcaption>{say("Contoh pesan yang kamu terima", "What you'll receive")}</figcaption>
     <div>
       <p>🟢 <b>{say("Beli", "Buy")} <span>$12.3K</span> SOL</b></p>
+      <p>MC $36.7B · $61.5</p>
       <p><span>{say("Nama trader", "Trader name")}</span>, Whale, {say("14.32.05", "14:32:05")}</p>
     </div>
   </figure>

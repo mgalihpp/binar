@@ -6,7 +6,7 @@ import type { TradeAlert } from "../../domain/TradeAlert.ts"
 import type { Words } from "../../domain/Words.ts"
 import { usd } from "../../report/format.ts"
 import { say, tell } from "../../report/language.ts"
-import { sideLabel, traderName } from "../../report/trades.ts"
+import { sideLabel, tradeLevelText, traderName } from "../../report/trades.ts"
 import { playSound } from "./alertSound.ts"
 import { tradeStream } from "../../wallets/jupiterStream.ts"
 import { addHistory, alertState, syncRules, useAlerts } from "./alertStore.ts"
@@ -15,7 +15,18 @@ import { findTraders } from "./findTraders.ts"
 import icon from "./icon.svg"
 import { Elapsed, Icon, TokenIcon } from "./parts.tsx"
 import { pushAlerts } from "./telegramPush.ts"
+import { cachedSupply, readSupply } from "./tokenSupply.ts"
 import { KindBadges, sideTone, WalletFace } from "./trader.tsx"
+
+const useSupply = (mint: string): number | null => {
+  const [supply, setSupply] = useState<number | null>(() => cachedSupply(mint) ?? null)
+  useEffect(() => {
+    let live = true
+    void readSupply(mint).then((value) => { if (live) setSupply(value) })
+    return () => { live = false }
+  }, [mint])
+  return supply
+}
 
 const CHECK_TIMEOUT_MS = 15_000
 const MAX_TOASTS = 4
@@ -25,13 +36,14 @@ const HOST_CHECK_MS = 250
 
 const titleOf = ({ symbol, trade }: TradeAlert): string => `${sideLabel(trade.side)} ${usd(trade.valueUsd)} ${symbol}`
 
-const notify = (alerts: ReadonlyArray<TradeAlert>): void => {
+const notify = async (alerts: ReadonlyArray<TradeAlert>): Promise<void> => {
   const [first] = alerts
   if (first === undefined || !alertState().look.isNotifying || document.visibilityState === "visible") return
   if (!("Notification" in window) || Notification.permission !== "granted") return
   const others = alerts.length === 1 ? "" : say(`, dan ${alerts.length - 1} trade lain`, `, and ${alerts.length - 1} more`)
+  const level = tradeLevelText(first.trade, await readSupply(first.mint))
   try {
-    const notification = new Notification(titleOf(first), { body: `${traderName(first.trade.trader)}${others}`, icon })
+    const notification = new Notification(titleOf(first), { body: `${traderName(first.trade.trader)}${level === null ? "" : ` · ${level}`}${others}`, icon })
     notification.onclick = () => {
       window.focus()
       notification.close()
@@ -50,7 +62,7 @@ export const showAlerts = (alerts: ReadonlyArray<TradeAlert>): void => {
   if (first === undefined) return
   const { buySound, sellSound, volume } = alertState().look
   void playSound(first.trade.side, first.trade.side === "buy" ? buySound : sellSound, volume).catch(() => {})
-  notify(alerts)
+  void notify(alerts)
   for (const listener of toastListeners) listener(alerts)
 }
 
@@ -92,7 +104,9 @@ const Toast = ({ onClose, seconds, shown: { alert, shownAt } }: { shown: AlertSh
     const timer = setTimeout(() => close.current(), shownAt + seconds * 1000 - Date.now())
     return () => clearTimeout(timer)
   }, [seconds, shownAt])
-  const { icon, symbol, trade } = alert
+  const { icon, mint, symbol, trade } = alert
+  const supply = useSupply(mint)
+  const level = tradeLevelText(trade, supply)
   return (
     <li className="toast">
       <button type="button" className="toast-main" onClick={() => { onClose(); visitAlert(alert) }}>
@@ -103,6 +117,7 @@ const Toast = ({ onClose, seconds, shown: { alert, shownAt } }: { shown: AlertSh
         <span className="stack">
           <b><span className={sideTone(trade.side)}>{sideLabel(trade.side)} {usd(trade.valueUsd)}</span> {symbol}</b>
           <span className="trader"><WalletFace avatar={trade.trader.avatar ?? null} emoji={trade.trader.emoji ?? null} /><span className="wallet-name">{traderName(trade.trader)}</span><KindBadges trader={trade.trader} /></span>
+          {level === null ? null : <span className="toast-level">{level}</span>}
         </span>
         <small><Elapsed since={trade.tradedAt} /></small>
       </button>
