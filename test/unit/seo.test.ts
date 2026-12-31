@@ -166,7 +166,8 @@ test("halaman 404 punya status 404, noindex, tautan balik, dan meng-escape canon
 
 test("robots.txt dan sitemap.xml memakai origin serta alamat yang di-escape", () => {
   expect(robotsTxt(ORIGIN)).toContain(`Sitemap: ${ORIGIN}/sitemap.xml`)
-  expect(robotsTxt(ORIGIN)).toContain("Disallow: /api/")
+  expect(robotsTxt(ORIGIN)).toContain("Allow: /")
+  expect(robotsTxt(ORIGIN)).not.toContain("Disallow: /api/")
   const xml = sitemapXml(ORIGIN, [
     { path: "/", lastmod: capturedAt },
     { path: `/token/${pool.address}` }

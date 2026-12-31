@@ -516,7 +516,6 @@ export const robotsTxt = (origin: string): string =>
   [
     "User-agent: *",
     "Allow: /",
-    "Disallow: /api/",
     "",
     `Sitemap: ${origin}/sitemap.xml`,
     ""
