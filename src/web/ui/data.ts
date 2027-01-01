@@ -1,6 +1,6 @@
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
-import { applyLivePrice, type Candle, joinCandles, repairCandles, yPerXFromUsd } from "../../domain/Chart.ts"
+import { acceptsLivePrice, applyLivePrice, type Candle, joinCandles, keepsLiveTick, repairCandles, yPerXFromUsd } from "../../domain/Chart.ts"
 import type { Pool, Timeframe } from "../../domain/Pool.ts"
 import type { TradeAlert } from "../../domain/TradeAlert.ts"
 import { type Words, words } from "../../domain/Words.ts"
@@ -257,10 +257,9 @@ export const useLiveCandles = (pool: Pool, timeframe: Timeframe, history: Readon
       const tick = current.at(-1)
       const last = (data ?? NO_CANDLES).at(-1)
       if (tick === undefined || last === undefined) return NO_CANDLES
-      if (tick.openedAt > last.openedAt) return current
-      if (tick.openedAt < last.openedAt) return NO_CANDLES
       // Poll yang masih tertinggal tidak boleh menghapus harga live yang sudah lebih jauh.
-      return tick.high > last.high || tick.low < last.low || tick.close !== last.close ? current : NO_CANDLES
+      // Wick yang meleset jauh dari candle sekitarnya dibuang, karena poll tidak akan pernah mengakuinya.
+      return keepsLiveTick(tick, last, joinCandles([historyRef.current, data ?? NO_CANDLES])) ? current : NO_CANDLES
     })
   }, [data])
   useEffect(() => {
@@ -268,8 +267,11 @@ export const useLiveCandles = (pool: Pool, timeframe: Timeframe, history: Readon
     setStreamed(false)
     return tradeStream.watch(pool.base.address, (trade) => {
       if (trade.type !== "buy" && trade.type !== "sell") return
+      // Harga yang Jupiter tandai tidak sah bisa meleset jauh, lalu wick-nya menahan sumbu sampai menit berganti.
+      if (trade.isValidPrice === false) return
       const price = yPerXFromUsd(trade.amount > 0 ? trade.usdVolume / trade.amount : 0, pool.quote.priceUsd, pool.baseIsX)
       if (price === null) return
+      if (!acceptsLivePrice(joinCandles([historyRef.current, polledRef.current]), price)) return
       const at = Date.parse(trade.timestamp)
       if (!Number.isFinite(at)) return
       setStreamed(true)

@@ -44,6 +44,36 @@ const withinJump = (value: number, ref: number): boolean =>
 /** Harga live yang melonjak jauh dari candle terakhir dibuang, supaya satu trade rusak tidak meregangkan sumbu. */
 export const isPlausiblePrice = (price: number, ref: number): boolean => withinJump(price, ref)
 
+const median = (values: ReadonlyArray<number>): number => {
+  const sorted = values.toSorted((a, b) => a - b)
+  return sorted[Math.floor(sorted.length / 2)] ?? 0
+}
+
+/**
+ * Gerak live yang masih masuk akal dibanding rentang candle belakangan.
+ * Trade yang ditandai harga tidak sah bisa meleset beberapa puluh persen, jauh di bawah batas 25 kali.
+ */
+export const liveMoveLimit = (candles: ReadonlyArray<Candle>): number => {
+  const ranges = candles.slice(-30).flatMap((candle) => candle.close > 0 ? [(candle.high - candle.low) / candle.close] : [])
+  return Math.min(MAX_CANDLE_JUMP - 1, Math.max(median(ranges) * 10, 0.02))
+}
+
+/** Harga live harus dekat dengan candle terakhir, bukan hanya di bawah lonjakan 25 kali. */
+export const acceptsLivePrice = (candles: ReadonlyArray<Candle>, price: number): boolean => {
+  const ref = candles.at(-1)?.close
+  if (ref === undefined) return price > 0
+  if (!isPlausiblePrice(price, ref)) return false
+  return Math.abs(price / ref - 1) <= liveMoveLimit(candles)
+}
+
+/** Tick live yang wick-nya sudah tidak masuk akal dibuang, supaya poll mengembalikan candle yang benar. */
+export const keepsLiveTick = (tick: Candle, polled: Candle, recent: ReadonlyArray<Candle>): boolean => {
+  if (tick.openedAt > polled.openedAt) return acceptsLivePrice(recent, tick.close)
+  if (tick.openedAt < polled.openedAt) return false
+  if (!acceptsLivePrice(recent, tick.high) || !acceptsLivePrice(recent, tick.low) || !acceptsLivePrice(recent, tick.close)) return false
+  return tick.high > polled.high || tick.low < polled.low || tick.close !== polled.close
+}
+
 /**
  * Mengembalikan open, close, high, dan low yang melonjak jauh dari harga sekitarnya.
  * Gerak besar yang bertahan di candle berikutnya tetap dipakai.

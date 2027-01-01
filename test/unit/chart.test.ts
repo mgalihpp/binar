@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { applyLivePrice, type Candle, closesAt, joinCandles, orientCandle, repairCandles, tweenCandle, yPerXFromUsd } from "../../src/domain/Chart.ts"
+import { acceptsLivePrice, applyLivePrice, type Candle, closesAt, joinCandles, keepsLiveTick, orientCandle, repairCandles, tweenCandle, yPerXFromUsd } from "../../src/domain/Chart.ts"
 
 const candle: Candle = { openedAt: 1, open: 4, high: 8, low: 2, close: 5, volumeUsd: 10 }
 
@@ -64,6 +64,22 @@ test("kenaikan yang bertahan di candle berikutnya tidak dianggap data rusak", ()
 test("harga live yang melonjak jauh dari candle terakhir diabaikan", () => {
   const first: Candle = { openedAt: 60_000, open: 2, high: 2, low: 2, close: 2, volumeUsd: 10 }
   expect(applyLivePrice([first], "1m", 90_000, 2000)).toEqual([first])
+})
+
+test("harga live yang meleset jauh dari rentang candle belakangan diabaikan", () => {
+  const quiet = (openedAt: number): Candle => ({ openedAt, open: 60.6, high: 60.62, low: 60.58, close: 60.6, volumeUsd: 10 })
+  const recent = [quiet(1), quiet(2), quiet(3)]
+  expect(acceptsLivePrice(recent, 60.7)).toBe(true)
+  expect(acceptsLivePrice(recent, 40.8)).toBe(false)
+  expect(acceptsLivePrice(recent, 53)).toBe(false)
+})
+
+test("tick live yang wick-nya meleset dibuang supaya poll mengembalikan candle", () => {
+  const quiet = (openedAt: number, low = 60.58): Candle => ({ openedAt, open: 60.6, high: 60.62, low, close: 60.6, volumeUsd: 10 })
+  const polled = quiet(3)
+  const recent = [quiet(1), quiet(2), polled]
+  expect(keepsLiveTick({ ...polled, low: 40.8, close: 60.6 }, polled, recent)).toBe(false)
+  expect(keepsLiveTick({ ...polled, high: 60.7, close: 60.68 }, polled, recent)).toBe(true)
 })
 
 test("candle bergerak di antara nilai lama dan baru tanpa menembus open atau close", () => {

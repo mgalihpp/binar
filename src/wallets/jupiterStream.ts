@@ -6,6 +6,8 @@ export interface WireTrade {
   readonly usdVolume: number
   readonly amount: number
   readonly timestamp: string
+  /** False bila Jupiter sendiri tidak mempercayai harga trade ini. */
+  readonly isValidPrice?: boolean
   readonly walletCategories?: ReadonlyArray<string>
 }
 
