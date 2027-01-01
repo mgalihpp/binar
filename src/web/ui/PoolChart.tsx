@@ -229,26 +229,42 @@ const CandleCanvas = ({ candles, follow, indicators, label, measure, onFollowCha
     formatKey.current = ""
     momentumVisible.current = null
     drawnChart.chart.subscribeCrosshairMove(({ time }) => onPick(time === undefined ? null : toMs(time)))
-    const pan = { x: 0, active: false }
+    const canvas = box.current
+    let settleFrame = 0
+    const pan = { x: 0, active: false, priceScale: false }
+    const onPriceScale = (clientX: number) => clientX >= canvas.getBoundingClientRect().right - drawnChart.prices.priceScale().width()
+    const settlePrice = () => {
+      if (!followRef.current) return
+      const last = drawn.current.at(-1)
+      if (last !== undefined) followPrice(drawnChart.prices.priceScale(), last)
+    }
     const stopFollow = () => {
       if (followRef.current) onFollowChange(false)
     }
     const onPointerDown = (event: PointerEvent) => {
       pan.x = event.clientX
       pan.active = true
+      pan.priceScale = onPriceScale(event.clientX)
     }
     const onPointerMove = (event: PointerEvent) => {
-      if (!pan.active || Math.abs(event.clientX - pan.x) < 6) return
+      if (!pan.active || pan.priceScale || Math.abs(event.clientX - pan.x) < 6) return
       pan.active = false
       stopFollow()
     }
     const onPointerUp = () => {
+      const scaled = pan.priceScale
       pan.active = false
+      pan.priceScale = false
+      if (scaled) settlePrice()
     }
     const onWheel = (event: WheelEvent) => {
+      if (onPriceScale(event.clientX)) {
+        cancelAnimationFrame(settleFrame)
+        settleFrame = requestAnimationFrame(settlePrice)
+        return
+      }
       if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) stopFollow()
     }
-    const canvas = box.current
     canvas.addEventListener("pointerdown", onPointerDown)
     canvas.addEventListener("pointermove", onPointerMove)
     canvas.addEventListener("pointerup", onPointerUp)
@@ -257,6 +273,7 @@ const CandleCanvas = ({ candles, follow, indicators, label, measure, onFollowCha
     onReady(drawnChart.chart)
     return () => {
       cancelAnimationFrame(frame.current)
+      cancelAnimationFrame(settleFrame)
       canvas.removeEventListener("pointerdown", onPointerDown)
       canvas.removeEventListener("pointermove", onPointerMove)
       canvas.removeEventListener("pointerup", onPointerUp)
@@ -360,7 +377,6 @@ const CandleCanvas = ({ candles, follow, indicators, label, measure, onFollowCha
     const count = drawn.current.length
     const width = range === null ? visibleBars(timeframe) : range.to - range.from
     const to = count - 1 + RIGHT_OFFSET
-    handles.current.prices.priceScale().applyOptions({ autoScale: true })
     timeScale.applyOptions({ shiftVisibleRangeOnNewBar: true })
     timeScale.setVisibleLogicalRange({ from: to - width, to })
   }, [follow, timeframe])
