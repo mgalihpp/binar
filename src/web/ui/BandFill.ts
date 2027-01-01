@@ -9,7 +9,7 @@ export interface BandFillPoint {
 /** Mengisi warna di antara dua garis. lightweight-charts tidak punya bawaannya. */
 export class BandFill implements ISeriesPrimitive<Time> {
   private readonly color: string
-  private points: ReadonlyArray<BandFillPoint> = []
+  private bands: ReadonlyArray<ReadonlyArray<BandFillPoint>> = []
   private host: SeriesAttachedParameter<Time, SeriesType> | null = null
   private readonly views: ReadonlyArray<IPrimitivePaneView>
 
@@ -34,22 +34,29 @@ export class BandFill implements ISeriesPrimitive<Time> {
   }
 
   setData(points: ReadonlyArray<BandFillPoint>): void {
-    this.points = points
+    this.setBands(points.length === 0 ? [] : [points])
+  }
+
+  /** Tiap potongan diisi terpisah, supaya celah antar tren tidak ikut tertutup. */
+  setBands(bands: ReadonlyArray<ReadonlyArray<BandFillPoint>>): void {
+    this.bands = bands
     this.host?.requestUpdate()
   }
 
   private fill(context: CanvasRenderingContext2D): void {
     if (this.host === null) return
     const { chart, series } = this.host
-    const edge = (side: "upper" | "lower") =>
-      this.points.flatMap((point) => {
-        const x = chart.timeScale().timeToCoordinate(point.time)
-        const y = series.priceToCoordinate(point[side])
-        return x === null || y === null ? [] : [{ x, y }]
-      })
-    context.beginPath()
-    for (const { x, y } of [...edge("upper"), ...edge("lower").reverse()]) context.lineTo(x, y)
     context.fillStyle = this.color
-    context.fill()
+    for (const points of this.bands) {
+      const edge = (side: "upper" | "lower") =>
+        points.flatMap((point) => {
+          const x = chart.timeScale().timeToCoordinate(point.time)
+          const y = series.priceToCoordinate(point[side])
+          return x === null || y === null ? [] : [{ x, y }]
+        })
+      context.beginPath()
+      for (const { x, y } of [...edge("upper"), ...edge("lower").reverse()]) context.lineTo(x, y)
+      context.fill()
+    }
   }
 }

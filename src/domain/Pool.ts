@@ -1,6 +1,6 @@
 import type { Address } from "@solana/addresses"
 
-export const TIMEFRAMES = ["5m", "30m", "1h", "2h", "4h", "12h", "24h"] as const
+export const TIMEFRAMES = ["1m", "5m", "30m", "1h", "2h", "4h", "12h", "24h"] as const
 export type Timeframe = (typeof TIMEFRAMES)[number]
 
 export interface TokenWarning {

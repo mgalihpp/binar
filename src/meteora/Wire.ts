@@ -117,6 +117,11 @@ export type WireDlmmPool = typeof DlmmPool.Type
 
 export const DlmmPage = Schema.Struct({ data: Schema.Array(DlmmPool) })
 
+export const PoolSides = Schema.Struct({
+  token_x: Schema.Struct({ address: SolanaAddress, price: Schema.Number }),
+  token_y: Schema.Struct({ address: SolanaAddress, price: Schema.Number })
+})
+
 export const OhlcvPage = Schema.Struct({
   data: Schema.Array(Schema.Struct({
     timestamp: Schema.Number,

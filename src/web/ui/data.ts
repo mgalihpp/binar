@@ -5,6 +5,7 @@ import type { Pool, Timeframe } from "../../domain/Pool.ts"
 import type { TradeAlert } from "../../domain/TradeAlert.ts"
 import { type Words, words } from "../../domain/Words.ts"
 import { cycleSort, type Direction, flipSort, parseSorting, type Sorting, toggleSort } from "./poolSort.ts"
+import { geckoMinuteParams, geckoMinuteUrl, readMinutePage, toMinuteCandles } from "../../gecko/ohlcv.ts"
 import { DATA_API, ohlcvParams, toCandles } from "../../meteora/ohlcv.ts"
 
 const REFRESH_MS = 60_000
@@ -220,9 +221,19 @@ export const usePoll = <A>(key: string | null, everyMs: number, read: (signal: A
   return poll.key === key ? poll : NOT_POLLED
 }
 
-/** Candle terbaru, langsung dari Meteora supaya tidak tertahan cache server. */
-export const useLiveCandles = ({ address, kind }: Pick<Pool, "address" | "kind">, timeframe: Timeframe): LiveCandles => {
-  const { data, isLive } = usePoll(`${kind}:${address}:${timeframe}`, LIVE_MS, async (signal) => {
+/** Candle terbaru, langsung dari sumbernya supaya tidak tertahan cache server. */
+export const useLiveCandles = (pool: Pool, timeframe: Timeframe): LiveCandles => {
+  const { address, kind } = pool
+  const tokenX = pool.baseIsX ? pool.base.address : pool.quote.address
+  const { data, isLive } = usePoll(`${kind}:${address}:${timeframe}`, timeframe === "1m" ? 15_000 : LIVE_MS, async (signal) => {
+    if (timeframe === "1m") {
+      const params = new URLSearchParams(geckoMinuteParams(LIVE_CANDLES))
+      const response = await fetch(`${geckoMinuteUrl(address)}?${params}`, { signal })
+      if (!response.ok) throw new Error(String(response.status))
+      const page = readMinutePage(await response.json())
+      if (page === null) throw new Error("gecko")
+      return toMinuteCandles(page, tokenX, pool.quote.priceUsd)
+    }
     const params = new URLSearchParams(ohlcvParams(timeframe, Date.now(), LIVE_CANDLES))
     const response = await fetch(`${DATA_API[kind]}/pools/${address}/ohlcv?${params}`, { signal })
     if (!response.ok) throw new Error(String(response.status))

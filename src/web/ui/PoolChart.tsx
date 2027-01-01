@@ -1,17 +1,19 @@
 import { CandlestickSeries, ColorType, createChart, HistogramSeries, type IChartApi, type ISeriesApi, LineSeries, LineStyle, TickMarkType, type Time, type UTCTimestamp } from "lightweight-charts"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { type Candle, joinCandles, orientCandle, type PoolCandles, scaleCandle } from "../../domain/Chart.ts"
-import { BOLLINGER, bollinger, type BollingerPoint, STOCHASTIC, stochastic, type StochasticPoint } from "../../domain/Indicators.ts"
+import { BOLLINGER, bollinger, type BollingerPoint, STOCHASTIC, stochastic, type StochasticPoint, SUPERTREND, supertrend, type SupertrendPoint, type SupertrendTrend } from "../../domain/Indicators.ts"
 import { isCommonQuote, type Pool, SOL_MINT, type Timeframe, TIMEFRAMES } from "../../domain/Pool.ts"
 import { price, signedPercent, timeframeLabel, usd } from "../../report/format.ts"
 import { currentLanguage, say, tell } from "../../report/language.ts"
-import { BandFill } from "./BandFill.ts"
+import { BandFill, type BandFillPoint } from "./BandFill.ts"
 import { useHold, useLiveCandles, useRemote, useSavedChoice } from "./data.ts"
 import { Choice, Menu } from "./Menu.tsx"
 import { Bone, Icon } from "./parts.tsx"
 
 const DAY_MS = 86_400_000
 const FIRST_VISIBLE = 60
+/** 1m memakai lebih banyak candle supaya jendela awalnya mirip 5m. */
+const FIRST_VISIBLE_1M = 300
 const MIN_VISIBLE = 10
 const ZOOM_STEP = 1.5
 
@@ -58,6 +60,7 @@ type Switch = (typeof SWITCH)[number]
 
 const INDICATORS = {
   bands: { name: () => "Bollinger Bands", settings: `${BOLLINGER.length}, ${BOLLINGER.deviations}` },
+  trend: { name: () => "Supertrend", settings: `${SUPERTREND.length}, ${SUPERTREND.multiplier}` },
   momentum: { name: () => say("Stokastik", "Stochastic"), settings: `${STOCHASTIC.length}, ${STOCHASTIC.smoothK}, ${STOCHASTIC.smoothD}` }
 } as const
 type IndicatorKey = keyof typeof INDICATORS
@@ -66,11 +69,22 @@ const INDICATOR_KEYS = Object.keys(INDICATORS) as ReadonlyArray<IndicatorKey>
 /** Null bila indikatornya dimatikan. */
 interface Indicators {
   readonly bands: ReadonlyArray<BollingerPoint> | null
+  readonly trend: ReadonlyArray<SupertrendPoint> | null
   readonly momentum: ReadonlyArray<StochasticPoint> | null
 }
 
 const BAND_LINES = ["upper", "middle", "lower"] as const
 const STOCHASTIC_LIMITS = { upper: 80, lower: 20 } as const
+
+const trendSegments = (points: ReadonlyArray<SupertrendPoint>): ReadonlyArray<{ readonly trend: SupertrendTrend; readonly points: SupertrendPoint[] }> => {
+  const segments: Array<{ trend: SupertrendTrend; points: SupertrendPoint[] }> = []
+  for (const point of points) {
+    const last = segments.at(-1)
+    if (last === undefined || last.trend !== point.trend) segments.push({ trend: point.trend, points: [point] })
+    else last.points.push(point)
+  }
+  return segments
+}
 
 interface Handles {
   readonly chart: IChartApi
@@ -78,6 +92,9 @@ interface Handles {
   readonly volumes: ISeriesApi<"Histogram">
   readonly bands: Readonly<Record<(typeof BAND_LINES)[number], ISeriesApi<"Line">>>
   readonly bandFill: BandFill
+  readonly trendLines: Array<ISeriesApi<"Line">>
+  readonly trendUpFill: BandFill
+  readonly trendDownFill: BandFill
   readonly stochasticFill: BandFill
   readonly k: ISeriesApi<"Line">
   readonly d: ISeriesApi<"Line">
@@ -112,6 +129,8 @@ const draw = (box: HTMLElement): Handles => {
   const addLine = (name: string, pane: number) =>
     chart.addSeries(LineSeries, { color: color(name), lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, pane)
   const bands = { upper: addLine("--bad", 0), middle: addLine("--primary", 0), lower: addLine("--good", 0) }
+  // lightweight-charts menyambung garis melewati titik kosong, jadi tiap tren dapat garisnya sendiri.
+  const trendLines: Array<ISeriesApi<"Line">> = []
   const [k, d] = [addLine("--primary", 1), addLine("--warn", 1)]
   // Skalanya tetap 0 sampai 100, supaya batas 20 dan 80 selalu di tempat yang sama.
   for (const series of [k, d]) series.applyOptions({ lastValueVisible: true })
@@ -119,14 +138,18 @@ const draw = (box: HTMLElement): Handles => {
   d.applyOptions({ priceFormat: { type: "custom", minMove: 1, formatter: (value: number) => value.toFixed(0) } })
   k.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.08 } })
   const bandFill = new BandFill(`${color("--primary")}14`)
+  const trendUpFill = new BandFill(`${good}1f`)
+  const trendDownFill = new BandFill(`${bad}1f`)
   const stochasticFill = new BandFill(`${color("--primary")}14`)
   bands.middle.attachPrimitive(bandFill)
+  prices.attachPrimitive(trendUpFill)
+  prices.attachPrimitive(trendDownFill)
   k.attachPrimitive(stochasticFill)
   for (const limit of Object.values(STOCHASTIC_LIMITS)) k.createPriceLine({ price: limit, color: color("--text-2"), lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false })
   const [main, lower] = chart.panes()
   main?.setStretchFactor(3)
   lower?.setStretchFactor(1)
-  return { chart, prices, volumes, bands, bandFill, stochasticFill, k, d, good, bad }
+  return { chart, prices, volumes, bands, bandFill, trendLines, trendUpFill, trendDownFill, stochasticFill, k, d, good, bad }
 }
 
 interface CandleCanvasProps {
@@ -136,9 +159,10 @@ interface CandleCanvasProps {
   readonly measure: Measure
   readonly onPick: (openedAt: number | null) => void
   readonly onReady: (chart: IChartApi | null) => void
+  readonly timeframe: Timeframe
 }
 
-const CandleCanvas = ({ candles, indicators, label, measure, onPick, onReady }: CandleCanvasProps) => {
+const CandleCanvas = ({ candles, indicators, label, measure, onPick, onReady, timeframe }: CandleCanvasProps) => {
   const box = useRef<HTMLDivElement>(null)
   const handles = useRef<Handles>(null)
   const isPlaced = useRef(false)
@@ -170,20 +194,47 @@ const CandleCanvas = ({ candles, indicators, label, measure, onPick, onReady }: 
     volumes.setData(candles.map(({ close, open, openedAt, volumeUsd }) => ({ time: toChartTime(openedAt), value: volumeUsd, color: `${close >= open ? good : bad}99` })))
     if (isPlaced.current) return
     isPlaced.current = true
-    chart.timeScale().setVisibleLogicalRange({ from: candles.length - FIRST_VISIBLE, to: candles.length + 1 })
-  }, [candles, measure])
+    const visible = timeframe === "1m" ? FIRST_VISIBLE_1M : FIRST_VISIBLE
+    chart.timeScale().setVisibleLogicalRange({ from: candles.length - visible, to: candles.length + 1 })
+  }, [candles, measure, timeframe])
 
   useEffect(() => {
     if (handles.current === null) return
-    const { bandFill, bands, chart, d, k, stochasticFill } = handles.current
+    const { bandFill, bands, chart, d, good, bad, k, stochasticFill, trendDownFill, trendLines, trendUpFill } = handles.current
     for (const line of BAND_LINES) bands[line].setData((indicators.bands ?? []).map((point) => ({ time: toChartTime(point.openedAt), value: point[line] })))
     bandFill.setData((indicators.bands ?? []).map(({ lower, openedAt, upper }) => ({ time: toChartTime(openedAt), upper, lower })))
+    const segments = trendSegments(indicators.trend ?? [])
+    while (trendLines.length > segments.length) {
+      const extra = trendLines.pop()
+      if (extra !== undefined) chart.removeSeries(extra)
+    }
+    while (trendLines.length < segments.length) {
+      trendLines.push(chart.addSeries(LineSeries, { lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }))
+    }
+    const bodies = new Map(candles.map((candle) => [candle.openedAt, (candle.open + candle.close) / 2]))
+    const upBands: BandFillPoint[][] = []
+    const downBands: BandFillPoint[][] = []
+    segments.forEach((segment, i) => {
+      const line = trendLines[i]
+      if (line === undefined) return
+      line.applyOptions({ color: segment.trend === "up" ? good : bad, lastValueVisible: i === segments.length - 1 })
+      line.setData(segment.points.map(({ openedAt, value }) => ({ time: toChartTime(openedAt), value })))
+      const band = segment.points.flatMap(({ openedAt, value }) => {
+        const body = bodies.get(openedAt)
+        if (body === undefined) return []
+        return [{ time: toChartTime(openedAt), upper: Math.max(body, value), lower: Math.min(body, value) }]
+      })
+      if (segment.trend === "up") upBands.push(band)
+      else downBands.push(band)
+    })
+    trendUpFill.setBands(upBands)
+    trendDownFill.setBands(downBands)
     const momentum = indicators.momentum ?? []
     stochasticFill.setData(momentum.map(({ openedAt }) => ({ time: toChartTime(openedAt), ...STOCHASTIC_LIMITS })))
     k.setData(momentum.map((point) => ({ time: toChartTime(point.openedAt), value: point.k })))
     d.setData(momentum.flatMap((point) => (point.d === null ? [] : [{ time: toChartTime(point.openedAt), value: point.d }])))
     chart.panes()[1]?.setVisible(indicators.momentum !== null)
-  }, [indicators])
+  }, [candles, indicators])
 
   return <div ref={box} className="canvas" role="img" aria-label={label} />
 }
@@ -201,6 +252,7 @@ interface LegendProps {
 const Legend = ({ candle, indicators, isLive, measure, pool, timeframe }: LegendProps) => {
   const { format } = MEASURES[measure]
   const band = indicators.bands?.find(({ openedAt }) => openedAt === candle.openedAt)
+  const trend = indicators.trend?.find(({ openedAt }) => openedAt === candle.openedAt)
   const momentum = indicators.momentum?.find(({ openedAt }) => openedAt === candle.openedAt)
   const change = (candle.close / candle.open - 1) * 100
   const tone = change < 0 ? "bad" : "good"
@@ -217,6 +269,12 @@ const Legend = ({ candle, indicators, isLive, measure, pool, timeframe }: Legend
           <p>
             <span>BB {INDICATORS.bands.settings}</span>
             {band === undefined ? null : <><span className="middle-value">{format(band.middle)}</span><span className="bad">{format(band.upper)}</span><span className="good">{format(Math.max(0, band.lower))}</span></>}
+          </p>
+        )}
+        {indicators.trend === null ? null : (
+          <p>
+            <span>ST {INDICATORS.trend.settings}</span>
+            {trend === undefined ? null : <span className={trend.trend === "up" ? "good" : "bad"}>{format(trend.value)}</span>}
           </p>
         )}
       </div>
@@ -264,7 +322,7 @@ const Plot = ({ candles, indicators, isLive, measure, onReady, pool, timeframe }
   return (
     <>
       <Legend candle={shown} indicators={indicators} isLive={isLive} measure={measure} pool={pool} timeframe={timeframe} />
-      <CandleCanvas key={timeframe} candles={candles} indicators={indicators} measure={measure} label={`Chart ${MEASURES[measure].label()}, volume, ${pool.name}`} onPick={setPickedAt} onReady={onReady} />
+      <CandleCanvas key={timeframe} candles={candles} indicators={indicators} measure={measure} timeframe={timeframe} label={`Chart ${MEASURES[measure].label()}, volume, ${pool.name}`} onPick={setPickedAt} onReady={onReady} />
     </>
   )
 }
@@ -282,17 +340,19 @@ export const PoolChart = ({ now, pool }: { pool: Pool; now: number }) => {
     [data, live.candles, pool, measure]
   )
   const [bandsSwitch, setBandsSwitch] = useSavedChoice<Switch>("bollinger", SWITCH, "on")
+  const [trendSwitch, setTrendSwitch] = useSavedChoice<Switch>("supertrend", SWITCH, "on")
   const [momentumSwitch, setMomentumSwitch] = useSavedChoice<Switch>("stochastic", SWITCH, "on")
-  const activeIndicators = INDICATOR_KEYS.filter((key) => (key === "bands" ? bandsSwitch : momentumSwitch) === "on")
+  const indicatorSwitch: Record<IndicatorKey, Switch> = { bands: bandsSwitch, trend: trendSwitch, momentum: momentumSwitch }
+  const setIndicatorSwitch: Record<IndicatorKey, (choice: Switch) => void> = { bands: setBandsSwitch, trend: setTrendSwitch, momentum: setMomentumSwitch }
+  const activeIndicators = INDICATOR_KEYS.filter((key) => indicatorSwitch[key] === "on")
   const toggleIndicator = (key: IndicatorKey) => {
-    const next = activeIndicators.includes(key) ? "off" : "on"
-    if (key === "bands") setBandsSwitch(next)
-    else setMomentumSwitch(next)
+    setIndicatorSwitch[key](activeIndicators.includes(key) ? "off" : "on")
   }
   const indicators = useMemo((): Indicators => ({
     bands: bandsSwitch === "on" ? bollinger(candles ?? []) : null,
+    trend: trendSwitch === "on" ? supertrend(candles ?? []) : null,
     momentum: momentumSwitch === "on" ? stochastic(candles ?? []) : null
-  }), [candles, bandsSwitch, momentumSwitch])
+  }), [candles, bandsSwitch, trendSwitch, momentumSwitch])
   const [chart, setChart] = useState<IChartApi | null>(null)
 
   /** Candle terbaru di layar tetap di tempatnya. */

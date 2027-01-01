@@ -2,6 +2,7 @@ import type { Timeframe } from "./Pool.ts"
 
 /** Lama satu candle. */
 export const CANDLE_MS: Record<Timeframe, number> = {
+  "1m": 60_000,
   "5m": 5 * 60_000,
   "30m": 30 * 60_000,
   "1h": 3_600_000,

@@ -7,9 +7,10 @@ import type { Pool, PoolKind, PoolWindow, Timeframe } from "../domain/Pool.ts"
 import type { ScreenFilter } from "../domain/Report.ts"
 import type { LpRecord } from "../domain/Wallet.ts"
 import { requestJson } from "../http.ts"
+import { GeckoOhlcvPage, geckoMinuteParams, geckoMinuteUrl, quoteUsdOf, toMinuteCandles } from "../gecko/ohlcv.ts"
 import { DATA_API, ohlcvParams, toCandles } from "./ohlcv.ts"
 import { toPool, toWindow } from "./toPool.ts"
-import { DiscoveryPage, DlmmPage, OhlcvPage, PortfolioTotal } from "./Wire.ts"
+import { DiscoveryPage, DlmmPage, OhlcvPage, PoolSides, PortfolioTotal } from "./Wire.ts"
 
 const DISCOVERY = "https://pool-discovery-api.datapi.meteora.ag"
 const MAX_PAGE_SIZE = 1000
@@ -25,6 +26,9 @@ const LP_RECORD_CAPACITY = 512
 /** Meteora menolak rentang yang lebih panjang dari ini, jadi riwayat diambil per potongan. */
 const CANDLES_PER_PAGE = 96
 const CANDLE_PAGES = 4
+/** Satu permintaan GeckoTerminal paling banyak 1000 candle. 5m memuat sekitar 32 jam, jadi 1m diambil dua halaman. */
+const MINUTE_PAGE = 1000
+const MINUTE_PAGES = 2
 
 export interface PoolPage {
   readonly matched: number
@@ -66,10 +70,10 @@ export class Meteora extends Context.Service<Meteora, {
         url: string,
         params: Record<string, string>,
         schema: S,
-        options?: { readonly timeoutMs?: number; readonly retries?: number; readonly limiter?: Semaphore.Semaphore }
+        options?: { readonly timeoutMs?: number; readonly retries?: number; readonly limiter?: Semaphore.Semaphore; readonly source?: SourceError["source"] }
       ) =>
         requestJson({
-          source: "meteora",
+          source: options?.source ?? "meteora",
           label,
           request: HttpClientRequest.get(url).pipe(HttpClientRequest.setUrlParams(params)),
           schema,
@@ -147,6 +151,19 @@ export class Meteora extends Context.Service<Meteora, {
       )
 
       const candles = Effect.fn("Meteora.candles")(function*({ address, kind }: Pick<Pool, "address" | "kind">, timeframe: Timeframe) {
+        if (timeframe === "1m") {
+          const pool = yield* get("Meteora Pool", `${DATA_API[kind]}/pools/${address}`, {}, PoolSides)
+          const first = yield* get("GeckoTerminal OHLCV", geckoMinuteUrl(address), geckoMinuteParams(MINUTE_PAGE), GeckoOhlcvPage, { source: "geckoterminal" })
+          const oldest = first.data.attributes.ohlcv_list.at(-1)?.[0]
+          const second = first.data.attributes.ohlcv_list.length === MINUTE_PAGE && oldest !== undefined && MINUTE_PAGES > 1
+            ? yield* get("GeckoTerminal OHLCV", geckoMinuteUrl(address), geckoMinuteParams(MINUTE_PAGE, oldest), GeckoOhlcvPage, { source: "geckoterminal" })
+            : null
+          const quoteUsd = quoteUsdOf(first, pool.token_x, pool.token_y)
+          return joinCandles([
+            toMinuteCandles(first, pool.token_x.address, quoteUsd),
+            second === null ? [] : toMinuteCandles(second, pool.token_x.address, quoteUsd)
+          ])
+        }
         const now = yield* Clock.currentTimeMillis
         const pageMs = CANDLES_PER_PAGE * CANDLE_MS[timeframe]
         const pages = yield* Effect.forEach(
