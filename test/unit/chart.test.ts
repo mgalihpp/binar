@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { applyMinutePrice, type Candle, closesAt, joinCandles, orientCandle, yPerXFromUsd } from "../../src/domain/Chart.ts"
+import { applyLivePrice, type Candle, closesAt, joinCandles, orientCandle, yPerXFromUsd } from "../../src/domain/Chart.ts"
 
 const candle: Candle = { openedAt: 1, open: 4, high: 8, low: 2, close: 5, volumeUsd: 10 }
 
@@ -26,12 +26,15 @@ test("harga USD base dan quote dijadikan token Y per token X", () => {
   expect(yPerXFromUsd(0, 60, true)).toBeNull()
 })
 
-test("trade baru memperbarui candle 1 menit yang sedang berjalan", () => {
+test("trade baru memperbarui candle yang sedang berjalan, termasuk 5 menit", () => {
   const first: Candle = { openedAt: 60_000, open: 2, high: 2, low: 2, close: 2, volumeUsd: 10 }
-  expect(applyMinutePrice([first], 90_000, 3)).toEqual([{ openedAt: 60_000, open: 2, high: 3, low: 2, close: 3, volumeUsd: 10 }])
-  expect(applyMinutePrice([first], 120_000, 1.5)).toEqual([
+  expect(applyLivePrice([first], "1m", 90_000, 3)).toEqual([{ openedAt: 60_000, open: 2, high: 3, low: 2, close: 3, volumeUsd: 10 }])
+  expect(applyLivePrice([first], "1m", 120_000, 1.5)).toEqual([
     first,
     { openedAt: 120_000, open: 1.5, high: 1.5, low: 1.5, close: 1.5, volumeUsd: 0 }
   ])
-  expect(applyMinutePrice([first], 30_000, 9)).toEqual([first])
+  expect(applyLivePrice([first], "1m", 30_000, 9)).toEqual([first])
+  const five: Candle = { openedAt: 300_000, open: 4, high: 5, low: 3, close: 4, volumeUsd: 20 }
+  expect(applyLivePrice([five], "5m", 480_000, 6)).toEqual([{ openedAt: 300_000, open: 4, high: 6, low: 3, close: 6, volumeUsd: 20 }])
+  expect(applyLivePrice([], "5m", 480_000, 6)).toEqual([])
 })

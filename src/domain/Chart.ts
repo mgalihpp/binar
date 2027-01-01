@@ -64,10 +64,11 @@ export const yPerXFromUsd = (baseUsd: number, quoteUsd: number, baseIsX: boolean
   return baseIsX ? baseUsd / quoteUsd : quoteUsd / baseUsd
 }
 
-/** Memperbarui candle 1 menit yang sedang berjalan, atau membuka candle baru. Volume tetap dari REST. */
-export const applyMinutePrice = (candles: ReadonlyArray<Candle>, at: number, price: number): ReadonlyArray<Candle> => {
-  if (!(price > 0)) return candles
-  const openedAt = Math.floor(at / CANDLE_MS["1m"]) * CANDLE_MS["1m"]
+/** Memperbarui candle yang sedang berjalan, atau membuka candle baru. Volume tetap dari REST. */
+export const applyLivePrice = (candles: ReadonlyArray<Candle>, timeframe: Timeframe, at: number, price: number): ReadonlyArray<Candle> => {
+  if (!(price > 0) || candles.length === 0) return candles
+  const span = CANDLE_MS[timeframe]
+  const openedAt = Math.floor(at / span) * span
   const last = candles.at(-1)
   if (last !== undefined && openedAt < last.openedAt) return candles
   if (last !== undefined && last.openedAt === openedAt) {

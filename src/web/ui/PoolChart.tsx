@@ -333,7 +333,7 @@ export const PoolChart = ({ pool }: { pool: Pool }) => {
   const measures = measuresOf(pool)
   const [preferred, setMeasure] = useSavedChoice<Measure>("chartMeasure", MEASURE_KEYS, "marketCap")
   const measure = measures.includes(preferred) ? preferred : "price"
-  const live = useLiveCandles(pool, timeframe)
+  const live = useLiveCandles(pool, timeframe, data?.candles ?? [])
   const candles = useMemo(
     () => (data === null ? null : toMeasure({ ...data, candles: joinCandles([data.candles, live.candles]) }, pool, measure)),
     [data, live.candles, pool, measure]

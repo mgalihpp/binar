@@ -1,6 +1,6 @@
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
-import { applyMinutePrice, type Candle, joinCandles, yPerXFromUsd } from "../../domain/Chart.ts"
+import { applyLivePrice, type Candle, joinCandles, yPerXFromUsd } from "../../domain/Chart.ts"
 import type { Pool, Timeframe } from "../../domain/Pool.ts"
 import type { TradeAlert } from "../../domain/TradeAlert.ts"
 import { type Words, words } from "../../domain/Words.ts"
@@ -224,7 +224,7 @@ export const usePoll = <A>(key: string | null, everyMs: number, read: (signal: A
 }
 
 /** Candle terbaru, langsung dari sumbernya supaya tidak tertahan cache server. */
-export const useLiveCandles = (pool: Pool, timeframe: Timeframe): LiveCandles => {
+export const useLiveCandles = (pool: Pool, timeframe: Timeframe, history: ReadonlyArray<Candle>): LiveCandles => {
   const { address, kind } = pool
   const tokenX = pool.baseIsX ? pool.base.address : pool.quote.address
   const tokenY = pool.baseIsX ? pool.quote.address : pool.base.address
@@ -249,12 +249,13 @@ export const useLiveCandles = (pool: Pool, timeframe: Timeframe): LiveCandles =>
   const [streamed, setStreamed] = useState(false)
   const polled = data ?? NO_CANDLES
   const polledRef = useRef(polled)
+  const historyRef = useRef(history)
   polledRef.current = polled
+  historyRef.current = history
   useEffect(() => { setTicks(NO_CANDLES) }, [data])
   useEffect(() => {
     setTicks(NO_CANDLES)
     setStreamed(false)
-    if (timeframe !== "1m") return
     return tradeStream.watch(pool.base.address, (trade) => {
       if (trade.type !== "buy" && trade.type !== "sell") return
       const price = yPerXFromUsd(trade.amount > 0 ? trade.usdVolume / trade.amount : 0, pool.quote.priceUsd, pool.baseIsX)
@@ -262,10 +263,15 @@ export const useLiveCandles = (pool: Pool, timeframe: Timeframe): LiveCandles =>
       const at = Date.parse(trade.timestamp)
       if (!Number.isFinite(at)) return
       setStreamed(true)
-      setTicks((current) => applyMinutePrice(joinCandles([polledRef.current, current]), at, price).slice(-LIVE_CANDLES))
+      setTicks((current) => {
+        const base = joinCandles([historyRef.current, polledRef.current, current])
+        const next = applyLivePrice(base, timeframe, at, price)
+        const last = next.at(-1)
+        return next === base || last === undefined ? current : [last]
+      })
     })
   }, [pool.base.address, pool.baseIsX, pool.quote.priceUsd, timeframe])
-  return { candles: timeframe === "1m" ? joinCandles([polled, ticks]) : polled, isLive: isLive || streamed }
+  return { candles: joinCandles([polled, ticks]), isLive: isLive || streamed }
 }
 
 const ticks = new Set<() => void>()
