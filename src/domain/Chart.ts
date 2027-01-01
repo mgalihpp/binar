@@ -76,3 +76,19 @@ export const applyLivePrice = (candles: ReadonlyArray<Candle>, timeframe: Timefr
   }
   return [...candles, { openedAt, open: price, high: price, low: price, close: price, volumeUsd: 0 }]
 }
+
+/** Campur dua candle pada waktu yang sama. `t` 0 memakai `from`, 1 memakai `to`. */
+export const tweenCandle = (from: Candle, to: Candle, t: number): Candle => {
+  const u = Math.min(1, Math.max(0, t))
+  const mix = (start: number, end: number) => start + (end - start) * u
+  const open = to.open
+  const close = mix(from.close, to.close)
+  return {
+    openedAt: to.openedAt,
+    open,
+    high: Math.max(open, close, mix(from.high, to.high)),
+    low: Math.min(open, close, mix(from.low, to.low)),
+    close,
+    volumeUsd: mix(from.volumeUsd, to.volumeUsd)
+  }
+}

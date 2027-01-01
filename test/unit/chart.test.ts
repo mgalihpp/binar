@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { applyLivePrice, type Candle, closesAt, joinCandles, orientCandle, yPerXFromUsd } from "../../src/domain/Chart.ts"
+import { applyLivePrice, type Candle, closesAt, joinCandles, orientCandle, tweenCandle, yPerXFromUsd } from "../../src/domain/Chart.ts"
 
 const candle: Candle = { openedAt: 1, open: 4, high: 8, low: 2, close: 5, volumeUsd: 10 }
 
@@ -37,4 +37,12 @@ test("trade baru memperbarui candle yang sedang berjalan, termasuk 5 menit", () 
   const five: Candle = { openedAt: 300_000, open: 4, high: 5, low: 3, close: 4, volumeUsd: 20 }
   expect(applyLivePrice([five], "5m", 480_000, 6)).toEqual([{ openedAt: 300_000, open: 4, high: 6, low: 3, close: 6, volumeUsd: 20 }])
   expect(applyLivePrice([], "5m", 480_000, 6)).toEqual([])
+})
+
+test("candle bergerak di antara nilai lama dan baru tanpa menembus open atau close", () => {
+  const from: Candle = { openedAt: 60_000, open: 4, high: 5, low: 3, close: 4, volumeUsd: 10 }
+  const to: Candle = { openedAt: 60_000, open: 4, high: 7, low: 2, close: 6, volumeUsd: 30 }
+  expect(tweenCandle(from, to, 0)).toEqual(from)
+  expect(tweenCandle(from, to, 1)).toEqual(to)
+  expect(tweenCandle(from, to, 0.5)).toEqual({ openedAt: 60_000, open: 4, high: 6, low: 2.5, close: 5, volumeUsd: 20 })
 })

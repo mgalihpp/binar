@@ -252,7 +252,17 @@ export const useLiveCandles = (pool: Pool, timeframe: Timeframe, history: Readon
   const historyRef = useRef(history)
   polledRef.current = polled
   historyRef.current = history
-  useEffect(() => { setTicks(NO_CANDLES) }, [data])
+  useEffect(() => {
+    setTicks((current) => {
+      const tick = current.at(-1)
+      const last = (data ?? NO_CANDLES).at(-1)
+      if (tick === undefined || last === undefined) return NO_CANDLES
+      if (tick.openedAt > last.openedAt) return current
+      if (tick.openedAt < last.openedAt) return NO_CANDLES
+      // Poll yang masih tertinggal tidak boleh menghapus harga live yang sudah lebih jauh.
+      return tick.high > last.high || tick.low < last.low || tick.close !== last.close ? current : NO_CANDLES
+    })
+  }, [data])
   useEffect(() => {
     setTicks(NO_CANDLES)
     setStreamed(false)

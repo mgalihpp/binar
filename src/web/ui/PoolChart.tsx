@@ -1,6 +1,6 @@
 import { CandlestickSeries, ColorType, createChart, HistogramSeries, type IChartApi, type ISeriesApi, LineSeries, LineStyle, TickMarkType, type Time, type UTCTimestamp } from "lightweight-charts"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
-import { type Candle, joinCandles, orientCandle, type PoolCandles, scaleCandle } from "../../domain/Chart.ts"
+import { type Candle, joinCandles, orientCandle, type PoolCandles, scaleCandle, tweenCandle } from "../../domain/Chart.ts"
 import { BOLLINGER, bollinger, type BollingerPoint, STOCHASTIC, stochastic, type StochasticPoint, SUPERTREND, supertrend, type SupertrendPoint, type SupertrendTrend } from "../../domain/Indicators.ts"
 import { isCommonQuote, type Pool, SOL_MINT, type Timeframe, TIMEFRAMES } from "../../domain/Pool.ts"
 import { price, signedPercent, timeframeLabel, usd } from "../../report/format.ts"
@@ -15,6 +15,8 @@ const FIRST_VISIBLE = 60
 const FIRST_VISIBLE_1M = 300
 const MIN_VISIBLE = 10
 const ZOOM_STEP = 1.5
+const CANDLE_ANIM_MS = 280
+const FOLLOW_SLACK = 2
 
 const DATE = { day: "numeric", month: "short" } as const
 const CLOCK = { hour: "2-digit", minute: "2-digit" } as const
@@ -115,6 +117,9 @@ const draw = (box: HTMLElement): Handles => {
       minimumHeight: 28,
       timeVisible: true,
       maxBarSpacing: 32,
+      rightOffset: 3,
+      shiftVisibleRangeOnNewBar: true,
+      lockVisibleTimeRangeOnResize: true,
       tickMarkFormatter: (time: Time, type: TickMarkType) => formatTime(toMs(time), TICKS[type])
     },
     localization: { timeFormatter: (time: Time) => formatTime(toMs(time), { ...DATE, ...CLOCK }) },
@@ -161,22 +166,49 @@ interface CandleCanvasProps {
   readonly timeframe: Timeframe
 }
 
+const priceBar = ({ close, high, low, open, openedAt }: Candle) => ({ time: toChartTime(openedAt), open, high, low, close })
+const volumeBar = ({ close, open, openedAt, volumeUsd }: Candle, good: string, bad: string) => ({
+  time: toChartTime(openedAt),
+  value: volumeUsd,
+  color: `${close >= open ? good : bad}99`
+})
+const easeOut = (t: number): number => 1 - (1 - t) ** 3
+const prefersReducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches
+
 const CandleCanvas = ({ candles, indicators, label, measure, onPick, onReady, timeframe }: CandleCanvasProps) => {
   const box = useRef<HTMLDivElement>(null)
   const handles = useRef<Handles>(null)
   const isPlaced = useRef(false)
+  const follow = useRef(true)
+  const drawn = useRef<ReadonlyArray<Candle>>([])
+  const drawnMeasure = useRef(measure)
+  const shownLast = useRef<Candle | null>(null)
+  const frame = useRef(0)
+  const count = useRef(0)
+  count.current = candles.length
 
   useEffect(() => {
     if (box.current === null) return
-    const drawn = draw(box.current)
-    handles.current = drawn
+    const drawnChart = draw(box.current)
+    handles.current = drawnChart
     isPlaced.current = false
-    drawn.chart.subscribeCrosshairMove(({ time }) => onPick(time === undefined ? null : toMs(time)))
-    onReady(drawn.chart)
+    follow.current = true
+    drawn.current = []
+    drawnMeasure.current = measure
+    shownLast.current = null
+    drawnChart.chart.subscribeCrosshairMove(({ time }) => onPick(time === undefined ? null : toMs(time)))
+    const onRange = (range: { readonly to: number } | null) => {
+      if (range === null) return
+      follow.current = range.to >= count.current - FOLLOW_SLACK
+    }
+    drawnChart.chart.timeScale().subscribeVisibleLogicalRangeChange(onRange)
+    onReady(drawnChart.chart)
     return () => {
+      cancelAnimationFrame(frame.current)
+      drawnChart.chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange)
       onReady(null)
       handles.current = null
-      drawn.chart.remove()
+      drawnChart.chart.remove()
     }
   }, [onPick, onReady])
 
@@ -189,12 +221,68 @@ const CandleCanvas = ({ candles, indicators, label, measure, onPick, onReady, ti
     const minMove = 10 ** (Math.floor(Math.log10(last.close)) - digits + 1)
     // Garis nol di sumbu bisa meleset sedikit karena pembulatan, jadi yang di bawah minMove tidak ditulis.
     prices.applyOptions({ priceFormat: { type: "custom", minMove, formatter: (value: number) => (value >= minMove ? format(value) : "") } })
-    prices.setData(candles.map(({ close, high, low, open, openedAt }) => ({ time: toChartTime(openedAt), open, high, low, close })))
-    volumes.setData(candles.map(({ close, open, openedAt, volumeUsd }) => ({ time: toChartTime(openedAt), value: volumeUsd, color: `${close >= open ? good : bad}99` })))
-    if (isPlaced.current) return
-    isPlaced.current = true
-    const visible = timeframe === "1m" ? FIRST_VISIBLE_1M : FIRST_VISIBLE
-    chart.timeScale().setVisibleLogicalRange({ from: candles.length - visible, to: candles.length + 1 })
+
+    const paintLast = (candle: Candle) => {
+      prices.update(priceBar(candle))
+      volumes.update(volumeBar(candle, good, bad))
+      shownLast.current = candle
+    }
+    const paintAll = (next: ReadonlyArray<Candle>) => {
+      prices.setData(next.map(priceBar))
+      volumes.setData(next.map((candle) => volumeBar(candle, good, bad)))
+      shownLast.current = next.at(-1) ?? null
+    }
+    const followLatest = () => {
+      if (follow.current) chart.timeScale().scrollToRealTime()
+    }
+    const animateLast = (from: Candle, to: Candle) => {
+      cancelAnimationFrame(frame.current)
+      if (prefersReducedMotion() || (from.close === to.close && from.high === to.high && from.low === to.low && from.volumeUsd === to.volumeUsd)) {
+        paintLast(to)
+        return
+      }
+      const started = performance.now()
+      const tick = (now: number) => {
+        const t = easeOut(Math.min(1, (now - started) / CANDLE_ANIM_MS))
+        paintLast(tweenCandle(from, to, t))
+        if (t < 1) frame.current = requestAnimationFrame(tick)
+      }
+      frame.current = requestAnimationFrame(tick)
+    }
+
+    const previous = drawn.current
+    const previousLast = previous.at(-1)
+    const replaced = previous.length === 0
+      || drawnMeasure.current !== measure
+      || previous[0]?.openedAt !== candles[0]?.openedAt
+      || candles.length < previous.length
+      || candles.length > previous.length + 1
+      || (previousLast !== undefined && last.openedAt < previousLast.openedAt)
+
+    cancelAnimationFrame(frame.current)
+    if (replaced) {
+      paintAll(candles)
+    } else if (previousLast !== undefined && last.openedAt === previousLast.openedAt) {
+      animateLast(shownLast.current ?? previousLast, last)
+    } else if (previousLast !== undefined) {
+      paintLast(previousLast)
+      const born = { ...last, high: last.open, low: last.open, close: last.open, volumeUsd: 0 }
+      prices.update(priceBar(born))
+      volumes.update(volumeBar(born, good, bad))
+      shownLast.current = born
+      animateLast(born, last)
+    }
+    drawn.current = candles
+    drawnMeasure.current = measure
+
+    if (!isPlaced.current) {
+      isPlaced.current = true
+      const visible = timeframe === "1m" ? FIRST_VISIBLE_1M : FIRST_VISIBLE
+      chart.timeScale().setVisibleLogicalRange({ from: candles.length - visible, to: candles.length + 1 })
+      follow.current = true
+    } else if (follow.current && (replaced || candles.length > previous.length)) {
+      followLatest()
+    }
   }, [candles, measure, timeframe])
 
   useEffect(() => {
