@@ -136,18 +136,19 @@ export const yPerXFromUsd = (baseUsd: number, quoteUsd: number, baseIsX: boolean
   return baseIsX ? baseUsd / quoteUsd : quoteUsd / baseUsd
 }
 
-/** Memperbarui candle yang sedang berjalan, atau membuka candle baru. Volume tetap dari REST. */
-export const applyLivePrice = (candles: ReadonlyArray<Candle>, timeframe: Timeframe, at: number, price: number): ReadonlyArray<Candle> => {
+/** Memperbarui candle yang sedang berjalan, atau membuka candle baru, sambil menambah volume trade live. */
+export const applyLivePrice = (candles: ReadonlyArray<Candle>, timeframe: Timeframe, at: number, price: number, tradedUsd = 0): ReadonlyArray<Candle> => {
   if (!(price > 0) || candles.length === 0) return candles
+  const volume = Number.isFinite(tradedUsd) && tradedUsd > 0 ? tradedUsd : 0
   const span = CANDLE_MS[timeframe]
   const openedAt = Math.floor(at / span) * span
   const last = candles.at(-1)
   if (last !== undefined && !isPlausiblePrice(price, last.close)) return candles
   if (last !== undefined && openedAt < last.openedAt) return candles
   if (last !== undefined && last.openedAt === openedAt) {
-    return [...candles.slice(0, -1), { ...last, high: Math.max(last.high, price), low: Math.min(last.low, price), close: price }]
+    return [...candles.slice(0, -1), { ...last, high: Math.max(last.high, price), low: Math.min(last.low, price), close: price, volumeUsd: last.volumeUsd + volume }]
   }
-  return [...candles, { openedAt, open: price, high: price, low: price, close: price, volumeUsd: 0 }]
+  return [...candles, { openedAt, open: price, high: price, low: price, close: price, volumeUsd: volume }]
 }
 
 /** Campur dua candle pada waktu yang sama. `t` 0 memakai `from`, 1 memakai `to`. */

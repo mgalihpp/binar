@@ -39,6 +39,17 @@ test("trade baru memperbarui candle yang sedang berjalan, termasuk 5 menit", () 
   expect(applyLivePrice([], "5m", 480_000, 6)).toEqual([])
 })
 
+test("volume trade live menambah candle yang sedang berjalan dan candle baru", () => {
+  const first: Candle = { openedAt: 60_000, open: 2, high: 2, low: 2, close: 2, volumeUsd: 10 }
+  expect(applyLivePrice([first], "1m", 90_000, 3, 25)).toEqual([{ openedAt: 60_000, open: 2, high: 3, low: 2, close: 3, volumeUsd: 35 }])
+  expect(applyLivePrice([first], "1m", 120_000, 1.5, 40)).toEqual([
+    first,
+    { openedAt: 120_000, open: 1.5, high: 1.5, low: 1.5, close: 1.5, volumeUsd: 40 }
+  ])
+  expect(applyLivePrice([first], "1m", 90_000, 3, Number.NaN).at(-1)?.volumeUsd).toBe(10)
+  expect(applyLivePrice([first], "1m", 90_000, 3, -5).at(-1)?.volumeUsd).toBe(10)
+})
+
 test("close Jupiter yang melonjak lalu candle berikutnya ikut tinggi dikembalikan ke harga sekitarnya", () => {
   const at = (openedAt: number, open: number, high: number, low: number, close: number): Candle =>
     ({ openedAt, open, high, low, close, volumeUsd: 1 })

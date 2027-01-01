@@ -259,7 +259,10 @@ export const useLiveCandles = (pool: Pool, timeframe: Timeframe, history: Readon
       if (tick === undefined || last === undefined) return NO_CANDLES
       // Poll yang masih tertinggal tidak boleh menghapus harga live yang sudah lebih jauh.
       // Wick yang meleset jauh dari candle sekitarnya dibuang, karena poll tidak akan pernah mengakuinya.
-      return keepsLiveTick(tick, last, joinCandles([historyRef.current, data ?? NO_CANDLES])) ? current : NO_CANDLES
+      if (!keepsLiveTick(tick, last, joinCandles([historyRef.current, data ?? NO_CANDLES]))) return NO_CANDLES
+      // Volume REST yang lebih baru menutup trade yang terlewat dari WebSocket.
+      if (tick.openedAt !== last.openedAt || last.volumeUsd <= tick.volumeUsd) return current
+      return [{ ...tick, volumeUsd: last.volumeUsd }]
     })
   }, [data])
   useEffect(() => {
@@ -277,7 +280,7 @@ export const useLiveCandles = (pool: Pool, timeframe: Timeframe, history: Readon
       setStreamed(true)
       setTicks((current) => {
         const base = joinCandles([historyRef.current, polledRef.current, current])
-        const next = applyLivePrice(base, timeframe, at, price)
+        const next = applyLivePrice(base, timeframe, at, price, trade.usdVolume)
         const last = next.at(-1)
         return next === base || last === undefined ? current : [last]
       })
