@@ -1,6 +1,6 @@
 import { CandlestickSeries, ColorType, createChart, HistogramSeries, type IChartApi, type ISeriesApi, LineSeries, LineStyle, TickMarkType, type Time, type UTCTimestamp } from "lightweight-charts"
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { type Candle, joinCandles, orientCandle, type PoolCandles, scaleCandle, tweenCandle } from "../../domain/Chart.ts"
+import { type Candle, joinCandles, orientCandle, type PoolCandles, repairCandles, scaleCandle, tweenCandle } from "../../domain/Chart.ts"
 import { BOLLINGER, bollinger, type BollingerPoint, STOCHASTIC, stochastic, type StochasticPoint, SUPERTREND, supertrend, type SupertrendPoint, type SupertrendTrend } from "../../domain/Indicators.ts"
 import { isCommonQuote, type Pool, SOL_MINT, type Timeframe, TIMEFRAMES } from "../../domain/Pool.ts"
 import { price, signedPercent, timeframeLabel, usd } from "../../report/format.ts"
@@ -493,7 +493,7 @@ export const PoolChart = ({ pool }: { pool: Pool }) => {
   const measure = measures.includes(preferred) ? preferred : "price"
   const live = useLiveCandles(pool, timeframe, data?.candles ?? [])
   const candles = useMemo(
-    () => (data === null ? null : toMeasure({ ...data, candles: joinCandles([data.candles, live.candles]) }, pool, measure)),
+    () => (data === null ? null : toMeasure({ ...data, candles: repairCandles(joinCandles([data.candles, live.candles])) }, pool, measure)),
     [data, live.candles, pool, measure]
   )
   const [bandsSwitch, setBandsSwitch] = useSavedChoice<Switch>("bollinger", SWITCH, "on")

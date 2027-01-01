@@ -1,7 +1,7 @@
 import type { Address } from "@solana/addresses"
 import { Cache, Clock, Context, Duration, Effect, Exit, Layer, Semaphore } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
-import { CANDLE_MS, type Candle, joinCandles } from "../domain/Chart.ts"
+import { CANDLE_MS, type Candle, joinCandles, repairCandles } from "../domain/Chart.ts"
 import type { SourceError } from "../domain/Errors.ts"
 import type { Pool, PoolKind, PoolWindow, Timeframe } from "../domain/Pool.ts"
 import type { ScreenFilter } from "../domain/Report.ts"
@@ -168,7 +168,7 @@ export class Meteora extends Context.Service<Meteora, {
             get("Meteora OHLCV", `${DATA_API[kind]}/pools/${address}/ohlcv`, ohlcvParams(timeframe, end, CANDLES_PER_PAGE), OhlcvPage),
           { concurrency: CANDLE_PAGES }
         )
-        return joinCandles(pages.map(({ data }) => toCandles(data)))
+        return repairCandles(joinCandles(pages.map(({ data }) => toCandles(data))))
       })
 
       const lpRecords = yield* Cache.makeWith(

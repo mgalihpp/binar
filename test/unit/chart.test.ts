@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { applyLivePrice, type Candle, closesAt, joinCandles, orientCandle, tweenCandle, yPerXFromUsd } from "../../src/domain/Chart.ts"
+import { applyLivePrice, type Candle, closesAt, joinCandles, orientCandle, repairCandles, tweenCandle, yPerXFromUsd } from "../../src/domain/Chart.ts"
 
 const candle: Candle = { openedAt: 1, open: 4, high: 8, low: 2, close: 5, volumeUsd: 10 }
 
@@ -37,6 +37,33 @@ test("trade baru memperbarui candle yang sedang berjalan, termasuk 5 menit", () 
   const five: Candle = { openedAt: 300_000, open: 4, high: 5, low: 3, close: 4, volumeUsd: 20 }
   expect(applyLivePrice([five], "5m", 480_000, 6)).toEqual([{ openedAt: 300_000, open: 4, high: 6, low: 3, close: 6, volumeUsd: 20 }])
   expect(applyLivePrice([], "5m", 480_000, 6)).toEqual([])
+})
+
+test("close Jupiter yang melonjak lalu candle berikutnya ikut tinggi dikembalikan ke harga sekitarnya", () => {
+  const at = (openedAt: number, open: number, high: number, low: number, close: number): Candle =>
+    ({ openedAt, open, high, low, close, volumeUsd: 1 })
+  expect(repairCandles([
+    at(1, 0.9, 0.91, 0.89, 0.9),
+    at(2, 0.9, 0.91, 0.9, 22646),
+    at(3, 22646, 22646, 0.9, 0.9),
+    at(4, 0.9, 0.91, 0.89, 0.9)
+  ]).map(({ open, high, low, close }) => ({ open, high, low, close }))).toEqual([
+    { open: 0.9, high: 0.91, low: 0.89, close: 0.9 },
+    { open: 0.9, high: 0.91, low: 0.9, close: 0.9 },
+    { open: 0.9, high: 0.9, low: 0.9, close: 0.9 },
+    { open: 0.9, high: 0.91, low: 0.89, close: 0.9 }
+  ])
+})
+
+test("kenaikan yang bertahan di candle berikutnya tidak dianggap data rusak", () => {
+  const at = (openedAt: number, close: number): Candle =>
+    ({ openedAt, open: close, high: close, low: close, close, volumeUsd: 1 })
+  expect(repairCandles([at(1, 1), at(2, 30), at(3, 31)]).map(({ close }) => close)).toEqual([1, 30, 31])
+})
+
+test("harga live yang melonjak jauh dari candle terakhir diabaikan", () => {
+  const first: Candle = { openedAt: 60_000, open: 2, high: 2, low: 2, close: 2, volumeUsd: 10 }
+  expect(applyLivePrice([first], "1m", 90_000, 2000)).toEqual([first])
 })
 
 test("candle bergerak di antara nilai lama dan baru tanpa menembus open atau close", () => {

@@ -24,6 +24,20 @@ test("menit yang quote-nya bolong memakai harga quote sebelumnya", () => {
   ])
 })
 
+test("candle Jupiter yang close-nya melonjak tidak meregangkan harga pool", () => {
+  const flat = (time: number, price: number) => usd(time, price, price, price, price, 1)
+  const candles = toMinuteCandles(
+    { candles: [flat(1, 1), usd(2, 1, 1, 1, 25000, 1), usd(3, 25000, 25000, 1, 1, 1), flat(4, 1)] },
+    { candles: [flat(1, 1), flat(2, 1), flat(3, 1), flat(4, 1)] }
+  )
+  expect(candles.map(({ high, close }) => ({ high, close }))).toEqual([
+    { high: 1, close: 1 },
+    { high: 1, close: 1 },
+    { high: 1, close: 1 },
+    { high: 1, close: 1 }
+  ])
+})
+
 test("jawaban chart Jupiter yang bentuknya berubah ditolak", () => {
   expect(readJupiterChart({ candles: [usd(1, 1, 1, 1, 1, 1)] })).toEqual({ candles: [usd(1, 1, 1, 1, 1, 1)] })
   expect(readJupiterChart({ candles: [{ time: 1 }] })).toBeNull()

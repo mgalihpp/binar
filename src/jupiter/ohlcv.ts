@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import type { Candle } from "../domain/Chart.ts"
+import { type Candle, repairCandles } from "../domain/Chart.ts"
 
 /** Chart 1 menit Jupiter, sama seperti yang dipakai web Jupiter. `to` wajib milidetik. */
 export const JUPITER_CHARTS = "https://datapi.jup.ag/v2/charts"
@@ -39,7 +39,7 @@ const ratio = (numer: number, denom: number): number | null =>
 export const toMinuteCandles = (tokenX: JupiterChart, tokenY: JupiterChart): ReadonlyArray<Candle> => {
   const quoteAt = new Map(tokenY.candles.map((candle) => [candle.time, candle]))
   let lastQuote: UsdCandle | undefined
-  return tokenX.candles
+  const converted = tokenX.candles
     .toSorted((a, b) => a.time - b.time)
     .flatMap((base) => {
       const quote = quoteAt.get(base.time) ?? lastQuote
@@ -59,6 +59,7 @@ export const toMinuteCandles = (tokenX: JupiterChart, tokenY: JupiterChart): Rea
         volumeUsd: base.volume
       }]
     })
+  return repairCandles(converted)
 }
 
 const isUsdCandle = (value: unknown): value is UsdCandle => {

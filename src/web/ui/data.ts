@@ -1,6 +1,6 @@
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { PoolAssessment } from "../../domain/Assessment.ts"
-import { applyLivePrice, type Candle, joinCandles, yPerXFromUsd } from "../../domain/Chart.ts"
+import { applyLivePrice, type Candle, joinCandles, repairCandles, yPerXFromUsd } from "../../domain/Chart.ts"
 import type { Pool, Timeframe } from "../../domain/Pool.ts"
 import type { TradeAlert } from "../../domain/TradeAlert.ts"
 import { type Words, words } from "../../domain/Words.ts"
@@ -243,7 +243,7 @@ export const useLiveCandles = (pool: Pool, timeframe: Timeframe, history: Readon
     const params = new URLSearchParams(ohlcvParams(timeframe, Date.now(), LIVE_CANDLES))
     const response = await fetch(`${DATA_API[kind]}/pools/${address}/ohlcv?${params}`, { signal })
     if (!response.ok) throw new Error(String(response.status))
-    return toCandles((await response.json()).data)
+    return repairCandles(toCandles((await response.json()).data))
   })
   const [ticks, setTicks] = useState<ReadonlyArray<Candle>>(NO_CANDLES)
   const [streamed, setStreamed] = useState(false)

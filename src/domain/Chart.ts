@@ -32,6 +32,48 @@ export interface PoolCandles {
 export const joinCandles = (pages: ReadonlyArray<ReadonlyArray<Candle>>): ReadonlyArray<Candle> =>
   [...new Map(pages.flat().map((candle) => [candle.openedAt, candle])).values()].toSorted((a, b) => a.openedAt - b.openedAt)
 
+/**
+ * Lonjakan di atas ini dalam satu candle hampir selalu data rusak.
+ * Jupiter kadang menulis close puluhan ribu kali terlalu tinggi, lalu candle berikutnya mewarisi open dan high itu.
+ */
+export const MAX_CANDLE_JUMP = 25
+
+const withinJump = (value: number, ref: number): boolean =>
+  value > 0 && ref > 0 && value / ref <= MAX_CANDLE_JUMP && ref / value <= MAX_CANDLE_JUMP
+
+/** Harga live yang melonjak jauh dari candle terakhir dibuang, supaya satu trade rusak tidak meregangkan sumbu. */
+export const isPlausiblePrice = (price: number, ref: number): boolean => withinJump(price, ref)
+
+/**
+ * Mengembalikan open, close, high, dan low yang melonjak jauh dari harga sekitarnya.
+ * Gerak besar yang bertahan di candle berikutnya tetap dipakai.
+ */
+export const repairCandles = (candles: ReadonlyArray<Candle>): ReadonlyArray<Candle> => {
+  const repaired: Array<Candle> = []
+  for (let i = 0; i < candles.length; i++) {
+    const candle = candles[i]!
+    const prev = repaired.at(-1)?.close
+    const next = candles[i + 1]?.close
+    // Candle pertama belum punya harga sebelumnya. Pakai badannya sendiri, jangan close tetangga yang bisa sedang rusak.
+    const own = withinJump(candle.close, candle.open) ? candle.close : candle.open
+    const ref = prev ?? own
+    if (!(ref > 0) || !(candle.open > 0) || !(candle.close > 0) || !(candle.high > 0) || !(candle.low > 0)) {
+      repaired.push(candle)
+      continue
+    }
+    const open = withinJump(candle.open, ref) ? candle.open : ref
+    const closeHeld = next !== undefined && withinJump(candle.close, next) && withinJump(next, ref) === false
+    const close = withinJump(candle.close, ref) || closeHeld ? candle.close : ref
+    const top = Math.max(open, close)
+    const bottom = Math.min(open, close)
+    // Wick palsu menarik sumbu harga, jadi high yang jauh di atas badan candle dibuang.
+    const high = candle.high > top * MAX_CANDLE_JUMP ? top : Math.max(candle.high, top)
+    const low = candle.low < bottom / MAX_CANDLE_JUMP ? bottom : Math.min(candle.low, bottom)
+    repaired.push({ ...candle, open, high, low, close })
+  }
+  return repaired
+}
+
 /** Harga tutup `reference` pada waktu tiap candle. Waktu yang bolong memakai harga terakhir sebelumnya. */
 export const closesAt = (candles: ReadonlyArray<Candle>, reference: ReadonlyArray<Candle>): ReadonlyArray<number> | null => {
   let next = 0
@@ -70,6 +112,7 @@ export const applyLivePrice = (candles: ReadonlyArray<Candle>, timeframe: Timefr
   const span = CANDLE_MS[timeframe]
   const openedAt = Math.floor(at / span) * span
   const last = candles.at(-1)
+  if (last !== undefined && !isPlausiblePrice(price, last.close)) return candles
   if (last !== undefined && openedAt < last.openedAt) return candles
   if (last !== undefined && last.openedAt === openedAt) {
     return [...candles.slice(0, -1), { ...last, high: Math.max(last.high, price), low: Math.min(last.low, price), close: price }]
