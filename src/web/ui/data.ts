@@ -5,8 +5,9 @@ import type { Pool, Timeframe } from "../../domain/Pool.ts"
 import type { TradeAlert } from "../../domain/TradeAlert.ts"
 import { type Words, words } from "../../domain/Words.ts"
 import { cycleSort, type Direction, flipSort, parseSorting, type Sorting, toggleSort } from "./poolSort.ts"
-import { geckoMinuteParams, geckoMinuteUrl, readMinutePage, toMinuteCandles } from "../../gecko/ohlcv.ts"
+import { jupiterMinuteParams, readJupiterChart, toMinuteCandles } from "../../jupiter/ohlcv.ts"
 import { DATA_API, ohlcvParams, toCandles } from "../../meteora/ohlcv.ts"
+import { getJson } from "../../wallets/jupiterApi.ts"
 
 const REFRESH_MS = 60_000
 
@@ -225,14 +226,18 @@ export const usePoll = <A>(key: string | null, everyMs: number, read: (signal: A
 export const useLiveCandles = (pool: Pool, timeframe: Timeframe): LiveCandles => {
   const { address, kind } = pool
   const tokenX = pool.baseIsX ? pool.base.address : pool.quote.address
-  const { data, isLive } = usePoll(`${kind}:${address}:${timeframe}`, timeframe === "1m" ? 15_000 : LIVE_MS, async (signal) => {
+  const tokenY = pool.baseIsX ? pool.quote.address : pool.base.address
+  const { data, isLive } = usePoll(`${kind}:${address}:${timeframe}`, LIVE_MS, async (signal) => {
     if (timeframe === "1m") {
-      const params = new URLSearchParams(geckoMinuteParams(LIVE_CANDLES))
-      const response = await fetch(`${geckoMinuteUrl(address)}?${params}`, { signal })
-      if (!response.ok) throw new Error(String(response.status))
-      const page = readMinutePage(await response.json())
-      if (page === null) throw new Error("gecko")
-      return toMinuteCandles(page, tokenX, pool.quote.priceUsd)
+      const params = jupiterMinuteParams(LIVE_CANDLES, Date.now())
+      const [base, quote] = await Promise.all([
+        getJson<unknown>(`/v2/charts/${tokenX}`, params, signal),
+        getJson<unknown>(`/v2/charts/${tokenY}`, params, signal)
+      ])
+      const tokenXChart = readJupiterChart(base)
+      const tokenYChart = readJupiterChart(quote)
+      if (tokenXChart === null || tokenYChart === null) throw new Error("jupiter")
+      return toMinuteCandles(tokenXChart, tokenYChart)
     }
     const params = new URLSearchParams(ohlcvParams(timeframe, Date.now(), LIVE_CANDLES))
     const response = await fetch(`${DATA_API[kind]}/pools/${address}/ohlcv?${params}`, { signal })

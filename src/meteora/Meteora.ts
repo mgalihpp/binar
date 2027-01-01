@@ -7,7 +7,7 @@ import type { Pool, PoolKind, PoolWindow, Timeframe } from "../domain/Pool.ts"
 import type { ScreenFilter } from "../domain/Report.ts"
 import type { LpRecord } from "../domain/Wallet.ts"
 import { requestJson } from "../http.ts"
-import { GeckoOhlcvPage, geckoMinuteParams, geckoMinuteUrl, quoteUsdOf, toMinuteCandles } from "../gecko/ohlcv.ts"
+import { JupiterChart, jupiterMinuteParams, jupiterMinuteUrl, toMinuteCandles } from "../jupiter/ohlcv.ts"
 import { DATA_API, ohlcvParams, toCandles } from "./ohlcv.ts"
 import { toPool, toWindow } from "./toPool.ts"
 import { DiscoveryPage, DlmmPage, OhlcvPage, PoolSides, PortfolioTotal } from "./Wire.ts"
@@ -26,9 +26,8 @@ const LP_RECORD_CAPACITY = 512
 /** Meteora menolak rentang yang lebih panjang dari ini, jadi riwayat diambil per potongan. */
 const CANDLES_PER_PAGE = 96
 const CANDLE_PAGES = 4
-/** Satu permintaan GeckoTerminal paling banyak 1000 candle. 5m memuat sekitar 32 jam, jadi 1m diambil dua halaman. */
-const MINUTE_PAGE = 1000
-const MINUTE_PAGES = 2
+/** Meteora tidak punya candle 1 menit. Jupiter memberi sampai 2000 candle sekali ambil. */
+const MINUTE_CANDLES = 2000
 
 export interface PoolPage {
   readonly matched: number
@@ -153,16 +152,13 @@ export class Meteora extends Context.Service<Meteora, {
       const candles = Effect.fn("Meteora.candles")(function*({ address, kind }: Pick<Pool, "address" | "kind">, timeframe: Timeframe) {
         if (timeframe === "1m") {
           const pool = yield* get("Meteora Pool", `${DATA_API[kind]}/pools/${address}`, {}, PoolSides)
-          const first = yield* get("GeckoTerminal OHLCV", geckoMinuteUrl(address), geckoMinuteParams(MINUTE_PAGE), GeckoOhlcvPage, { source: "geckoterminal" })
-          const oldest = first.data.attributes.ohlcv_list.at(-1)?.[0]
-          const second = first.data.attributes.ohlcv_list.length === MINUTE_PAGE && oldest !== undefined && MINUTE_PAGES > 1
-            ? yield* get("GeckoTerminal OHLCV", geckoMinuteUrl(address), geckoMinuteParams(MINUTE_PAGE, oldest), GeckoOhlcvPage, { source: "geckoterminal" })
-            : null
-          const quoteUsd = quoteUsdOf(first, pool.token_x, pool.token_y)
-          return joinCandles([
-            toMinuteCandles(first, pool.token_x.address, quoteUsd),
-            second === null ? [] : toMinuteCandles(second, pool.token_x.address, quoteUsd)
-          ])
+          const now = yield* Clock.currentTimeMillis
+          const params = jupiterMinuteParams(MINUTE_CANDLES, now)
+          const [tokenX, tokenY] = yield* Effect.all([
+            get("Jupiter Chart", jupiterMinuteUrl(pool.token_x.address), params, JupiterChart, { source: "jupiter", retries: 1 }),
+            get("Jupiter Chart", jupiterMinuteUrl(pool.token_y.address), params, JupiterChart, { source: "jupiter", retries: 1 })
+          ], { concurrency: 2 })
+          return toMinuteCandles(tokenX, tokenY)
         }
         const now = yield* Clock.currentTimeMillis
         const pageMs = CANDLES_PER_PAGE * CANDLE_MS[timeframe]
