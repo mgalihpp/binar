@@ -1,4 +1,4 @@
-import { CandlestickSeries, ColorType, createChart, HistogramSeries, type IChartApi, type ISeriesApi, LineSeries, LineStyle, TickMarkType, type Time, type UTCTimestamp } from "lightweight-charts"
+import { CandlestickSeries, ColorType, createChart, HistogramSeries, type IChartApi, type IPriceScaleApi, type ISeriesApi, LineSeries, LineStyle, TickMarkType, type Time, type UTCTimestamp } from "lightweight-charts"
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { type Candle, joinCandles, orientCandle, type PoolCandles, repairCandles, scaleCandle, tweenCandle } from "../../domain/Chart.ts"
 import { BOLLINGER, bollinger, type BollingerPoint, STOCHASTIC, stochastic, type StochasticPoint, SUPERTREND, supertrend, type SupertrendPoint, type SupertrendTrend } from "../../domain/Indicators.ts"
@@ -191,6 +191,20 @@ const volumeBar = ({ close, open, openedAt, volumeUsd }: Candle, good: string, b
 const easeOut = (t: number): number => 1 - (1 - t) ** 3
 const prefersReducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches
 
+/** Saat sumbu harga diubah manual, geser rentangnya supaya harga terbaru tetap masuk tanpa mengubah besar rentangnya. */
+const followPrice = (scale: IPriceScaleApi, candle: Candle) => {
+  if (scale.options().autoScale) return
+  const range = scale.getVisibleRange()
+  if (range === null) return
+  const span = range.to - range.from
+  if (!(span > 0)) return
+  const margin = span * 0.08
+  const upper = range.to - margin
+  const lower = range.from + margin
+  const shift = candle.close > upper ? candle.close - upper : candle.close < lower ? candle.close - lower : 0
+  if (shift !== 0) scale.setVisibleRange({ from: range.from + shift, to: range.to + shift })
+}
+
 const CandleCanvas = ({ candles, follow, indicators, label, measure, onFollowChange, onPick, onReady, timeframe }: CandleCanvasProps) => {
   const box = useRef<HTMLDivElement>(null)
   const handles = useRef<Handles>(null)
@@ -327,6 +341,7 @@ const CandleCanvas = ({ candles, follow, indicators, label, measure, onFollowCha
     drawn.current = candles
     drawnMeasure.current = measure
     chart.timeScale().applyOptions({ shiftVisibleRangeOnNewBar: follow })
+    if (follow) followPrice(prices.priceScale(), last)
 
     if (!isPlaced.current) {
       isPlaced.current = true
@@ -345,6 +360,7 @@ const CandleCanvas = ({ candles, follow, indicators, label, measure, onFollowCha
     const count = drawn.current.length
     const width = range === null ? visibleBars(timeframe) : range.to - range.from
     const to = count - 1 + RIGHT_OFFSET
+    handles.current.prices.priceScale().applyOptions({ autoScale: true })
     timeScale.applyOptions({ shiftVisibleRangeOnNewBar: true })
     timeScale.setVisibleLogicalRange({ from: to - width, to })
   }, [follow, timeframe])
