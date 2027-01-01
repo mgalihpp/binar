@@ -57,3 +57,21 @@ export const scaleCandle = (candle: Candle, factor: number): Candle => ({
 /** Mengubah harga menjadi `quote` per `base`. Saat harga dibalik, yang tertinggi menjadi yang terendah. */
 export const orientCandle = (candle: Candle, baseIsX: boolean): Candle =>
   baseIsX ? candle : { ...candle, open: 1 / candle.open, high: 1 / candle.low, low: 1 / candle.high, close: 1 / candle.close }
+
+/** Harga pool disimpan sebagai token Y per token X. */
+export const yPerXFromUsd = (baseUsd: number, quoteUsd: number, baseIsX: boolean): number | null => {
+  if (!(baseUsd > 0) || !(quoteUsd > 0)) return null
+  return baseIsX ? baseUsd / quoteUsd : quoteUsd / baseUsd
+}
+
+/** Memperbarui candle 1 menit yang sedang berjalan, atau membuka candle baru. Volume tetap dari REST. */
+export const applyMinutePrice = (candles: ReadonlyArray<Candle>, at: number, price: number): ReadonlyArray<Candle> => {
+  if (!(price > 0)) return candles
+  const openedAt = Math.floor(at / CANDLE_MS["1m"]) * CANDLE_MS["1m"]
+  const last = candles.at(-1)
+  if (last !== undefined && openedAt < last.openedAt) return candles
+  if (last !== undefined && last.openedAt === openedAt) {
+    return [...candles.slice(0, -1), { ...last, high: Math.max(last.high, price), low: Math.min(last.low, price), close: price }]
+  }
+  return [...candles, { openedAt, open: price, high: price, low: price, close: price, volumeUsd: 0 }]
+}

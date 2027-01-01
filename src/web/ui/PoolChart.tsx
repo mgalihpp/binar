@@ -10,7 +10,6 @@ import { useHold, useLiveCandles, useRemote, useSavedChoice } from "./data.ts"
 import { Choice, Menu } from "./Menu.tsx"
 import { Bone, Icon } from "./parts.tsx"
 
-const DAY_MS = 86_400_000
 const FIRST_VISIBLE = 60
 /** 1m memakai lebih banyak candle supaya jendela awalnya mirip 5m. */
 const FIRST_VISIBLE_1M = 300
@@ -327,9 +326,9 @@ const Plot = ({ candles, indicators, isLive, measure, onReady, pool, timeframe }
   )
 }
 
-export const PoolChart = ({ now, pool }: { pool: Pool; now: number }) => {
+export const PoolChart = ({ pool }: { pool: Pool }) => {
   const hold = useHold()
-  const [timeframe, setTimeframe] = useSavedChoice<Timeframe>("timeframe", TIMEFRAMES, now - pool.createdAt < DAY_MS ? "5m" : "30m")
+  const [timeframe, setTimeframe] = useSavedChoice<Timeframe>("timeframe", TIMEFRAMES, "1m")
   const { data, error, reload } = useRemote<PoolCandles>(`/api/chart/${pool.address}?kind=${pool.kind}&timeframe=${timeframe}`, hold)
   const measures = measuresOf(pool)
   const [preferred, setMeasure] = useSavedChoice<Measure>("chartMeasure", MEASURE_KEYS, "marketCap")

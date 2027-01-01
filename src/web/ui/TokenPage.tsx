@@ -181,7 +181,7 @@ const PoolOverview = memo(({ assessment, bins: liquidity, now }: PoolOverviewPro
   const verification = describeVerification(assessment.verification)
   return (
     <>
-      <PoolChart pool={pool} now={now} />
+      <PoolChart pool={pool} />
       <Card title={say("Alasan", "Reasons")}><Reasons assessment={assessment} /></Card>
       <Card title={pool.kind === "dlmm" ? say("Likuiditas per bin", "Liquidity per bin") : say("Likuiditas per tick", "Liquidity per tick")}>
         {liquidity === "loading" ? <LiquiditySkeleton /> : <WhenOk section={liquidity}>{(data) => <LiquidityChart liquidity={data} pool={pool} />}</WhenOk>}
