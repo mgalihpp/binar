@@ -1,5 +1,5 @@
 import { CandlestickSeries, ColorType, createChart, HistogramSeries, type IChartApi, type ISeriesApi, LineSeries, LineStyle, TickMarkType, type Time, type UTCTimestamp } from "lightweight-charts"
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { type Candle, joinCandles, orientCandle, type PoolCandles, scaleCandle, tweenCandle } from "../../domain/Chart.ts"
 import { BOLLINGER, bollinger, type BollingerPoint, STOCHASTIC, stochastic, type StochasticPoint, SUPERTREND, supertrend, type SupertrendPoint, type SupertrendTrend } from "../../domain/Indicators.ts"
 import { isCommonQuote, type Pool, SOL_MINT, type Timeframe, TIMEFRAMES } from "../../domain/Pool.ts"
@@ -16,7 +16,8 @@ const FIRST_VISIBLE_1M = 300
 const MIN_VISIBLE = 10
 const ZOOM_STEP = 1.5
 const CANDLE_ANIM_MS = 280
-const FOLLOW_SLACK = 2
+/** Jarak candle terakhir dari sumbu harga, dalam satuan candle. Cukup longgar supaya tidak menempel ke kanan. */
+const RIGHT_OFFSET = 4
 
 const DATE = { day: "numeric", month: "short" } as const
 const CLOCK = { hour: "2-digit", minute: "2-digit" } as const
@@ -111,13 +112,13 @@ const draw = (box: HTMLElement): Handles => {
     autoSize: true,
     layout: { background: { type: ColorType.Solid, color: color("--surface-1") }, textColor: color("--text-2"), fontFamily: style.fontFamily, fontSize: 11, panes: { enableResize: false, separatorColor: line } },
     grid: { vertLines: { visible: false }, horzLines: { color: color("--surface-2") } },
-    rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.24, bottom: 0.2 } },
+    rightPriceScale: { borderVisible: false, minimumWidth: 72, scaleMargins: { top: 0.24, bottom: 0.2 } },
     timeScale: {
       borderColor: line,
       minimumHeight: 28,
       timeVisible: true,
       maxBarSpacing: 32,
-      rightOffset: 3,
+      rightOffset: RIGHT_OFFSET,
       shiftVisibleRangeOnNewBar: true,
       lockVisibleTimeRangeOnResize: true,
       tickMarkFormatter: (time: Time, type: TickMarkType) => formatTime(toMs(time), TICKS[type])
@@ -158,12 +159,27 @@ const draw = (box: HTMLElement): Handles => {
 
 interface CandleCanvasProps {
   readonly candles: ReadonlyArray<Candle>
+  readonly follow: boolean
   readonly indicators: Indicators
   readonly label: string
   readonly measure: Measure
+  readonly onFollowChange: (follow: boolean) => void
   readonly onPick: (openedAt: number | null) => void
   readonly onReady: (chart: IChartApi | null) => void
   readonly timeframe: Timeframe
+}
+
+const visibleBars = (timeframe: Timeframe): number => timeframe === "1m" ? FIRST_VISIBLE_1M : FIRST_VISIBLE
+
+/** Geser rentang lama supaya candle yang sama tetap di tempatnya setelah riwayat dipotong atau ditambah di depan. */
+const shiftedRange = (previous: ReadonlyArray<Candle>, next: ReadonlyArray<Candle>, range: { readonly from: number; readonly to: number }) => {
+  const oldFirst = previous[0]?.openedAt
+  const newFirst = next[0]?.openedAt
+  if (oldFirst === undefined || newFirst === undefined || oldFirst === newFirst) return range
+  const oldInNew = next.findIndex((candle) => candle.openedAt === oldFirst)
+  if (oldInNew >= 0) return { from: range.from + oldInNew, to: range.to + oldInNew }
+  const newInOld = previous.findIndex((candle) => candle.openedAt === newFirst)
+  return newInOld >= 0 ? { from: range.from - newInOld, to: range.to - newInOld } : range
 }
 
 const priceBar = ({ close, high, low, open, openedAt }: Candle) => ({ time: toChartTime(openedAt), open, high, low, close })
@@ -175,42 +191,68 @@ const volumeBar = ({ close, open, openedAt, volumeUsd }: Candle, good: string, b
 const easeOut = (t: number): number => 1 - (1 - t) ** 3
 const prefersReducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches
 
-const CandleCanvas = ({ candles, indicators, label, measure, onPick, onReady, timeframe }: CandleCanvasProps) => {
+const CandleCanvas = ({ candles, follow, indicators, label, measure, onFollowChange, onPick, onReady, timeframe }: CandleCanvasProps) => {
   const box = useRef<HTMLDivElement>(null)
   const handles = useRef<Handles>(null)
   const isPlaced = useRef(false)
-  const follow = useRef(true)
+  const followRef = useRef(follow)
   const drawn = useRef<ReadonlyArray<Candle>>([])
   const drawnMeasure = useRef(measure)
   const shownLast = useRef<Candle | null>(null)
+  const formatKey = useRef("")
   const frame = useRef(0)
-  const count = useRef(0)
-  count.current = candles.length
+  const momentumVisible = useRef<boolean | null>(null)
+  followRef.current = follow
 
   useEffect(() => {
     if (box.current === null) return
     const drawnChart = draw(box.current)
     handles.current = drawnChart
     isPlaced.current = false
-    follow.current = true
     drawn.current = []
     drawnMeasure.current = measure
     shownLast.current = null
+    formatKey.current = ""
+    momentumVisible.current = null
     drawnChart.chart.subscribeCrosshairMove(({ time }) => onPick(time === undefined ? null : toMs(time)))
-    const onRange = (range: { readonly to: number } | null) => {
-      if (range === null) return
-      follow.current = range.to >= count.current - FOLLOW_SLACK
+    const pan = { x: 0, active: false }
+    const stopFollow = () => {
+      if (followRef.current) onFollowChange(false)
     }
-    drawnChart.chart.timeScale().subscribeVisibleLogicalRangeChange(onRange)
+    const onPointerDown = (event: PointerEvent) => {
+      pan.x = event.clientX
+      pan.active = true
+    }
+    const onPointerMove = (event: PointerEvent) => {
+      if (!pan.active || Math.abs(event.clientX - pan.x) < 6) return
+      pan.active = false
+      stopFollow()
+    }
+    const onPointerUp = () => {
+      pan.active = false
+    }
+    const onWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) stopFollow()
+    }
+    const canvas = box.current
+    canvas.addEventListener("pointerdown", onPointerDown)
+    canvas.addEventListener("pointermove", onPointerMove)
+    canvas.addEventListener("pointerup", onPointerUp)
+    canvas.addEventListener("pointercancel", onPointerUp)
+    canvas.addEventListener("wheel", onWheel, { passive: true })
     onReady(drawnChart.chart)
     return () => {
       cancelAnimationFrame(frame.current)
-      drawnChart.chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange)
+      canvas.removeEventListener("pointerdown", onPointerDown)
+      canvas.removeEventListener("pointermove", onPointerMove)
+      canvas.removeEventListener("pointerup", onPointerUp)
+      canvas.removeEventListener("pointercancel", onPointerUp)
+      canvas.removeEventListener("wheel", onWheel)
       onReady(null)
       handles.current = null
       drawnChart.chart.remove()
     }
-  }, [onPick, onReady])
+  }, [onFollowChange, onPick, onReady])
 
   useEffect(() => {
     const last = candles.at(-1)
@@ -219,8 +261,14 @@ const CandleCanvas = ({ candles, indicators, label, measure, onPick, onReady, ti
     const { digits, format } = MEASURES[measure]
     // Ketelitian mengikuti besar nilainya, karena harga token bisa sekecil 0.0000001.
     const minMove = 10 ** (Math.floor(Math.log10(last.close)) - digits + 1)
-    // Garis nol di sumbu bisa meleset sedikit karena pembulatan, jadi yang di bawah minMove tidak ditulis.
-    prices.applyOptions({ priceFormat: { type: "custom", minMove, formatter: (value: number) => (value >= minMove ? format(value) : "") } })
+    const nextFormat = `${measure}:${minMove}`
+    // Format yang diganti tiap tick membuat lebar sumbu harga berubah, lalu seluruh chart bergeser.
+    if (formatKey.current !== nextFormat) {
+      formatKey.current = nextFormat
+      // Garis nol di sumbu bisa meleset sedikit karena pembulatan, jadi yang di bawah minMove tidak ditulis.
+      prices.applyOptions({ priceFormat: { type: "custom", minMove, formatter: (value: number) => (value >= minMove ? format(value) : "") } })
+      prices.priceScale().applyOptions({ minimumWidth: measure === "price" ? 96 : 72 })
+    }
 
     const paintLast = (candle: Candle) => {
       prices.update(priceBar(candle))
@@ -232,8 +280,11 @@ const CandleCanvas = ({ candles, indicators, label, measure, onPick, onReady, ti
       volumes.setData(next.map((candle) => volumeBar(candle, good, bad)))
       shownLast.current = next.at(-1) ?? null
     }
-    const followLatest = () => {
-      if (follow.current) chart.timeScale().scrollToRealTime()
+    const showLatest = (keepWidth: boolean) => {
+      const range = chart.timeScale().getVisibleLogicalRange()
+      const width = keepWidth && range !== null ? range.to - range.from : visibleBars(timeframe)
+      const to = candles.length - 1 + RIGHT_OFFSET
+      chart.timeScale().setVisibleLogicalRange({ from: to - width, to })
     }
     const animateLast = (from: Candle, to: Candle) => {
       cancelAnimationFrame(frame.current)
@@ -260,6 +311,7 @@ const CandleCanvas = ({ candles, indicators, label, measure, onPick, onReady, ti
       || (previousLast !== undefined && last.openedAt < previousLast.openedAt)
 
     cancelAnimationFrame(frame.current)
+    const range = chart.timeScale().getVisibleLogicalRange()
     if (replaced) {
       paintAll(candles)
     } else if (previousLast !== undefined && last.openedAt === previousLast.openedAt) {
@@ -274,16 +326,28 @@ const CandleCanvas = ({ candles, indicators, label, measure, onPick, onReady, ti
     }
     drawn.current = candles
     drawnMeasure.current = measure
+    chart.timeScale().applyOptions({ shiftVisibleRangeOnNewBar: follow })
 
     if (!isPlaced.current) {
       isPlaced.current = true
-      const visible = timeframe === "1m" ? FIRST_VISIBLE_1M : FIRST_VISIBLE
-      chart.timeScale().setVisibleLogicalRange({ from: candles.length - visible, to: candles.length + 1 })
-      follow.current = true
-    } else if (follow.current && (replaced || candles.length > previous.length)) {
-      followLatest()
+      showLatest(false)
+    } else if (follow && (replaced || candles.length > previous.length)) {
+      showLatest(true)
+    } else if (replaced && range !== null) {
+      chart.timeScale().setVisibleLogicalRange(shiftedRange(previous, candles, range))
     }
-  }, [candles, measure, timeframe])
+  }, [candles, follow, measure, timeframe])
+
+  useEffect(() => {
+    if (!follow || handles.current === null || !isPlaced.current) return
+    const timeScale = handles.current.chart.timeScale()
+    const range = timeScale.getVisibleLogicalRange()
+    const count = drawn.current.length
+    const width = range === null ? visibleBars(timeframe) : range.to - range.from
+    const to = count - 1 + RIGHT_OFFSET
+    timeScale.applyOptions({ shiftVisibleRangeOnNewBar: true })
+    timeScale.setVisibleLogicalRange({ from: to - width, to })
+  }, [follow, timeframe])
 
   useEffect(() => {
     if (handles.current === null) return
@@ -320,7 +384,11 @@ const CandleCanvas = ({ candles, indicators, label, measure, onPick, onReady, ti
     stochasticFill.setData(momentum.map(({ openedAt }) => ({ time: toChartTime(openedAt), ...STOCHASTIC_LIMITS })))
     k.setData(momentum.map((point) => ({ time: toChartTime(point.openedAt), value: point.k })))
     d.setData(momentum.flatMap((point) => (point.d === null ? [] : [{ time: toChartTime(point.openedAt), value: point.d }])))
-    chart.panes()[1]?.setVisible(indicators.momentum !== null)
+    const showMomentum = indicators.momentum !== null
+    if (momentumVisible.current !== showMomentum) {
+      momentumVisible.current = showMomentum
+      chart.panes()[1]?.setVisible(showMomentum)
+    }
   }, [candles, indicators])
 
   return <div ref={box} className="canvas" role="img" aria-label={label} />
@@ -394,22 +462,24 @@ export const PoolChartSkeleton = () => (
 interface PlotProps {
   readonly candles: ReadonlyArray<Candle>
   readonly indicators: Indicators
+  readonly follow: boolean
   readonly isLive: boolean
   readonly measure: Measure
+  readonly onFollowChange: (follow: boolean) => void
   readonly onReady: (chart: IChartApi | null) => void
   readonly pool: Pool
   readonly timeframe: Timeframe
 }
 
 /** Candle yang ditunjuk kursor hanya milik legenda dan kanvasnya; toolbar tidak dirender ulang tiap gerakan kursor. */
-const Plot = ({ candles, indicators, isLive, measure, onReady, pool, timeframe }: PlotProps) => {
+const Plot = ({ candles, follow, indicators, isLive, measure, onFollowChange, onReady, pool, timeframe }: PlotProps) => {
   const [pickedAt, setPickedAt] = useState<number | null>(null)
   const shown = candles.find(({ openedAt }) => openedAt === pickedAt) ?? candles.at(-1)
   if (shown === undefined) return null
   return (
     <>
       <Legend candle={shown} indicators={indicators} isLive={isLive} measure={measure} pool={pool} timeframe={timeframe} />
-      <CandleCanvas key={timeframe} candles={candles} indicators={indicators} measure={measure} timeframe={timeframe} label={`Chart ${MEASURES[measure].label()}, volume, ${pool.name}`} onPick={setPickedAt} onReady={onReady} />
+      <CandleCanvas key={timeframe} candles={candles} follow={follow} indicators={indicators} measure={measure} timeframe={timeframe} label={`Chart ${MEASURES[measure].label()}, volume, ${pool.name}`} onFollowChange={onFollowChange} onPick={setPickedAt} onReady={onReady} />
     </>
   )
 }
@@ -441,6 +511,12 @@ export const PoolChart = ({ pool }: { pool: Pool }) => {
     momentum: momentumSwitch === "on" ? stochastic(candles ?? []) : null
   }), [candles, bandsSwitch, trendSwitch, momentumSwitch])
   const [chart, setChart] = useState<IChartApi | null>(null)
+  const [follow, setFollow] = useState(true)
+  const stopFollow = useCallback(() => setFollow(false), [])
+
+  useEffect(() => {
+    setFollow(true)
+  }, [pool.address, timeframe])
 
   /** Candle terbaru di layar tetap di tempatnya. */
   const zoom = (factor: number) => {
@@ -448,6 +524,14 @@ export const PoolChart = ({ pool }: { pool: Pool }) => {
     if (!chart || !range || candles === null) return
     const count = Math.min(Math.max(candles.length, FIRST_VISIBLE), Math.max(MIN_VISIBLE, (range.to - range.from) * factor))
     chart.timeScale().setVisibleLogicalRange({ from: range.to - count, to: range.to })
+  }
+
+  const toggleFollow = () => {
+    if (follow) {
+      setFollow(false)
+      return
+    }
+    setFollow(true)
   }
 
   return (
@@ -482,6 +566,7 @@ export const PoolChart = ({ pool }: { pool: Pool }) => {
             <span>{say("Indikator", "Indicators")}</span>
           </Menu>
           <div className="zoom">
+            <button type="button" className="follow" aria-pressed={follow} disabled={chart === null} onClick={toggleFollow}>{say("Otomatis", "Auto")}</button>
             <button type="button" aria-label={say("Perkecil chart", "Zoom out")} disabled={chart === null} onClick={() => zoom(ZOOM_STEP)}><Icon name="minus" /></button>
             <button type="button" aria-label={say("Perbesar chart", "Zoom in")} disabled={chart === null} onClick={() => zoom(1 / ZOOM_STEP)}><Icon name="plus" /></button>
           </div>
@@ -490,7 +575,7 @@ export const PoolChart = ({ pool }: { pool: Pool }) => {
     >
       <div className="plot" {...hold.handlers}>
         {candles !== null && candles.length > 0
-          ? <Plot candles={candles} indicators={indicators} isLive={live.isLive} measure={measure} pool={pool} timeframe={timeframe} onReady={setChart} />
+          ? <Plot candles={candles} follow={follow} indicators={indicators} isLive={live.isLive} measure={measure} pool={pool} timeframe={timeframe} onFollowChange={stopFollow} onReady={setChart} />
           : candles !== null
           ? <p className="chart-empty">{say("Belum ada transaksi.", "No trades yet.")}</p>
           : data !== null

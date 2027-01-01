@@ -265,10 +265,12 @@ body.is-resizing-detail, body.is-resizing-detail * { cursor: ew-resize !importan
 .chart-bar .indicator-menu .menu-list { inset-inline: auto 0; width: 250px; }
 .chart-bar .menu-list button { display: grid; grid-template-columns: 1fr 20px; align-items: center; min-height: 44px; padding: 0 12px; font-size: 15px; }
 .chart-bar .indicator-menu [aria-pressed="true"] { background: none; }
-.zoom { display: flex; margin-left: auto; } .zoom button { display: grid; place-items: center; width: 36px; height: 44px; color: var(--text-2); }
+.zoom { display: flex; align-items: center; margin-left: auto; } .zoom button { display: grid; place-items: center; width: 36px; height: 44px; color: var(--text-2); }
 .zoom .icon { width: 18px; height: 18px; } .zoom button:disabled { opacity: .4; }
+.zoom .follow { width: auto; padding: 0 8px; font-size: 13px; font-weight: 500; }
+.zoom .follow[aria-pressed="true"] { color: var(--primary); }
 .plot { position: relative; isolation: isolate; }
-.chart figcaption { position: absolute; z-index: 3; inset: 0 64px 0 0; pointer-events: none; font-size: 12px; line-height: 17px; color: var(--text-2); }
+.chart figcaption { position: absolute; z-index: 3; inset: 0 96px 0 0; pointer-events: none; font-size: 12px; line-height: 17px; color: var(--text-2); }
 .chart figcaption p { display: flex; flex-wrap: wrap; column-gap: 6px; } .chart figcaption b { font-size: 13px; font-weight: 600; color: var(--text); }
 .legend-main { padding: 8px 0 0 10px; }
 /* Panel bawah seperempat tinggi chart, di atas sumbu waktu yang tingginya 28px. */
